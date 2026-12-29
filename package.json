@@ -1,6 +1,6 @@
 {
   "name": "games-redclay-2d",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Red Clay Run 2D: side-view 4x4 off-road driving in the browser",
   "scripts": {
@@ -9,16 +9,24 @@
     "preview": "vite preview",
     "check": "tsc --noEmit && node tools/check.mjs",
     "test": "vitest run",
-    "ci": "npm run check && npm test "
+    "ci": "npm run check && npm test && npm run build",
+    "test:ui": "playwright test",
+    "art": "python3 tools/art/jungle.py ../games-redclay/web/img public/art"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource/saira-condensed": "^6.0.1",
+    "@fontsource/saira-stencil-one": "^6.0.1",
+    "pixi.js": "^8.24.0"
   }
 }

@@ -21,3 +21,24 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - run: npm run build
+  ui:
+    name: Play in a browser (${{ matrix.screen }})
+    needs: sim
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        screen: [phone-upright, phone, small-phone, tablet, laptop, desktop]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npx playwright test --project=${{ matrix.screen }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'screens-${{ matrix.screen }}', path: test-results/*.png, if-no-files-found: ignore }

@@ -4,5 +4,5 @@
     "strict": true, "noUnusedLocals": true, "noImplicitReturns": true, "noFallthroughCasesInSwitch": true,
     "resolveJsonModule": true, "allowJs": false, "skipLibCheck": true, "noEmit": true, "types": ["node", "vite/client"]
   },
-  "include": ["src", "tests", "vite.config.mts"]
+  "include": ["src", "tests", "vite.config.mts", "playwright.config.ts"]
 }

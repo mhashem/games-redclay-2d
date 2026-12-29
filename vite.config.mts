@@ -9,7 +9,7 @@ const untouched = (): Plugin => ({
   enforce: 'pre',
   transform(code, id) {
     const file = id.split('?')[0].split('/').pop() ?? '';
-    return names[file] ? { code: `${code}\nexport { ${names[file]} };`, map: null } : null;
+    return names[file] ? { code: `${code.replace(/^if \(typeof module === 'object'\).*$/m, '')}\nexport { ${names[file]} };`, map: null } : null;
   }
 });
 

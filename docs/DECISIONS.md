@@ -24,3 +24,14 @@
 ## Step 5: courses
 - **Loose rocks** are a small solver of our own: gravity, friction, and 60% of the tyre's force.
 - **Ridge in 4H and the ditch.** The target says it cannot pass. Both games stick at the same place in the middle of the road: 1006.2 m in the 3D game, 1006.2 m here. But a line half a metre to the side gets through in both. The 3D game was measured on fixed lines at 0, 0.35, 0.5, 0.8, -0.35 and -0.6 m: it passes at 0.5, 0.8 and -0.35. The test driver tries another line after getting stuck, and the 2D truck reaches it sooner. The test therefore holds the middle of the road, and also checks that another line works.
+
+## Steps 6 to 8: the game on the screen
+- **One camera for everything.** The view comes from the right side, 8 degrees above level. A place is drawn at `height x cos 8 - across x sin 8`. So the road shows its width, both wheel tracks and every rut, and the trucks (photographed from the same angle) fit without tricks.
+- **The road is drawn from `ground(s, l)`**, 28 rows across and one column every 10 to 40 cm along, in three parts so that the left wheels, the body and the right wheels stand between them.
+- **Low screens** show more than 9 m of road at a crawl, so that the truck stays clear of the gauges.
+- **The trail starts at road pressure.** Letting air out is the player's first choice, and the game says so.
+- **Stuck** also counts when the truck lies on its side, pedal or not. The winch then stands it up again.
+- **Locks and crawl control** switch off when leaving 4L, if the truck cannot use them there.
+- **"Back on the road"** in the race moves the truck 4 m back.
+- **A tap shorter than one picture** still counts as a press.
+- **Bow wave, dust and mud** are only decoration; everything else on the canvas is read from the simulation.
