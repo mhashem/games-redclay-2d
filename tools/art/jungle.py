@@ -97,6 +97,6 @@ for name, im, m in sorted(plants, key=lambda p: -p[1].height):
     s = 300 / max(im.size) if name in ('palm', 'banana', 'fernt', 'bush') else 230 / max(im.size); im = im.resize((int(im.width * s), int(im.height * s)), Image.LANCZOS)
     if x + im.width + 4 > W: x = 0; y += row + 4; row = 0
     atlas.alpha_composite(im, (x, y)); at[name] = [x, y, im.width, im.height, m]; x += im.width + 4; row = max(row, im.height)
-atlas = atlas.crop((0, 0, W, y + row)); save(atlas, 'plants', 84); json.dump(at, open('src/data/plants.json', 'w'))
+atlas = atlas.crop((0, 0, W, y + row)); save(atlas, 'plants', 84); d = json.load(open('src/data/plants.json')); d['jungle'] = at; json.dump(d, open('src/data/plants.json', 'w'))
 for n in ('clay', 'mud', 'grit', 'moss', 'bark', 'litter'): Image.open(f'{SRC}/{n}_c.webp').convert('RGB').resize((512, 512), Image.LANCZOS).save(f'{OUT}/{n}.webp', quality=78)
 print(at)

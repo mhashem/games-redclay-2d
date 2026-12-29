@@ -13,6 +13,13 @@ describe('the trail', () => {
     const g = new Game('trail', spec('ridge')), o = g.ground.course.obs[0]; g.truck.place(o.s + o.half + 0.5); run(g, {}, 0.1); expect(g.passed).toBe(0);
     g.truck.place(o.s + o.half + g.sp.LrS + 0.1); expect(run(g, {}, 0.1).some(e => e.type === 'cleared')).toBe(true); expect(g.passed).toBe(1);
   });
+  test('a truck that rolled right over and landed on its wheels counts as upright, and drives on without a winch button', () => {
+    const g = new Game('trail', spec('atlas')); g.truck.roll = 3.1; g.truck.wr = 8; g.truck.y += 6; run(g, {}, 0.1); expect(Math.abs(g.truck.roll)).toBeLessThanOrEqual(Math.PI); g.truck.roll = 0; g.truck.wr = 0; g.truck.place(60); run(g, { gas: 0.4 }, 3); expect(g.help).toBe(false);
+  });
+  test('the winch is never offered to a truck that is still moving fast', () => {
+    for (const id of ['ridge', 'atlas', 'mesa', 'clay']) { const g = new Game('trail', spec(id)); g.setRange('4H'); for (let i = 0; i < 120 * 40 && g.phase !== 'done'; i++) { g.step({ ...rest, gas: 1 }); if (g.help && !g.truck.broken.includes(true) && Math.abs(g.truck.v) > 3) throw new Error(`${id} at ${g.truck.v.toFixed(1)} m/s`); if (g.truck.broken.includes(true)) g.rescue(); } }
+  });
+  test('a truck lying on its side is offered the winch, which puts it back on its wheels', () => { const g = new Game('trail', spec('mesa')); g.truck.place(60); g.truck.roll = 1.6; g.truck.y += 0.3; run(g, {}, 6); expect(Math.abs(g.truck.roll)).toBeGreaterThan(1.2); expect(g.help).toBe(true); g.rescue(); run(g, {}, 1); expect(Math.abs(g.truck.roll)).toBeLessThan(0.2); });
   test('the sign names the next obstacle and turns red when the range is not enough', () => {
     const g = new Game('trail', spec('ridge')); expect(g.sign).toMatchObject({ kind: 'climb', need: '4H', enough: true });
     g.setRange('2H'); run(g, {}, 0.3); expect(g.sign!.enough).toBe(false); g.setRange('4L'); expect(g.sign!.enough).toBe(true);

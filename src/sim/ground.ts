@@ -1,5 +1,8 @@
 // The ground under the tyres: the course as given, less what tyres have pressed into it.
 import { course, clamp, type Course, type Ford } from './course2d.js';
+import { isLand, land, type LandName } from './lands';
+
+export type CourseName = 'trail' | 'race' | LandName;
 
 export const CELL_S = 0.15, CELL_L = 0.12, HALF_WIDTH = 5.7, BUCKET = 2;
 const COLS = Math.ceil(2 * HALF_WIDTH / CELL_L) + 1;
@@ -11,6 +14,11 @@ export interface Surface {
   stone(s: number, l: number): number;
   wet(s: number): number;
   grip(s: number): number;
+  /** How loose the soil is, and how much of it is bare rock, where that does not follow from the grip. */
+  loose?(s: number): number;
+  hard?(s: number): number;
+  /** How far dry sand or fresh snow gives way under a tyre, 0 to 1 (1 as much as a bog). */
+  soft?(s: number): number;
   /** Depth already pressed in at this place, metres. */
   print(s: number, l: number): number;
   press(s: number, l: number, half: number, depth: number, share: number): void;
@@ -29,8 +37,8 @@ export class Ground implements Surface {
   /** Goes up when a print changes, so the picture knows when to redraw. */
   version = 0;
 
-  constructor(name: 'trail' | 'race') {
-    this.course = course(name);
+  constructor(name: CourseName) {
+    this.course = isLand(name) ? land(name) : course(name);
     this.rows = Math.ceil(this.course.LEN / CELL_S) + 1;
     this.prints = new Float32Array(COLS * this.rows);
     // The course code looks at every rock on each call. Sorting them by place gives the same answer sooner.
@@ -56,6 +64,9 @@ export class Ground implements Surface {
   height(s: number, l: number): number { return this.used ? this.fresh(s, l) - this.print(s, l) : this.fresh(s, l); }
   wet(s: number): number { return this.course.wet(s); }
   grip(s: number): number { return this.course.grip(s); }
+  loose(s: number): number { return this.course.loose?.(s) ?? 1 - this.course.grip(s); }
+  soft(s: number): number { return this.course.soft?.(s) ?? 0; }
+  hard(s: number): number { return this.course.hard?.(s) ?? 0; }
 
   ford(s: number): Ford | undefined { return this.course.fords.find(f => Math.abs(s - f.s) < 13); }
   water(s: number): number { return this.ford(s)?.level ?? -Infinity; }

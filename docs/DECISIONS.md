@@ -46,3 +46,17 @@
 - **Buttons act when the finger lifts**, because browsers send no click for a second finger.
 - **Axle health is rounded down** on the screen, so 74.9% never looks like the 75% needed for three stars.
 - **"Speed in every gear"** now compares the gearbox with the road in every gear of every truck. It used to measure only tyre slip.
+
+## After the first drive on a real phone
+- **Rolled trucks.** The side picture used to be squeezed flat as the truck leaned. From 30 degrees on, the truck is now shown by 21 photographs per paint, one every 15 degrees all the way round, stretched a few per cent so its outline changes smoothly. The physics did not change.
+- **Angles** are kept within half a turn. A truck that rolled right over used to count as lying down for the rest of the drive, with the winch button on.
+- **The winch** is offered only to a truck that is nearly at rest.
+- **Reverse on hills.** On level ground holding the brake reverses after 0.4 s, as specified. On a slope above 7 degrees the held brake holds; reverse needs a new press.
+- **The screen.** Range and gears are two see-through levers on the right, to tap or to pull. Aids stand on the left, gauges lie along the bottom, and every message uses one place under the course line. Tests hold the middle of the screen free on all seven sizes; the seventh, 750 x 312, is what a phone lying down has left inside the Claude app.
+- **The jungle bends with the road,** so no flat gap shows on steep hills.
+
+## New lands: desert, frozen pass, canyon
+- They are not in the specification. `src/sim/lands.ts` builds them with the interface of the given course file, which stays untouched. Rules, stars and winch are those of the trail.
+- **All numbers of these courses are our own estimates,** tuned until the test driver finished with healthy axles in all four trucks and Ridge in 2H got stuck where the sign asks for more.
+- **Ground:** four optional values were added, `loose`, `hard`, `soft` and `ice`. The given courses do not set them, so their physics is the same to the last digit.
+- **Grip:** ice 0.24, fresh snow 0.70, packed snow 0.74, deep sand 0.58, dunes 0.70, red rock 0.96 of dry dirt.

@@ -4,7 +4,11 @@ import type { Truck } from '../sim/truck';
 export class Sound {
   on = true; private asleep = false; private ac: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer;
   private engine!: GainNode; private filter!: BiquadFilterNode; private voices: [OscillatorNode, number][] = []; private whistle!: OscillatorNode; private whistleG!: GainNode; private ground!: GainNode; private groundF!: BiquadFilterNode;
+  private bugs: GainNode | null = null; private wind: GainNode | null = null; private wild = true;
   private gas = 0; private revs = 0; private creak = 0; private bird = 0;
+
+  /** Birds and insects belong to the jungle; the open lands have wind. */
+  place(course: string): void { this.wild = course === 'trail' || course === 'race'; if (this.bugs) this.bugs.gain.value = this.wild ? 1 : 0; if (this.wind) this.wind.gain.value = this.wild ? 0 : 1; }
 
   start(): void {
     if (this.ac) { if (this.ac.state === 'suspended' && !this.asleep) void this.ac.resume(); return; }
@@ -15,7 +19,9 @@ export class Sound {
       const n = this.noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const loop = () => { const s = ac.createBufferSource(); s.buffer = n; s.loop = true; s.start(0, Math.random()); return s; };
       this.ground = ac.createGain(); this.ground.gain.value = 0; this.groundF = ac.createBiquadFilter(); this.groundF.type = 'bandpass'; this.groundF.Q.value = 0.6; loop().connect(this.groundF).connect(this.ground).connect(this.out);
-      const bugs = ac.createBiquadFilter(), bugG = ac.createGain(), beat = ac.createOscillator(), beatG = ac.createGain(); bugs.type = 'bandpass'; bugs.frequency.value = 5200; bugs.Q.value = 9; bugG.gain.value = 0.035; beat.frequency.value = 13; beatG.gain.value = 0.025; beat.connect(beatG).connect(bugG.gain); beat.start(); loop().connect(bugs).connect(bugG).connect(this.out);
+      const bugs = ac.createBiquadFilter(), bugG = ac.createGain(), beat = ac.createOscillator(), beatG = ac.createGain(); bugs.type = 'bandpass'; bugs.frequency.value = 5200; bugs.Q.value = 9; bugG.gain.value = 0.035; beat.frequency.value = 13; beatG.gain.value = 0.025; beat.connect(beatG).connect(bugG.gain); beat.start(); this.bugs = ac.createGain(); loop().connect(bugs).connect(bugG).connect(this.bugs).connect(this.out);
+      const air = ac.createBiquadFilter(), airG = ac.createGain(), gust = ac.createOscillator(), gustG = ac.createGain(); air.type = 'bandpass'; air.frequency.value = 420; air.Q.value = 1.4; airG.gain.value = 0.05; gust.frequency.value = 0.13; gustG.gain.value = 0.03; gust.connect(gustG).connect(airG.gain); gust.start(); this.wind = ac.createGain(); loop().connect(air).connect(airG).connect(this.wind).connect(this.out);
+      this.bugs.gain.value = this.wild ? 1 : 0; this.wind.gain.value = this.wild ? 0 : 1;
       this.whistle = ac.createOscillator(); this.whistleG = ac.createGain(); this.whistleG.gain.value = 0; this.whistle.connect(this.whistleG).connect(this.out); this.whistle.start();
     } catch { this.ac = null; }
   }
@@ -34,7 +40,7 @@ export class Sound {
     const mud = Math.max(...t.wheels.map(w => w.wet)) > 0.4, wet = t.wading > 0.1;
     near(this.ground.gain, live && t.down ? Math.min(0.55, v * 0.011 + t.slip * 0.06 + t.scrape * 0.5) : 0); near(this.groundF.frequency, wet ? 1500 : mud ? 320 : 520 + v * 14, 0.1);
     const strain = Math.max(...t.strain); if (live && t.wear && strain > 0.82 && n > this.creak) { this.creak = n + 0.22 + Math.random() * 0.3; this.tone(170 + Math.random() * 60, 95, 0.16, 0.10 * Math.min(1.6, strain), 'sawtooth'); this.burst(420, 0.12, 0.25 * strain); }
-    if (n > this.bird) { this.bird = n + 2 + Math.random() * 5; const b = 1500 + Math.random() * 1700, k = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < k; i++) this.tone(b, b * (1.15 + Math.random() * 0.4), 0.11, 0.035, 'sine', i * 0.15); }
+    if (this.wild && n > this.bird) { this.bird = n + 2 + Math.random() * 5; const b = 1500 + Math.random() * 1700, k = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < k; i++) this.tone(b, b * (1.15 + Math.random() * 0.4), 0.11, 0.035, 'sine', i * 0.15); }
   }
   silence(): void { if (!this.ac) return; for (const g of [this.engine, this.whistleG, this.ground]) g.gain.setTargetAtTime(0, this.ac.currentTime, 0.05); }
 

@@ -15,65 +15,72 @@ svg { fill: currentColor; display: block; } svg.ln { fill: none; stroke: current
 #title { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 12px; padding: clamp(16px, 4vw, 48px); background: linear-gradient(90deg, rgba(12, 30, 18, .88), rgba(12, 30, 18, .55) 34%, transparent 56%); overflow: auto; }
 h1 { font: 400 clamp(44px, 7vw, 88px)/.88 "Saira Stencil One", Impact, sans-serif; margin: 0; max-width: 5em; }
 #title p { margin: 0; max-width: 25em; font-size: 18px; font-weight: 500; }
-.seg { display: flex; gap: 6px; } .seg button { background: var(--plate); min-height: 44px; padding: 6px 18px; border-radius: 4px; font-size: 19px; } .seg button[aria-pressed=true] { background: var(--cream); color: var(--ink); }
+.seg { display: flex; gap: 5px; flex-wrap: wrap; } .seg button { background: var(--plate); min-height: 44px; min-width: 44px; padding: 6px 13px; border-radius: 4px; font-size: 18px; } .seg button[aria-pressed=true] { background: var(--cream); color: var(--ink); }
 #pick { display: flex; align-items: center; gap: 12px; } #pick button { width: 46px; height: 50px; border-radius: 4px; background: var(--plate); display: grid; place-items: center; } #pick svg { width: 22px; }
 #pick div { min-width: 190px; line-height: 1.1; } #tname { display: block; font-size: 28px; } #tkind { font-size: 16px; font-weight: 500; }
 .line { display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; } #specs { display: flex; gap: 18px; margin: 0; } #specs div { line-height: 1.1; } #specs dt { font-size: 14px; font-weight: 500; } #specs dd { margin: 0; font-size: 20px; font-weight: 700; }
 #paints { display: flex; gap: 2px; } #paints button { width: 44px; height: 44px; background: none; display: grid; place-items: center; } #paints button::before { content: ""; width: 28px; height: 28px; border-radius: 50%; background: var(--c); border: 2px solid rgba(251, 240, 210, .45); } #paints button[aria-pressed=true]::before { border: 3px solid var(--cream); width: 36px; height: 36px; }
 #title #goal { font-size: 17px; } #title #keys { font-size: 15px; max-width: 32em; opacity: .92; } .touch #keys { display: none; }
 
-/* Driving */
-#hud { position: fixed; inset: 0; pointer-events: none; }
-#hud button { pointer-events: auto; }
-#clock { position: absolute; left: var(--m); top: 8px; line-height: 1; text-shadow: 0 1px 3px rgba(10, 28, 14, .8); } #count { display: block; font-size: 32px; } #time { font-size: 19px; }
-#strip { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: min(44vw, 560px); height: 44px; }
-#sign { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: var(--leaf); border-radius: 4px; padding: 4px 14px 4px 5px; line-height: 1.08; white-space: nowrap; } #sign.low { background: #9a2a12; } #need { background: var(--cream); color: var(--ink); border-radius: 3px; padding: 6px 8px; font-size: 21px; } #sname { font-size: 19px; display: block; } #shint { font-size: 14px; }
-#tools { position: absolute; right: var(--m); top: 8px; display: flex; gap: 5px; } #tools button { width: 44px; height: 44px; border-radius: 4px; background: var(--plate); display: grid; place-items: center; } #tools svg { width: 23px; }
-#big { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font: 400 clamp(80px, 17vw, 180px)/1 "Saira Stencil One", Impact, sans-serif; text-shadow: 0 3px 12px rgba(10, 28, 14, .6); }
-#toast { position: absolute; left: 50%; top: 116px; transform: translateX(-50%); background: var(--cream); color: var(--ink); border-radius: 4px; padding: 5px 16px; font-size: 18px; line-height: 1.2; text-align: center; max-width: min(88vw, 420px); } #toast.bad { background: #8f2f14; color: var(--cream); }
-#rescue { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); white-space: nowrap; }
-#slice { position: absolute; left: var(--m); top: 74px; width: 232px; height: 132px; background: var(--plate); border-radius: 6px; }
-#dash { position: absolute; right: var(--m); bottom: 12px; display: flex; align-items: center; gap: 10px; background: var(--plate); border-radius: 8px; padding: 8px 12px; }
-#axle { position: relative; width: 148px; height: 104px; } #axledial { position: absolute; left: 0; top: 0; width: 148px; height: 82px; } #verdict { position: absolute; left: 0; right: 0; top: 56px; text-align: center; font-size: 22px; line-height: 1; } #health { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; font-size: 14px; line-height: 1.2; }
-#tach { position: relative; width: 92px; height: 92px; text-align: center; } #revs { position: absolute; inset: 0; width: 92px; height: 92px; } #gear { position: absolute; left: 0; right: 0; top: 27px; font-size: 34px; line-height: 1; } #gmode { position: absolute; left: 0; right: 0; bottom: 3px; font-size: 13px; line-height: 1; }
-#info { width: 74px; line-height: 1.15; } #speed { white-space: nowrap; } #kmh { font-size: 32px; line-height: 1; display: block; } #oil { color: var(--sun); white-space: nowrap; } #oil.bad { color: #ff8a61; }
-#rear { width: 84px; text-align: center; line-height: 1; } #rearview { width: 84px; height: 80px; display: block; }
-#modes { position: absolute; left: var(--m); bottom: 12px; display: flex; gap: 5px; } #modes button, #gears button { height: 48px; min-width: 46px; padding: 0 8px; border-radius: 4px; background: var(--plate); font-size: 18px; } #modes button[aria-pressed=true], #gears button[aria-pressed=true] { background: var(--sun); color: var(--ink); } #modes .two { min-width: 58px; line-height: 1.02; font-size: 16px; } .two small { display: block; } #modes .busy { outline: 2px solid var(--cream); outline-offset: -2px; }
-#gears { position: absolute; left: var(--m); bottom: 66px; display: flex; gap: 5px; }
-#touch { display: none; } .touch #touch { display: block; }
-.pedal { position: absolute; bottom: calc(12px + env(safe-area-inset-bottom)); width: var(--pw); height: var(--ph); border-radius: 8px; background: repeating-linear-gradient(0deg, rgba(251, 240, 210, .16) 0 3px, transparent 3px 13px), rgba(20, 30, 24, .80); border: 2px solid rgba(251, 240, 210, .38); overflow: hidden; touch-action: none; } .pedal i { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transform-origin: 50% 100%; transform: scaleY(var(--p, 0)); background: rgba(243, 174, 36, .85); } .pedal span { position: absolute; left: 0; right: 0; bottom: 5px; font-size: 15px; text-shadow: 0 1px 2px #14201a; }
-#pg { right: var(--m); } #pb { left: var(--m); }
-#lines { position: absolute; left: var(--m); bottom: calc(12px + var(--ph) + 6px); display: flex; gap: 6px; } #lines button { width: calc((var(--pw) - 6px) / 2); min-width: 44px; height: 46px; border-radius: 8px; background: rgba(20, 30, 24, .80); border: 2px solid rgba(251, 240, 210, .38); display: grid; place-items: center; touch-action: none; } #lines button.on { background: rgba(243, 174, 36, .85); } #lines svg { width: 20px; }
-:root { --pw: 96px; --ph: 128px; }
+@media (max-height: 480px) { #title { gap: 7px; padding: 8px 26px; } h1 { font-size: 32px; max-width: none; } #title p { font-size: 15px; max-width: 26em; } #title #goal { font-size: 15px; } #title #keys { display: none; } #tname { font-size: 23px; } #pick button { height: 44px; } .cta { min-height: 46px; padding: 6px 28px; font-size: 21px; } .seg button { padding: 4px 12px; } #specs dd { font-size: 17px; } }
+@media (orientation: portrait) { #title { background: linear-gradient(0deg, rgba(12, 30, 18, .96) 42%, rgba(12, 30, 18, .55) 60%, transparent 76%); } }
 
-/* Touch, lying down: pedals in the corners, gauges between them, switches above */
-@media (orientation: landscape) {
-  .touch #dash { right: auto; left: 50%; transform: translateX(-50%); bottom: 8px; }
-  .touch #modes { left: 50%; transform: translateX(-50%); bottom: 134px; }
-  .touch #gears { left: auto; right: var(--m); bottom: calc(12px + var(--ph) + 6px); }
-}
+/* Driving. The middle of the screen belongs to the truck: controls stand see-through in the two lower corners, gauges lie
+   flat along the bottom, and everything the game has to say uses one place under the course line. */
+:root { --pw: 96px; --ph: 124px; --lever: 54px; --stop: 48px; --glass: rgba(10, 24, 15, .34); --edge: rgba(251, 240, 210, .42); --soft: 0 1px 2px rgba(6, 16, 9, .95), 0 0 7px rgba(6, 16, 9, .75); }
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: var(--soft); }
+#hud::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(0deg, rgba(8, 18, 11, .62), transparent); }
+#hud button { pointer-events: auto; background: var(--glass); text-shadow: inherit; }
+#clock { position: absolute; left: var(--m); top: 8px; line-height: 1; } #count { display: block; font-size: 30px; } #time { font-size: 18px; }
+#mid { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#strip { width: min(44vw, 560px); height: 38px; }
+#sign { display: flex; align-items: center; gap: 9px; background: rgba(18, 48, 31, .72); border-radius: 4px; padding: 3px 12px 3px 4px; line-height: 1.1; white-space: nowrap; font-size: 18px; } #sign.low { background: #9a2a12; } #need { background: var(--cream); color: var(--ink); border-radius: 3px; padding: 3px 7px; text-shadow: none; } #shint { font-size: 15px; } #sign.near #shint { display: none; }
+#toast { background: var(--cream); color: var(--ink); text-shadow: none; border-radius: 4px; padding: 4px 14px; font-size: 17px; line-height: 1.2; text-align: center; max-width: min(88vw, 420px); } #toast.bad { background: #8f2f14; color: var(--cream); }
+#toast:not([hidden]) ~ #sign, #rescue:not([hidden]) ~ #sign { display: none; }
+#hud #rescue { background: var(--sun); text-shadow: none; white-space: nowrap; min-height: 46px; padding: 5px 30px; font-size: 21px; margin-bottom: 4px; }
+#tools { position: absolute; right: var(--m); top: 8px; display: flex; gap: 5px; } #tools button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; } #tools svg { width: 22px; filter: drop-shadow(0 1px 2px rgba(6, 16, 9, .9)); }
+#big { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font: 400 clamp(80px, 17vw, 180px)/1 "Saira Stencil One", Impact, sans-serif; }
+#slice { position: absolute; left: var(--m); top: 66px; width: 232px; height: 132px; background: rgba(14, 34, 22, .72); border-radius: 6px; }
+
+#dash { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 22px; line-height: 1; }
+#axle { position: relative; width: 210px; height: 54px; } #axledial { position: absolute; inset: 0; width: 100%; height: 100%; } #hf, #hr { position: absolute; right: 0; width: 42px; text-align: right; font-size: 16px; } #hf { top: 8px; } #hr { top: 34px; } #verdict { position: absolute; left: 20px; bottom: 100%; font-size: 22px; white-space: nowrap; }
+#speed { position: relative; width: 104px; height: 54px; text-align: center; white-space: nowrap; } #kmh { font-size: 40px; } #unit { margin-left: 4px; } #unit.warm { color: var(--sun); } #unit.hot { color: #ff8a61; } #revs { position: absolute; left: 0; bottom: 0; width: 100%; height: 11px; }
+#rear { width: 70px; text-align: center; } #rearview { width: 70px; height: 46px; display: block; } #lean { display: block; }
+
+#aids { position: absolute; left: var(--m); bottom: 12px; display: flex; flex-direction: column; gap: 5px; } #aids button { width: 60px; height: 46px; border-radius: 8px; border: 1.5px solid var(--edge); line-height: 1.02; font-size: 17px; } .two small { display: block; } #hud #aids button[aria-pressed=true] { background: rgba(243, 174, 36, .82); color: var(--ink); text-shadow: none; border-color: transparent; } #aids button.idle { opacity: .55; }
+#levers { position: absolute; right: var(--m); bottom: 12px; display: flex; gap: 8px; align-items: flex-end; }
+.lever { position: relative; width: var(--lever); border-radius: calc(var(--lever) / 2); border: 1.5px solid var(--edge); background: var(--glass); display: flex; flex-direction: column; touch-action: none; }
+.lever::before { content: ""; position: absolute; left: 50%; top: 20px; bottom: 20px; width: 4px; margin-left: -2px; border-radius: 2px; background: rgba(6, 16, 9, .45); }
+#hud .lever button { position: relative; width: 100%; height: var(--stop); background: none; border-radius: calc(var(--lever) / 2); font-size: 19px; touch-action: none; }
+.knob { position: absolute; left: 2px; right: 2px; top: 1px; height: calc(var(--stop) - 2px); border-radius: calc(var(--lever) / 2); background: rgba(243, 174, 36, .86); transform: translateY(calc(var(--at, 0) * var(--stop) + var(--drag, 0px))); transition: transform .14s; } .busy .knob { opacity: .5; }
+#hud .lever button[aria-pressed=true]:not(#auto) { color: var(--ink); text-shadow: none; }
+#hud #auto { background: rgba(251, 240, 210, .20); border: 1.5px solid var(--cream); line-height: .95; transform: translateY(var(--drag, 0px)); transition: transform .14s; } #hud #auto[aria-pressed=true] { background: rgba(243, 174, 36, .86); color: var(--ink); text-shadow: none; } #gear { display: block; font-size: 24px; } #gmode { display: block; line-height: 1; } #gears button:not(#auto) { font-size: 26px; } #gears.auto button:not(#auto) { opacity: .7; }
+.held .knob, .held #auto { transition: none !important; }
+
+#touch { display: none; } .touch #touch { display: block; }
+#hud .pedal { position: absolute; bottom: 12px; width: var(--pw); height: var(--ph); border-radius: 12px; background: repeating-linear-gradient(0deg, rgba(251, 240, 210, .13) 0 3px, transparent 3px 13px), var(--glass); border: 1.5px solid var(--edge); overflow: hidden; touch-action: none; } .pedal i { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transform-origin: 50% 100%; transform: scaleY(var(--p, 0)); background: rgba(243, 174, 36, .62); } .pedal span { position: absolute; left: 0; right: 0; bottom: 5px; font-size: 16px; }
+#pg { right: var(--m); } #pb { left: var(--m); }
+#lines { position: absolute; left: var(--m); bottom: calc(12px + var(--ph) + 6px); display: flex; gap: 6px; } #lines button { width: calc((var(--pw) - 6px) / 2); min-width: 44px; height: 46px; border-radius: 12px; border: 1.5px solid var(--edge); display: grid; place-items: center; touch-action: none; } #hud #lines button.on { background: rgba(243, 174, 36, .7); } #lines svg { width: 20px; }
+.touch #aids { left: calc(var(--m) + var(--pw) + 8px); } .touch #levers { right: calc(var(--m) + var(--pw) + 8px); }
+
+/* Phone lying down, also inside the Claude app, where only about 750 x 310 is left */
 @media (max-height: 480px) {
-  :root { --pw: 94px; --ph: 112px; }
-  #title { gap: 7px; padding: 8px 26px; } h1 { font-size: 32px; max-width: none; } #title p { font-size: 15px; max-width: 26em; } #title #goal { font-size: 15px; } #title #keys { display: none; } #tname { font-size: 23px; } #pick button { height: 44px; } .cta { min-height: 46px; padding: 6px 28px; font-size: 21px; } .seg button { padding: 4px 14px; } #specs dd { font-size: 17px; }
-  #dash { padding: 5px 10px; gap: 9px; } #axle { width: 118px; height: 86px; } #axledial { width: 118px; height: 66px; } #verdict { top: 44px; font-size: 19px; } #tach, #revs { width: 80px; height: 80px; } #gear { top: 23px; font-size: 30px; } #kmh { font-size: 27px; } #info { width: 66px; } #rear { width: 70px; } #rearview { width: 70px; height: 62px; }
-  .touch #modes { bottom: 110px; } #modes button { height: 44px; } #gears button { height: 44px; min-width: 44px; }
-  #strip { height: 36px; } #count { font-size: 26px; } #time { font-size: 17px; } #sign { top: 46px; padding-block: 3px; } #need { font-size: 18px; padding: 4px 7px; } #sname { font-size: 17px; } #toast { top: 92px; font-size: 16px; } #slice { width: 180px; height: 100px; top: 58px; }
-  #rescue { top: 36%; }
+  :root { --pw: 94px; --ph: 106px; --lever: 48px; --stop: 44px; }
+  #hud::before { height: 84px; } #count { font-size: 25px; } #time { font-size: 16px; } #strip { height: 32px; } #sign { font-size: 16px; padding-block: 2px; } #need { padding: 2px 6px; } #shint { font-size: 14px; } #toast { font-size: 16px; padding-block: 3px; }
+  #slice { width: 160px; height: 84px; top: 54px; } .touch #aids, .touch #levers { bottom: 8px; } #hud .pedal { bottom: 8px; } #lines { bottom: calc(8px + var(--ph) + 5px); } #lines button { height: 44px; } #aids { gap: 4px; } #aids button { width: 54px; height: 44px; font-size: 16px; } #levers { gap: 6px; }
+  #dash { bottom: 6px; gap: 12px; } #axle { width: 142px; height: 42px; } #hf, #hr { font-size: 14px; width: 36px; } #hf { top: 5px; } #hr { top: 26px; } #verdict { left: 14px; font-size: 19px; } #speed { width: 80px; height: 42px; } #kmh { font-size: 30px; } #revs { height: 9px; } #rear, #rearview { width: 52px; } #rearview { height: 30px; } #lean { font-size: 13px; margin-top: 1px; }
 }
-@media (max-height: 480px) and (max-width: 740px) { #dash { gap: 6px; padding: 4px 7px; } #axle { width: 104px; } #axledial { width: 104px; height: 58px; } #verdict { top: 40px; font-size: 17px; } #tach, #revs { width: 74px; height: 74px; } #gear { top: 21px; font-size: 27px; } #rear { width: 60px; } #rearview { width: 60px; height: 56px; } #modes .two { min-width: 52px; padding: 0 5px; } #modes { gap: 4px; } }
-/* Upright */
-@media (orientation: portrait) {
-  #title { background: linear-gradient(0deg, rgba(12, 30, 18, .96) 42%, rgba(12, 30, 18, .55) 60%, transparent 76%); }
-  .touch #modes { left: 50%; transform: translateX(-50%); bottom: calc(24px + var(--ph) + 58px); width: max-content; } .touch #gears { left: 50%; transform: translateX(-50%); bottom: 14px; }
-  .touch #dash { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(24px + var(--ph) + 116px); }
-  .touch #big { top: 24%; }
-}
+@media (max-height: 480px) and (max-width: 740px) { :root { --pw: 94px; } #dash { gap: 6px; } #axle { width: 106px; } #speed { width: 68px; } #kmh { font-size: 26px; } #rear, #rearview { width: 44px; } }
+@media (max-height: 340px) { #title #goal { display: none; } #title { gap: 5px; } h1 { font-size: 28px; } #tools button { margin-top: -3px; } #slice { height: 76px; } }
+
+@media (orientation: portrait) { .touch #dash { bottom: calc(12px + var(--ph) + 64px); } }
+
+/* Phone upright: pedals in the corners, levers and aids between them, gauges above */
 @media (orientation: portrait) and (max-width: 700px) {
-  #strip { top: 60px; width: calc(100vw - 24px); height: 40px; } #sign { top: 106px; } #toast { top: 164px; } #rescue { top: 30%; }
-  #dash { gap: 6px; padding: 7px 8px; } #axle { width: 122px; height: 92px; } #axledial { width: 122px; height: 68px; } #verdict { top: 47px; font-size: 20px; } #tach, #revs { width: 82px; height: 82px; } #gear { top: 23px; font-size: 31px; } #info { width: 62px; } #kmh { font-size: 27px; } #rear { width: 66px; } #rearview { width: 66px; height: 66px; }
-  #modes { gap: 4px; } #modes .two { min-width: 54px; padding: 0 5px; } #slice { top: 222px; width: 180px; height: 100px; }
+  :root { --pw: 94px; --ph: 142px; --lever: 50px; --stop: 46px; } #mid { top: 60px; } #strip { width: calc(100vw - 24px); }
+  #hud::before { height: 300px; } .touch #aids { left: calc(var(--m) + var(--pw) + 8px); } #aids { gap: 2px; } #aids button { width: 50px; } .touch #levers { right: calc(var(--m) + var(--pw) + 8px); gap: 6px; }
+  .touch #dash { bottom: calc(12px + var(--ph) + 64px); } #dash { gap: 14px; } #axle { width: 172px; } #slice { top: 158px; width: 180px; height: 100px; } #big { top: 22%; }
 }
-@media (orientation: portrait) and (min-width: 701px) { .touch #gears { bottom: 40px; } }
 
 /* Pause and results */
 #panel { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(12, 34, 20, .55); padding: 14px; overflow: auto; }

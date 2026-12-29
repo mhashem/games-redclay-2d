@@ -11,7 +11,7 @@ export interface Thing {
   home: number;
   fs: number; fy: number;
 }
-const ROCKS: Record<string, number> = { climb: 10, rocks: 9, boulders: 9, steps: 5, drop: 10, side: 5, ruts: 3 };
+const ROCKS: Record<string, number> = { climb: 10, rocks: 9, boulders: 9, steps: 5, drop: 10, side: 5, ruts: 3, washout: 7, gully: 4, stairs: 4, slab: 4 };
 const REACH = 9;
 
 export class Loose implements LooseThings {
@@ -19,13 +19,13 @@ export class Loose implements LooseThings {
   private active: Thing[] = [];
 
   constructor(private readonly ground: Ground) {
-    const R = rng(5), c = ground.course, trail = c.name === 'trail';
+    const R = rng(5), c = ground.course, trail = c.name !== 'race';
     const put = (kind: Thing['kind'], s: number, l: number, r: number, len = 0) => this.things.push({
       kind, r, len, mass: kind === 'rock' ? 4.19 * r ** 3 * 0.7 * 2600 : 3.14 * r * r * len * 650, s, l, home: s, y: 0, vs: 0, vy: 0, turn: R() * 6.28, shape: Math.floor(R() * 1000), fs: 0, fy: 0
     });
     if (trail) for (const o of c.obs) {
       for (let i = 0; i < (ROCKS[o.kind] ?? 0); i++) put('rock', o.s + (R() * 2 - 1) * (o.half - 2), (R() * 2 - 1) * 2.9, 0.09 + 0.11 * R());
-      if (o.kind === 'logs' || o.kind === 'ruts' || o.kind === 'side') for (let i = 0; i < 3; i++) put('branch', o.s - o.half - 3 + R() * 6, (R() * 2 - 1) * 1.6, 0.035 + 0.03 * R(), 1.1 + R());
+      if ((o.kind === 'logs' || o.kind === 'ruts' || o.kind === 'side') && c.name === 'trail') for (let i = 0; i < 3; i++) put('branch', o.s - o.half - 3 + R() * 6, (R() * 2 - 1) * 1.6, 0.035 + 0.03 * R(), 1.1 + R());
     }
     this.reset();
   }

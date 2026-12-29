@@ -21,6 +21,9 @@ export class Controls {
     if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('touch');
     this.pedal('pg', 'gas'); this.pedal('pb', 'brake'); this.arrow('far', -1); this.arrow('nearer', 1);
     for (const b of document.querySelectorAll<HTMLElement>('#modes [data-m]')) this.button(b, () => act.range(b.dataset.m as '2H'));
+    // Levers can also be pulled: the range lever goes to the stop where the thumb lets go, the gear lever flicks up or down
+    this.lever('modes', (_, y) => { for (const b of document.querySelectorAll<HTMLElement>('#modes [data-m]:not([hidden])')) { const r = b.getBoundingClientRect(); if (y < r.bottom || b.dataset.m === '4L') { act.range(b.dataset.m as '2H'); return; } } });
+    this.lever('gears', d => act.gear(d < 0 ? 1 : -1));
     for (const [id, f] of [['lock', act.locks], ['psi', act.tyres], ['crawl', act.crawl], ['auto', act.auto], ['gdn', () => act.gear(-1)], ['gup', () => act.gear(1)], ['cam', act.view], ['mute', act.sound], ['pause', act.pause], ['rescue', act.winch]] as [string, () => void][]) this.button($(id), f);
     addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault());
   }
@@ -28,9 +31,18 @@ export class Controls {
   private button(el: HTMLElement, f: () => void): void {
     let finger = -1, until = 0;
     el.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') finger = e.pointerId; });
-    el.addEventListener('pointerup', e => { if (e.pointerId !== finger) return; finger = -1; const r = el.getBoundingClientRect(); if (e.clientX < r.left - 8 || e.clientX > r.right + 8 || e.clientY < r.top - 8 || e.clientY > r.bottom + 8) return; until = e.timeStamp + 700; f(); });
-    el.addEventListener('pointercancel', () => { finger = -1; }); el.addEventListener('click', e => { if (e.timeStamp > until) f(); });
+    el.addEventListener('pointerup', e => { if (e.pointerId !== finger) return; finger = -1; if (e.timeStamp < this.pulled) { until = this.pulled; return; } const r = el.getBoundingClientRect(); if (e.clientX < r.left - 8 || e.clientX > r.right + 8 || e.clientY < r.top - 8 || e.clientY > r.bottom + 8) return; until = e.timeStamp + 700; f(); });
+    el.addEventListener('pointercancel', () => { finger = -1; }); el.addEventListener('click', e => { if (e.timeStamp > until && e.timeStamp > this.pulled) f(); });
   }
+  /** Pulling a lever by more than 14 pixels; anything shorter stays a tap on one of its stops. */
+  private lever(id: string, drop: (moved: number, y: number) => void): void {
+    const el = $(id); let finger = -1, from = 0, far = 0;
+    el.addEventListener('pointerdown', e => { if (finger >= 0) return; finger = e.pointerId; from = e.clientY; far = 0; });
+    addEventListener('pointermove', e => { if (e.pointerId !== finger) return; far = e.clientY - from; if (Math.abs(far) <= 14 && !el.classList.contains('held')) return; const r = el.getBoundingClientRect(), way = id === 'gears' ? clamp(far, -26, 26) : clamp(far, -r.height, r.height); el.classList.add('held'); el.style.setProperty('--drag', `${way}px`); });
+    const end = (e: PointerEvent) => { if (e.pointerId !== finger) return; finger = -1; const held = el.classList.contains('held'); el.classList.remove('held'); el.style.setProperty('--drag', '0px'); if (held && e.type === 'pointerup') { this.pulled = e.timeStamp + 400; drop(far, e.clientY); } };
+    addEventListener('pointerup', end, { capture: true }); addEventListener('pointercancel', end);
+  }
+  private pulled = 0;
   private hold(el: HTMLElement, move: (e: PointerEvent) => void, end: () => void): void {
     let id = -1; const stop = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; end(); } };
     el.addEventListener('pointerdown', e => { if (id >= 0) return; id = e.pointerId; try { el.setPointerCapture(id); } catch { /* the finger already left */ } e.preventDefault(); move(e); });

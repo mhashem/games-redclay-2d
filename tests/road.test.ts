@@ -55,6 +55,9 @@ describe('driving on the road', () => {
     expect(t.gear).toBe(2);
   });
 
+  test('on a steep drop a player who keeps the brake down stays put; the truck does not climb back in reverse', () => {
+    for (const P of TRUCKS) { const t = run(new Truck(P, { ...asphalt(), height: s => -s * 0.3 }, 0), {}, 3); expect(t.v).toBeGreaterThan(1); run(t, { brake: 1 }, 6); expect(t.dir).toBe(1); expect(Math.abs(t.v)).toBeLessThan(0.2); run(t, {}, 0.05); run(t, { brake: 1 }, 1); expect(t.dir, 'a new press at a standstill does reverse').toBe(-1); }
+  });
   test('holding the brake at a standstill reverses, and gas goes forward again', () => {
     const t = run(new Truck(spec('mesa'), asphalt(), 0), { gas: 0.5 }, 2);
     run(t, { brake: 1 }, 5); expect(t.v).toBeLessThan(-1.5);

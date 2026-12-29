@@ -1,6 +1,6 @@
 # Red Clay Run 2D
 
-A side-view off-road simulator for phone and desktop. Crawl one of four trucks over eleven jungle obstacles with the right range, locks and tyre pressure, or race 2.4 km of red dirt against the clock.
+A side-view off-road simulator for phone and desktop. Crawl one of four trucks through the jungle, over dunes, across a frozen pass or up a red canyon with the right range, locks and tyre pressure, or race 2.4 km of red dirt against the clock.
 
     npm ci
     npm run dev          # play it at the address it prints
