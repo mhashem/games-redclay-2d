@@ -35,3 +35,14 @@
 - **"Back on the road"** in the race moves the truck 4 m back.
 - **A tap shorter than one picture** still counts as a press.
 - **Bow wave, dust and mud** are only decoration; everything else on the canvas is read from the simulation.
+
+## Step 8: after a review by a second AI agent
+- **Reverse** needs a standstill for 0.4 s when the brake was pressed to stop a moving truck, forwards or backwards. Before, the brake gave reverse gas to a truck that rolled back downhill.
+- **Cost of an obstacle** is the sum of what each axle lost there, worst axle first, winch included.
+- **Stuck** means the full waiting time in one go. The winch button leaves after half a second above 0.3 m/s.
+- **Asking for the range you are in** while another one engages cancels the change.
+- **Atlas:** the centre lock opens when going to or from 4L.
+- **An axle blow** counts tyre forces only, not the housing touching the ground. No test covers this one directly.
+- **Buttons act when the finger lifts**, because browsers send no click for a second finger.
+- **Axle health is rounded down** on the screen, so 74.9% never looks like the 75% needed for three stars.
+- **"Speed in every gear"** now compares the gearbox with the road in every gear of every truck. It used to measure only tyre slip.

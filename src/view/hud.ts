@@ -5,6 +5,8 @@ import type { View } from './scene';
 
 const $ = (id: string) => document.getElementById(id)!, CREAM = '#fbf0d2', GREEN = '#8fc46a', SUN = '#f3ae24', RED = '#e2562b', DIM = 'rgba(251,240,210,.28)';
 export const clock = (t: number): string => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+/** Never rounded up: 74.6% must not look like the 75% that three stars need. */
+export const percent = (h: number): string => `${h > 0 ? Math.max(1, Math.floor(h * 100 + 1e-9)) : 0}%`;
 export const EASY = 0.72, STOP = 0.95;
 const shade = (v: number): string => v > STOP ? RED : v > EASY ? SUN : GREEN;
 
@@ -34,7 +36,7 @@ export class Hud {
     const t = G.truck, P = G.sp, kmh = Math.abs(t.v) * 3.6, worst = Math.max(...t.strain), verdict = t.broken[0] || t.broken[1] ? 'Snapped' : worst > STOP ? 'Stop' : worst > EASY ? 'Easy' : 'Go';
     this.put('count', G.trail ? `${G.passed}/${G.ground.course.obs.length}` : `${Math.min(G.passed, CHECKPOINTS.length)}/${CHECKPOINTS.length}`); this.put('time', clock(G.time)); this.put('kmh', kmh < 9.5 ? kmh.toFixed(1) : String(Math.round(kmh)));
     this.put('verdict', verdict); $('verdict').style.color = verdict === 'Go' ? GREEN : verdict === 'Easy' ? SUN : '#ff7a52';
-    for (const [id, k] of [['hf', 0], ['hr', 1]] as [string, number][]) { this.put(id, `${Math.ceil(t.health[k] * 100)}%`); $(id).style.color = t.health[k] < 0.4 ? '#ff7a52' : t.health[k] < 0.75 ? SUN : CREAM; }
+    for (const [id, k] of [['hf', 0], ['hr', 1]] as [string, number][]) { this.put(id, percent(t.health[k])); $(id).style.color = t.health[k] < 0.4 ? '#ff7a52' : t.health[k] < 0.75 ? SUN : CREAM; }
     this.put('gear', t.dir < 0 ? 'R' : String(t.gear)); this.put('gmode', G.manual ? 'manual' : 'auto'); this.put('range', t.changing > 0 && t.nextRange ? `${t.nextRange}…` : t.range); this.put('press', `${Math.round(t.psi)} psi`); this.put('lean', `${Math.round(Math.abs(t.roll) * 57.3)}°`);
     const oil = $('oil'); oil.hidden = t.oil <= 112; if (!oil.hidden) { this.put('oil', `Oil ${Math.round(t.oil)}°C`); oil.classList.toggle('bad', t.oil > 128); }
     for (const b of document.querySelectorAll<HTMLElement>('#modes [data-m]')) { const m = b.dataset.m as '2H'; b.hidden = !P.modes.includes(m); b.setAttribute('aria-pressed', String((t.nextRange ?? t.range) === m)); b.classList.toggle('busy', t.changing > 0 && t.nextRange === m); }

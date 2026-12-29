@@ -6,7 +6,7 @@ import { better, CHECKPOINTS, Game, NAMES, type CourseName, type GameEvent } fro
 import type { Ground } from '../sim/ground';
 import { STEP } from '../sim/truck';
 import { torqueAt, TRUCKS } from '../sim/trucks';
-import { clock, Hud } from './hud';
+import { clock, Hud, percent } from './hud';
 import { Controls } from './input';
 import { Scene, type View } from './scene';
 import { Sound } from './sound';
@@ -39,13 +39,14 @@ async function title(): Promise<void> {
   const power = Math.max(...Array.from({ length: 70 }, (_, i) => i * 100 * torqueAt(P.torque, i * 100) / 7120.9)), SPEC: [string, string][] = [['Power', `${Math.round(power)} hp`], ['Torque', `${Math.max(...P.torque.map(q => q[1]))} Nm`], ['Tyres', `${Math.round(P.tyre.od / 25.4)} in`], ['Weight', `${(P.mass / 1000).toFixed(1)} t`]];
   $('specs').innerHTML = SPEC.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''); $('goal').textContent = course === 'trail' ? b ? `Best: ${b.stars} of 3 stars in ${clock(b.time)}, ${b.tows} tow${b.tows === 1 ? '' : 's'}` : 'Three stars: no winch, both axles at 75% or better' : b ? `Best: ${clock(b.time)}. Gold ${clock(m[0])}` : `Gold ${clock(m[0])}, silver ${clock(m[1])}, bronze ${clock(m[2])}`;
   $('paints').replaceChildren(...(P.paints ?? []).map((c, i) => { const q = document.createElement('button'); q.style.setProperty('--c', c); q.setAttribute('aria-label', `Paint ${i + 1}`); q.setAttribute('aria-pressed', String(i === paints[pick])); q.onclick = () => { paints[pick] = i; write('paints', paints); void title(); }; return q; }));
-  if (!ready || broken) return; const go = $('go') as HTMLButtonElement; try { await scene.loadTruck(P.id, paints[pick]); } catch (e) { return failed(e); } if (turn !== loading) return; newGame(); scene.showcase = true; go.disabled = false; go.textContent = 'Drive'; layout();
+  if (!ready || broken) return; const go = $('go') as HTMLButtonElement; go.disabled = true; try { await scene.loadTruck(P.id, paints[pick]); } catch (e) { return failed(e); } if (turn !== loading) return; newGame(); scene.showcase = true; go.disabled = false; go.textContent = 'Drive'; layout();
 }
 for (const b of document.querySelectorAll<HTMLElement>('#events button')) b.onclick = () => { course = b.dataset.c as CourseName; write('course', course); void title(); };
 const flip = (d: number) => { pick = (pick + d + TRUCKS.length) % TRUCKS.length; write('truck', pick); void title(); }; $('prev').onclick = () => flip(-1); $('next').onclick = () => flip(1); $('go').onclick = () => begin();
 
 // ---------- Driving ----------
 function begin(): void {
+  loading++; // a truck still on its way must not replace the one that drives off
   if (screen !== 'title' || game.time > 0 || game.phase === 'done') newGame(); $('title').hidden = true; $('panel').hidden = true; $('hud').hidden = false; $('toast').hidden = true; $('big').textContent = ''; screen = 'play'; scene.showcase = false; scene.view = 'side'; doneIn = 0; last = 0; controls.release(); (document.activeElement as HTMLElement | null)?.blur();
   layout(); hud.update(game, scene.view, 0, true); layout(); if (game.trail) hud.toast('Softer tyres grip better: tap Tyres before you go'); else { hud.big('3', 1); sound.count(false); }
 }
@@ -56,7 +57,7 @@ $('pgo').onclick = () => screen === 'pause' ? resume() : begin(); $('pagain').on
 
 function finished(): void {
   screen = 'done'; controls.release(); sound.silence(); const r = game.result(), id = game.sp.id, old = bestOf(game.course, id), record = better(game.course, r, old); if (record) keep(game.course, id, r);
-  if (game.trail) { const star = (on: boolean) => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path d="M12 1.8l3.2 6.8 7.4.9-5.5 5.1 1.4 7.3L12 18.3 5.5 21.9l1.4-7.3L1.4 9.5l7.4-.9z"/></svg>`; card(['', 'Made it', 'Good driving', 'Clean run'][r.stars], `<span role="img" aria-label="${r.stars} of 3 stars">${star(true)}${star(r.stars > 1)}${star(r.stars > 2)}</span>`, `${clock(r.time)}, ${r.tows} tow${r.tows === 1 ? '' : 's'}, axles ${game.truck.health.map(h => Math.ceil(h * 100) + '%').join(' and ')}${record && old ? '. Your best yet' : ''}`, game.ground.course.obs.map((o, i) => [NAMES[o.kind][0], (game.costs[i] ?? 0) > 0.005 ? `-${Math.ceil(game.costs[i] * 100)}% axle` : 'clean']), 'Drive again'); }
+  if (game.trail) { const star = (on: boolean) => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path d="M12 1.8l3.2 6.8 7.4.9-5.5 5.1 1.4 7.3L12 18.3 5.5 21.9l1.4-7.3L1.4 9.5l7.4-.9z"/></svg>`; card(['', 'Made it', 'Good driving', 'Clean run'][r.stars], `<span role="img" aria-label="${r.stars} of 3 stars">${star(true)}${star(r.stars > 1)}${star(r.stars > 2)}</span>`, `${clock(r.time)}, ${r.tows} tow${r.tows === 1 ? '' : 's'}, axles ${game.truck.health.map(percent).join(' and ')}${record && old ? '. Your best yet' : ''}`, game.ground.course.obs.map((o, i) => [NAMES[o.kind][0], (game.costs[i] ?? 0) > 0.005 ? `-${Math.ceil(game.costs[i] * 100)}% axle` : 'clean']), 'Drive again'); }
   else { const gap = (i: number) => old && old.splits[i] !== undefined ? ` (${r.splits[i] < old.splits[i] ? '' : '+'}${(r.splits[i] - old.splits[i]).toFixed(1)})` : ''; card(['Finished', 'Bronze', 'Silver', 'Gold'][r.medal], clock(r.time), record && old ? 'Your best yet' : old ? `Best ${clock(old.time)}` : 'First run on the board', r.splits.map((s, i) => [i < CHECKPOINTS.length ? `Checkpoint ${i + 1}` : 'Finish', clock(s) + gap(i)]), 'Race again'); }
 }
 
@@ -81,7 +82,7 @@ function tick(seconds: number): void { owed = Math.min(owed + seconds, 0.12); le
 function frame(now: number): void {
   requestAnimationFrame(frame); if (!game || !ready) return; const dt = last ? Math.min((now - last) / 1000, 0.1) : 0; last = now; 
   if (screen === 'play' || screen === 'done') { tick(dt); hud.update(game, scene.view, dt); if (doneIn && (doneIn -= dt) <= 0) { doneIn = 0; finished(); } } const b = performance.now();
-  sound.update(game.truck, screen === 'play' || screen === 'done'); scene.draw(screen === 'pause' ? 0 : dt, screen === 'play' ? owed : 0); const c = performance.now(); cost.draw += (c - b - cost.draw) * 0.05; cost.frames++;
+  sound.update(game.truck, screen === 'play' || screen === 'done', dt); scene.draw(screen === 'pause' ? 0 : dt, screen === 'play' ? owed : 0); const c = performance.now(); cost.draw += (c - b - cost.draw) * 0.05; cost.frames++;
 }
 
 function failed(e: unknown): void { broken = true; ready = false; console.warn(e); const go = $('go') as HTMLButtonElement; go.disabled = false; go.textContent = 'Retry'; go.onclick = () => location.reload(); $('goal').textContent = 'The game files did not load. Check the connection and try again.'; }
@@ -90,7 +91,7 @@ async function boot(): Promise<void> {
   void title(); try {
     Assets.setPreferences({ preferWorkers: false }); const app = new Application(); await app.init({ canvas: $('view') as HTMLCanvasElement, resizeTo: window, preference: 'webgl', antialias: true, autoDensity: true, resolution: Math.min(devicePixelRatio || 1, 2), background: 0x9fb49a, autoStart: false, sharedTicker: false, powerPreference: 'high-performance' });
     scene = new Scene(app); scene.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; hud = new Hud(); const go = $('go'); await Promise.all([scene.load(p => { if (!broken) go.textContent = `Loading ${Math.round(p * 100)}%`; }), document.fonts.load('700 20px "Saira Condensed"').catch(() => [])]);
-    ready = true; await title(); const fit = () => { app.resize(); layout(); }; addEventListener('resize', fit); addEventListener('orientationchange', fit); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('pagehide', pause); requestAnimationFrame(frame);
+    ready = true; await title(); const fit = () => { app.resize(); layout(); }; addEventListener('resize', fit); addEventListener('orientationchange', fit); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.sleep(true); } else sound.sleep(false); }); addEventListener('pagehide', pause); requestAnimationFrame(frame);
   } catch (e) { failed(e); }
 }
 void boot();

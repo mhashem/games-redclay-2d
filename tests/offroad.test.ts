@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { Game } from '../src/sim/game';
 import { Ground } from '../src/sim/ground';
 import { drive } from './drive';
 import { asphalt, DEG, input, pad, run, say, spec, STEP, Truck, TRUCKS } from './kit';
@@ -98,7 +99,18 @@ describe('damage and the belly', () => {
     const t = run(new Truck(spec('clay'), pad(s => s > 25 ? 1.6 : 0, () => 1), 0), {}, 1); let hit = 0;
     run(t, { gas: 0.7 }, 6, t => { for (const e of t.events.splice(0)) if (e.type === 'hit') hit = Math.max(hit, e.v); }); expect(hit).toBeGreaterThan(1.3); expect(t.s).toBeLessThan(26);
   });
-  test('axles do not wear in the race', () => { const t = new Truck(spec('ridge'), new Ground('race'), 24); expect(t.wear).toBe(false); });
+  test('a hard hit wears an axle on the trail and never in the race', () => {
+    const drop = (course: 'trail' | 'race') => { const g = new Game(course, spec('ridge')); for (let i = 0; i < 400; i++) g.step({ gas: 0, brake: 0, steer: 0, hand: true }); g.truck.y += 2.2; for (let i = 0; i < 240; i++) g.step({ gas: 0, brake: 0, steer: 0, hand: true }); return g.health; };
+    expect(drop('trail')).toBeLessThan(1); expect(drop('race')).toBe(1);
+  });
+  test('in reverse, too, braking a spinning wheel never adds push of its own', () => {
+    // Two equal trucks back up with one side on ice; for one single moment the second has no such brakes
+    const ice = pad(undefined, (_, l) => l < 0 ? 0.03 : 0.9), after = (brakes: boolean): number => {
+      const t = run(new Truck({ ...spec('ridge') }, ice, 0), {}, 1); t.setRange('4L'); run(t, {}, 1.2); run(t, { brake: 0.4 }, 1.1);
+      expect(t.dir).toBe(-1); expect(Math.abs(t.wheels[2].om - t.wheels[3].om) * t.sp.R).toBeGreaterThan(1.5); (t.sp as { atrac?: boolean }).atrac = brakes; const inside = t as unknown as { power(dt: number): void; drive: number[] }; inside.power(1 / 240); return -inside.drive.reduce((a, d) => a + d, 0); // backwards counts as plus
+    };
+    const w = after(true), wo = after(false); expect(wo).toBeGreaterThan(500); expect(w).toBeLessThan(wo - 50);
+  });
 });
 
 describe('it always holds together', () => {
@@ -118,7 +130,7 @@ describe('it always holds together', () => {
         t.step(o); t.events.length = 0;
         if (!Number.isFinite(t.s + t.y + t.pitch + t.roll + t.eng + t.oil + t.strain[0] + t.wheels[0].om)) throw new Error(`${P.id} lost its numbers at step ${i}`);
         if (Math.hypot(t.vs, t.vy) > 60) throw new Error(`${P.id} was flung away at step ${i}`);
-        if (t.y < g.height(t.s, t.line) - 0.5) throw new Error(`${P.id} is under the ground at step ${i}`);
+        for (const w of t.wheels) if (Math.abs(t.roll) < 0.9 && w.y < g.height(w.s, w.l) - 0.02) throw new Error(`${P.id} is under the ground at step ${i}`);
         if (Math.abs(t.roll) > 1.3 || t.s > g.course.FINISH || t.s < 30) t.place(Math.max(60, Math.min(g.course.FINISH - 20, t.s)));
       }
     }

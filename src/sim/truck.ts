@@ -62,6 +62,8 @@ export class Truck {
   v = 0;
   // Drivetrain
   range: Range; low = false; nextRange: Range | null = null; changing = 0;
+  /** Speed of the gearbox's output side as the engine sees it, rad/s. */
+  shaft = 0;
   gear = 1; dir = 1; shift = 0; sinceShift = 9; blip = false; ask = 0; manual = false;
   eng: number; rpm: number; boost = 0; oil = 85; gas = 0; stop = 0; ped = 0; load = 0; tc = 1;
   /** Steps of axle locking in use, and the centre lock of a full-time truck. */
@@ -69,6 +71,7 @@ export class Truck {
   // Axles under load: smoothed twist and blow, the gauge, health
   twist = [0, 0]; blow = [0, 0]; strain = [0, 0]; peak = [0, 0]; health = [1, 1]; broken = [false, false]; wear = false;
   // Crawl control
+  private stopping = 0;
   private cc = 0; private cv = NaN; private ca = 0;
   // For the picture and the sound
   slip = 0; scrape = 0; belly = 0; down = 4; air = 0; wading = 0; hurt = 0;
@@ -106,7 +109,7 @@ export class Truck {
   /** Ask for 2H, 4H or 4L. Returns why not, or ''. */
   setRange(r: Range): '' | 'slow' | 'none' | 'wait' {
     const P = this.sp;
-    if (r === this.range) return '';
+    if (r === this.range) { this.nextRange = null; this.changing = 0; return ''; } // changed your mind: stay where you are
     if (!P.modes.includes(r)) return 'none';
     if (this.changing > 0) return r === this.nextRange ? '' : 'wait';
     const low = r === '4L' || this.range === '4L';
@@ -143,7 +146,9 @@ export class Truck {
     if (inp.crawl && this.low && gas <= 0 && brake <= 0) ({ gas, brake } = this.crawl(CRAWL[inp.crawl - 1], dt)); else { this.cc = 0; this.ca = 0; this.cv = NaN; }
     this.pad = { gas, brake, hand: !!inp.hand };
     this.gas += clamp(gas - this.gas, -6 * dt, 3.4 * dt); this.stop += clamp(brake - this.stop, -9 * dt, 5 * dt);
-    if (inp.brake > 0 && inp.gas < 0.1 && this.v < 0.5) this.dir = -1; else if (gas > 0 && this.v > -0.6 || inp.brake < 0.1 && this.v > 0.5) this.dir = 1;
+    // Reverse needs the brake held at a standstill. A brake that was pressed to stop the truck must first have stopped it for a moment
+    if (inp.brake <= 0) this.stopping = 0; else if (speed >= 0.5) this.stopping = 0.4; else this.stopping = Math.max(0, this.stopping - dt);
+    if (inp.brake > 0 && inp.gas < 0.1 && speed < 0.5 && !this.stopping) this.dir = -1; else if (gas > 0 && this.v > -0.6 || inp.brake < 0.1 && this.v > 0.5) this.dir = 1;
 
     // The line across the road: at most 0.5 m/s, and never more than half the rolling speed
     const most = Math.min(0.5, 0.5 * speed) * dt;
@@ -173,7 +178,7 @@ export class Truck {
     const P = this.sp, W = this.wheels, D = this.drive, four = this.range !== '2H', back = this.dir < 0, speed = Math.abs(this.v);
     const ratio = (back ? -P.reverse : P.gears[this.gear - 1]) * (this.low ? P.low : 1) * P.final;
     const shaft = (four ? (W[0].om + W[1].om + W[2].om + W[3].om) / 4 : (W[2].om + W[3].om) / 2) * ratio;
-    const asked = back ? this.stop : this.gas, pedal = back ? this.gas : this.stop; let gas = asked;
+    this.shaft = shaft; const asked = back ? this.stop : this.gas, pedal = back ? this.gas : this.stop; let gas = asked;
     this.sinceShift += dt; this.ped += (asked - this.ped) * Math.min(1, dt * (asked > this.ped ? 5 : this.gear > 3 ? 0.9 : 1.6));
     if (this.shift > 0) { this.shift -= dt; gas = this.blip ? Math.max(gas, 0.35) : gas * (P.shiftCut ?? 0.2); }
     let slip = 0; for (const o of W) if (o.on) slip = Math.max(slip, Math.abs(o.slip));
@@ -210,7 +215,8 @@ export class Truck {
       const A = W[a], B = W[a + 1], diff = A.om - B.om, over = Math.abs(diff) * P.R, locked = which.includes(a ? 'R' : 'F');
       const most = locked ? 1.5 * P.mass * P.R / 0.42 : 140, t = clamp(diff * (locked ? 80 * P.wheelI : 14), -most, most);
       const nip = !locked && P.atrac && this.low && asked > 0 && over > 1.3 ? clamp((over - 1.3) * 900, 0, a ? 1500 : 1000) * Math.sign(diff) : 0;
-      D[a] -= t + (nip > 0 ? nip : 0.8 * nip); D[a + 1] += t + (nip > 0 ? 0.8 * nip : nip);
+      const left = Math.abs(A.om) > Math.abs(B.om); // the faster wheel is braked, its partner gets 80% of that
+      D[a] -= t + (left ? nip : 0.8 * nip); D[a + 1] += t + (left ? 0.8 * nip : nip);
       if (this.broken[a / 2]) D[a] = D[a + 1] = 0;
     }
   }
@@ -348,6 +354,7 @@ export class Truck {
         const lose = br / P.wheelI * dt, was = o.om; o.om = Math.abs(o.om) <= lose ? 0 : o.om - Math.sign(o.om) * lose; o.spin += o.om * dt;
         Tp += D[i] - (was - o.om) / dt * P.wheelI; // turning effort lifts the nose, braking drops it
       }
+      const tyresUp = F0; // the housing's own weight on the ground is no blow to the shafts
       // The axle housing is the lowest part of a live axle. On a rock or a mud hump it carries weight, and the tyres lose it
       const H = P.housing[a];
       if (H) {
@@ -369,7 +376,7 @@ export class Truck {
       dv[a] = (F0 * cr - lift) / S.m + g0 * cr - wp * wp * h; dw[a] = (turn - bend) / S.I;
 
       // How hard this axle works: twist in its shafts, and the blow coming up through its wheels
-      const twist = Math.max(Math.abs(D[a * 2]), Math.abs(D[a * 2 + 1])) / S.shaft, blow = Math.max(F0 * cr / S.blow, Math.max(W[a * 2].load, W[a * 2 + 1].load) / (0.66 * S.blow));
+      const twist = Math.max(Math.abs(D[a * 2]), Math.abs(D[a * 2 + 1])) / S.shaft, blow = Math.max(tyresUp * cr / S.blow, Math.max(W[a * 2].load, W[a * 2 + 1].load) / (0.66 * S.blow));
       this.twist[a] += (twist - this.twist[a]) * Math.min(1, 12 * dt); this.blow[a] += (blow - this.blow[a]) * Math.min(1, 30 * dt);
       const strain = Math.max(this.twist[a], this.blow[a]), hit = this.blow[a] > this.twist[a];
       this.strain[a] = Math.max(strain, this.strain[a] - 1.6 * dt); this.peak[a] = Math.max(this.peak[a], strain);

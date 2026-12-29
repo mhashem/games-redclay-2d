@@ -31,7 +31,7 @@ export class Game {
   // The driver's switches
   locks = 0; crawl = 0; manual = false;
   events: GameEvent[] = [];
-  private healthBefore = 1; private readonly psiSteps: number[];
+  private before = [1, 1]; private moving = 0; private readonly psiSteps: number[];
 
   constructor(readonly course: CourseName, readonly sp: TruckSpec, readonly best: Best | null = null, ground?: Ground) {
     this.ground = ground ?? new Ground(course); this.ground.heal();
@@ -58,11 +58,12 @@ export class Game {
   private say(text: string, bad = false): void { this.events.push({ type: 'say', text, bad }); }
 
   setRange(r: Range): boolean {
-    const t = this.truck, why = t.setRange(r);
+    const t = this.truck, was = t.nextRange ?? t.range, why = t.setRange(r);
     if (why === 'none') this.say(`This truck has no ${r}`, true);
     if (why === 'slow') { const low = r === '4L' || t.range === '4L'; this.say(low ? `Slow down below ${Math.floor(this.sp.lowBelow * 3.6)} km/h for ${r}` : 'Slow down first', true); }
     if (why) return false;
-    if (t.nextRange) { if (r !== '4L') { this.crawl = 0; this.locks = Math.min(this.locks, this.lockSteps(r)); } this.say({ '2H': '2H, rear wheels only', '4H': '4H, all four wheels', '4L': '4L, low range' }[r]); }
+    if (this.sp.centre !== undefined && (r === '4L') !== (was === '4L')) this.locks = 0; // the centre lock is no axle lock
+    if (was !== r) { if (r !== '4L') { this.crawl = 0; this.locks = Math.min(this.locks, this.lockSteps(r)); } this.say({ '2H': '2H, rear wheels only', '4H': '4H, all four wheels', '4L': '4L, low range' }[r]); }
     return true;
   }
   /** How many steps of locking the truck has in this range. */
@@ -93,11 +94,14 @@ export class Game {
   setManual(on: boolean): void { this.manual = on; this.say(on ? 'Manual gears' : 'Automatic gears'); }
   askGear(way: 1 | -1): void { if (!this.manual) this.setManual(true); this.truck.askGear(way); }
 
+  /** What the obstacle under the truck has cost so far: the most either axle lost. */
+  private charge(): number { const t = this.truck, lost = Math.max(0, ...t.health.map((h, a) => this.before[a] - h)); this.before = [...t.health]; return this.costs[this.passed] = (this.costs[this.passed] ?? 0) + lost; }
+
   /** Winch on the trail, back on the road in the race. */
   rescue(): void {
     if (this.phase !== 'drive' || !this.help) return;
     const t = this.truck, c = this.ground.course; let to = Math.max(c.START, t.s - PULL_BACK);
-    if (this.trail) { const o = c.obs[this.passed]; if (o && t.s > o.s - o.half - PULL_BACK) to = Math.max(c.START, o.s - o.half - PULL_BACK); t.repair(); this.healthBefore = 1; this.tows++; }
+    if (this.trail) { const o = c.obs[this.passed]; if (o && t.s > o.s - o.half - PULL_BACK) to = Math.max(c.START, o.s - o.half - PULL_BACK); this.charge(); t.repair(); this.before = [1, 1]; this.tows++; }
     else to = Math.max(c.START, t.s - 4);
     t.place(to); t.events.length = 0; this.stuck = 0; this.help = false; this.crawl = 0; this.loose.wake(to); this.events.push({ type: 'towed' });
   }
@@ -115,14 +119,14 @@ export class Game {
 
     const tipped = Math.abs(t.roll) > 1.15, snapped = t.broken[0] || t.broken[1];
     const pressing = p.gas > 0.05 || p.brake > 0.05 || this.crawl > 0;
-    this.stuck = pressing && Math.abs(t.v) < STUCK_BELOW && t.changing <= 0 || tipped ? this.stuck + dt : Math.abs(t.v) > 0.5 ? 0 : this.stuck;
-    this.help = snapped || (this.help ? Math.abs(t.v) < 1 || tipped : this.stuck >= STUCK_AFTER);
-    if (!this.help && Math.abs(t.v) >= 1) this.stuck = 0;
+    this.stuck = pressing && Math.abs(t.v) < STUCK_BELOW && t.changing <= 0 || tipped ? this.stuck + dt : 0;
+    this.moving = Math.abs(t.v) > 0.3 && !tipped ? this.moving + dt : 0;
+    this.help = snapped || (this.help ? this.moving < 0.5 : this.stuck >= STUCK_AFTER);
 
     const c = this.ground.course, rear = t.s - this.sp.LrS;
     if (this.trail) {
       const o = c.obs[this.passed];
-      if (o && rear > o.s + o.half) { const cost = Math.max(0, this.healthBefore - this.health); this.healthBefore = this.health; this.costs[this.passed] = cost; this.passed++; this.events.push({ type: 'cleared', name: NAMES[o.kind][0], cost }); }
+      if (o && rear > o.s + o.half) { const cost = Math.min(1, this.charge()); this.passed++; this.events.push({ type: 'cleared', name: NAMES[o.kind][0], cost }); }
     } else if (this.passed < CHECKPOINTS.length && t.s >= CHECKPOINTS[this.passed]) {
       const b = this.best?.splits[this.passed]; this.splits.push(this.time); this.passed++; this.events.push({ type: 'checkpoint', gap: b === undefined ? null : this.time - b });
     }
