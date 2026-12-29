@@ -1,6 +1,7 @@
 import '@fontsource/saira-condensed/latin-500.css'; import '@fontsource/saira-condensed/latin-600.css'; import '@fontsource/saira-condensed/latin-700.css'; import '@fontsource/saira-stencil-one/latin-400.css';
 import './style.css';
-import { Application } from 'pixi.js';
+import 'pixi.js/unsafe-eval'; // despite its name: lets PixiJS run on pages that forbid eval
+import { Application, Assets } from 'pixi.js';
 import { better, CHECKPOINTS, Game, NAMES, type CourseName, type GameEvent } from '../sim/game';
 import type { Ground } from '../sim/ground';
 import { STEP } from '../sim/truck';
@@ -70,21 +71,24 @@ function hear(e: GameEvent): void {
     case 'towed': sound.clunk(); hud.toast(game.trail ? 'Winched back, axles repaired' : 'Back on the road'); break; case 'done': sound.finish(); doneIn = 1.4; break;
   }
 }
-/** Move the game on by whole steps of 1/120 s, whatever the screen does. */
-function tick(seconds: number): void { owed = Math.min(owed + seconds, 0.12); while (owed >= STEP) { owed -= STEP; game.step(controls.read(game.trail, game.truck.low)); } for (const e of game.events.splice(0)) hear(e); }
-
+/** Milliseconds: physics for 1/60 s of game time, and laying out one picture. */
 const cost = { sim: 0, draw: 0, frames: 0 };
+/** Move the game on by whole steps of 1/120 s, whatever the screen does. */
+function tick(seconds: number): void { owed = Math.min(owed + seconds, 0.12); let n = 0; const a = performance.now(); while (owed >= STEP) { owed -= STEP; n++; game.step(controls.read(game.trail, game.truck.low)); }
+  if (n) cost.sim += ((performance.now() - a) / n * 2 - cost.sim) * 0.05; // for 1/60 s of game time, however many steps this picture needed
+  for (const e of game.events.splice(0)) hear(e); }
+
 function frame(now: number): void {
-  requestAnimationFrame(frame); if (!game || !ready) return; const dt = last ? Math.min((now - last) / 1000, 0.1) : 0; last = now; const a = performance.now();
+  requestAnimationFrame(frame); if (!game || !ready) return; const dt = last ? Math.min((now - last) / 1000, 0.1) : 0; last = now; 
   if (screen === 'play' || screen === 'done') { tick(dt); hud.update(game, scene.view, dt); if (doneIn && (doneIn -= dt) <= 0) { doneIn = 0; finished(); } } const b = performance.now();
-  sound.update(game.truck, screen === 'play' || screen === 'done'); scene.draw(screen === 'pause' ? 0 : dt, screen === 'play' ? owed : 0); const c = performance.now(); cost.sim += (b - a - cost.sim) * 0.05; cost.draw += (c - b - cost.draw) * 0.05; cost.frames++;
+  sound.update(game.truck, screen === 'play' || screen === 'done'); scene.draw(screen === 'pause' ? 0 : dt, screen === 'play' ? owed : 0); const c = performance.now(); cost.draw += (c - b - cost.draw) * 0.05; cost.frames++;
 }
 
 function failed(e: unknown): void { broken = true; ready = false; console.warn(e); const go = $('go') as HTMLButtonElement; go.disabled = false; go.textContent = 'Retry'; go.onclick = () => location.reload(); $('goal').textContent = 'The game files did not load. Check the connection and try again.'; }
 
 async function boot(): Promise<void> {
   void title(); try {
-    const app = new Application(); await app.init({ canvas: $('view') as HTMLCanvasElement, resizeTo: window, preference: 'webgl', antialias: true, autoDensity: true, resolution: Math.min(devicePixelRatio || 1, 2), background: 0x9fb49a, autoStart: false, sharedTicker: false, powerPreference: 'high-performance' });
+    Assets.setPreferences({ preferWorkers: false }); const app = new Application(); await app.init({ canvas: $('view') as HTMLCanvasElement, resizeTo: window, preference: 'webgl', antialias: true, autoDensity: true, resolution: Math.min(devicePixelRatio || 1, 2), background: 0x9fb49a, autoStart: false, sharedTicker: false, powerPreference: 'high-performance' });
     scene = new Scene(app); scene.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; hud = new Hud(); const go = $('go'); await Promise.all([scene.load(p => { if (!broken) go.textContent = `Loading ${Math.round(p * 100)}%`; }), document.fonts.load('700 20px "Saira Condensed"').catch(() => [])]);
     ready = true; await title(); const fit = () => { app.resize(); layout(); }; addEventListener('resize', fit); addEventListener('orientationchange', fit); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('pagehide', pause); requestAnimationFrame(frame);
   } catch (e) { failed(e); }
