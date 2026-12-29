@@ -72,7 +72,7 @@ h1 { font: 400 clamp(44px, 7vw, 88px)/.88 "Saira Stencil One", Impact, sans-seri
 @media (max-height: 480px) and (max-width: 740px) { :root { --pw: 94px; } #dash { gap: 6px; } #axle { width: 106px; } #speed { width: 68px; } #kmh { font-size: 26px; } #rear, #rearview { width: 44px; } }
 @media (max-height: 340px) { #title #goal { display: none; } #title { gap: 5px; } h1 { font-size: 28px; } #tools button { margin-top: -3px; } #slice { height: 76px; } }
 
-@media (orientation: portrait) { .touch #dash { bottom: calc(12px + var(--ph) + 14px); } }
+@media (orientation: portrait) { .touch #dash { bottom: 176px; } }
 
 /* Phone upright: pedals in the corners, levers and aids between them, gauges above */
 @media (orientation: portrait) and (max-width: 700px) {
