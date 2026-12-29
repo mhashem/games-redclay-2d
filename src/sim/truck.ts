@@ -36,6 +36,8 @@ export interface Wheel {
   s: number; y: number; l: number;
   /** Depth of the rut under it, wetness, on rock, in water. */
   sunk: number; wet: number; rock: number; water: boolean; drive: number;
+  /** Slope of the ground along the road where the tyre touches. */
+  slope: number;
 }
 export interface Axle { d: number; v: number; t: number; w: number }
 
@@ -94,7 +96,7 @@ export class Truck {
     for (const r of this.body) for (const b of r) b.wait = [0, 0];
     Object.assign(this, { s, line, y: y + P.R - P.axleY + P.cgS + 0.03, vs: 0, vy: 0, pitch: 0, roll: 0, wp: 0, wr: 0, slide: 0, v: 0, gas: 0, stop: 0, ped: 0, eng: P.idle * Math.PI / 30, rpm: P.idle, gear: 1, dir: 1, shift: 0, sinceShift: 9, boost: 0, oil: 85, changing: 0, nextRange: null, cc: 0, ca: 0, cv: NaN, scrape: 0, belly: 0, air: 0, hurt: 0, slip: 0 });
     this.axles = [0, 1].map(() => ({ d: 0, v: 0, t: 0, w: 0 }));
-    this.wheels = [0, 1, 2, 3].map(() => ({ om: 0, spin: 0, z: 0, load: 0, slip: 0, on: false, pen: 0, s, y, l: 0, sunk: 0, wet: 0, rock: 0, water: false, drive: 0 }));
+    this.wheels = [0, 1, 2, 3].map(() => ({ om: 0, spin: 0, z: 0, load: 0, slip: 0, on: false, pen: 0, s, y, l: 0, sunk: 0, wet: 0, rock: 0, water: false, drive: 0, slope: 0 }));
     this.twist = [0, 0]; this.blow = [0, 0]; this.strain = [0, 0]; this.peak = [0, 0];
   }
   repair(): void { this.health = [1, 1]; this.broken = [false, false]; }
@@ -304,7 +306,7 @@ export class Truck {
         const srf = this.skin(o.s, o.l); o.wet = srf.wet; o.rock = srf.rock; o.water = srf.water;
         if (o.on) {
           down++;
-          const c = clamp(at / sum / P.R, -0.84, 0.84), g1 = c / Math.sqrt(1 - c * c), most = Math.min(gap0, gap1) > -0.07 ? 1.9 : 0.35, g2 = clamp((lev1 - lev0) / (2 * hw * Math.max(0.3, cl)), -most, most);
+          const c = clamp(at / sum / P.R, -0.84, 0.84), g1 = o.slope = c / Math.sqrt(1 - c * c), most = Math.min(gap0, gap1) > -0.07 ? 1.9 : 0.35, g2 = clamp((lev1 - lev0) / (2 * hw * Math.max(0.3, cl)), -most, most);
           const ny = 1 / Math.sqrt(1 + g1 * g1 + g2 * g2), vc = vy + reach * foot * (live ? wr + A.w : wr), vn = (vc - g1 * vs - g2 * across) * ny;
           N = clamp(Kz * pen * ny + (hard > 0.8 * P.wall ? 700000 * (hard - 0.8 * P.wall) : 0) - P.tyreC * vn, 0, 20 * P.mass);
           const tx = 1 / Math.sqrt(1 + g1 * g1), ty = g1 * tx, vt = vs * tx + vc * ty, slip = o.om * P.R - vt; o.slip = slip;

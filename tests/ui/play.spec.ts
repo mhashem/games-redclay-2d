@@ -1,0 +1,82 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import type { Game } from '../../src/sim/game';
+
+declare global { interface Window { redclay: { game: Game; screen: string; scene: { draw: unknown; still?: unknown }; cost: { sim: number; draw: number; frames: number } }; driver: (...a: unknown[]) => { gas: number; brake: number; reverse: number; line: number; range: '4H' | '4L'; locks: number } } }
+
+const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
+const state = (p: Page) => p.evaluate(() => { const g = window.redclay.game, t = g.truck; return { id: g.sp.id, course: g.course, screen: window.redclay.screen, phase: g.phase, s: t.s, v: t.v, line: t.line, range: t.range, low: t.low, locks: g.locks, psi: t.psi, crawl: g.crawl, manual: g.manual, gear: t.gear, time: g.time, stars: g.stars, medal: g.medal, tows: g.tows, passed: g.passed }; });
+const until = async (p: Page, f: (g: Game) => boolean, timeout = 40_000) => { await p.waitForFunction(`(${f.toString()})(window.redclay.game)`, null, { timeout }); };
+/** Every button big enough, every word readable, nothing outside the screen or on top of something else. */
+const layout = (p: Page) => p.evaluate(() => {
+  const bad: string[] = [], seen = (e: Element) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; }, name = (e: Element) => e.id || e.textContent!.trim().slice(0, 20);
+  const buttons = [...document.querySelectorAll('button')].filter(seen), rects = (list: Element[]) => list.map(e => ({ e, r: e.getBoundingClientRect() }));
+  for (const { e, r } of rects(buttons)) { if (r.width < 43.5 || r.height < 43.5) bad.push(`${name(e)} is ${r.width.toFixed(0)}x${r.height.toFixed(0)}`); if (!e.closest('#title,#panel') && (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)) bad.push(`${name(e)} is off the screen`); }
+  for (const e of document.querySelectorAll('body *')) if (seen(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13) bad.push(`${name(e)} has small text`);
+  const boxes = rects([...buttons, ...[...document.querySelectorAll('#clock,#strip,#sign,#dash,#toast,#slice,#axle,#tach,#info,#rear')].filter(seen)].filter(e => !e.closest('#panel') && !e.closest('#title')));
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j]; if (a.e.contains(b.e) || b.e.contains(a.e) || a.e.id === 'rescue' || b.e.id === 'rescue') continue; if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1) bad.push(`${name(a.e)} lies over ${name(b.e)}`); }
+  if (document.documentElement.scrollWidth > innerWidth + 1) bad.push('the page scrolls sideways'); return bad;
+});
+/** Drawing without a graphics card is slow, so the tests only draw while they look. */
+const drawing = (p: Page, on: boolean) => p.evaluate(on => { const s = window.redclay.scene; s.still ??= s.draw; s.draw = on ? s.still : () => { }; }, on);
+/** Is there a real picture on the canvas: many colours, not black. */
+const picture = async (p: Page, file: string) => { await drawing(p, true); await p.waitForTimeout(1500); await p.screenshot({ path: `${OUT}/${file}.png` }); return p.evaluate(async url => { const i = new Image(); i.src = url; await i.decode(); const c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d')!; g.drawImage(i, 0, 0, 64, 36); const d = g.getImageData(0, 0, 64, 36).data, set = new Set<number>(); let green = 0, red = 0; for (let k = 0; k < d.length; k += 4) { set.add((d[k] >> 4) << 8 | (d[k + 1] >> 4) << 4 | d[k + 2] >> 4); if (d[k + 1] > d[k] + 8 && d[k + 1] > d[k + 2] + 8) green++; if (d[k] > d[k + 1] + 22) red++; } return { colours: set.size, green: green / 2304, red: red / 2304 }; }, 'data:image/png;base64,' + (await p.screenshot()).toString('base64')).finally(() => drawing(p, false)); };
+/** The careful test driver takes over and drives to the end, faster than the clock. */
+const autodrive = async (p: Page) => {
+  await p.addScriptTag({ path: 'tests/driver2d.js' }); await p.evaluate(() => {
+    const g = window.redclay.game, m = {}, t = g.truck; if (g.trail) t.psi = g.sp.tyre.trail; let n = 0;
+    while (g.phase !== 'done' && n++ < 120 * 900) { const d = window.driver({ s: t.s, v: t.v, low: t.low, strain: Math.max(...t.strain), slip: t.slip }, g.sp, g.ground.course, m, 1); if (g.phase === 'drive') { if (d.range !== (t.nextRange ?? t.range)) t.setRange(d.range); g.locks = Math.min(d.locks, g.lockSteps()); } g.step({ gas: d.reverse ? 0 : d.gas, brake: d.reverse || d.brake, hand: false, steer: Math.max(-1, Math.min(1, (d.line - t.line) * 20)) }); g.events.splice(0, g.events.length, ...g.events.filter(e => e.type === 'done')); }
+  });
+};
+
+let errors: string[] = [];
+test.beforeEach(async ({ page }) => { errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); });
+const open = async (page: Page, save?: object) => { if (save) await page.addInitScript(o => { if (!localStorage.getItem('red-clay-run-2d')) localStorage.setItem('red-clay-run-2d', JSON.stringify(o)); }, save); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await drawing(page, false); };
+
+test('a player starts, drives, uses every control, pauses, resumes and finishes the race; the result is kept', async ({ page, isMobile }, info) => {
+  await open(page, { course: 'race', truck: 3 }); expect(await layout(page)).toEqual([]); const tap = (s: string) => isMobile ? page.tap(s) : page.click(s), press = async (key: string, button: string) => { if (isMobile) await page.tap(button); else await page.keyboard.press(key); };
+  await tap('[data-c=trail]'); await tap('#next'); await expect(page.locator('#tname')).toHaveText('Ridge 2.4T'); await tap('#next'); await tap('#next'); await expect(page.locator('#tname')).toHaveText('Mesa 4.0 Crawler'); await expect(page.locator('#go')).toHaveText('Drive'); await page.waitForFunction(() => window.redclay.game.sp.id === 'mesa');
+  const title = await picture(page, `${info.project.name}-title`); expect(title.colours).toBeGreaterThan(60); expect(title.green).toBeGreaterThan(0.08);
+  await tap('#go'); await expect(page.locator('#hud')).toBeVisible(); expect((await state(page)).phase).toBe('drive'); await page.waitForTimeout(500); expect(await layout(page)).toEqual([]);
+
+  await test.step('lets air out of the tyres standing still', async () => { const was = (await state(page)).psi; await press('KeyT', '#psi'); await expect.poll(async () => (await state(page)).psi).toBeLessThan(was); await expect(page.locator('#psiv')).toHaveText('21'); });
+  await test.step('selects 4L, locks the axles', async () => { await press('Digit3', '#modes [data-m="4L"]'); await until(page, g => g.truck.low); await expect(page.locator('#modes [data-m="4L"]')).toHaveAttribute('aria-pressed', 'true'); await press('KeyL', '#lock'); await expect(page.locator('#lockv')).toHaveText('Rear'); await press('KeyL', '#lock'); await expect(page.locator('#lockv')).toHaveText('Both'); });
+  await test.step('crawls without a pedal, the brake ends it', async () => { await press('KeyX', '#crawl'); await until(page, g => g.crawl === 1 && g.truck.v > 0.3); if (isMobile) await page.tap('#pb'); else await page.keyboard.press('ArrowDown', { delay: 400 }); await until(page, g => g.crawl === 0); });
+  await test.step('goes back to 4H and drives with a half pressed pedal, moving across the road', async () => {
+    await until(page, g => Math.abs(g.truck.v) < 1.5); await press('Digit2', '#modes [data-m="4H"]'); await until(page, g => !g.truck.low && g.truck.range === '4H'); const from = await state(page);
+    if (isMobile) {
+      const cdp = await page.context().newCDPSession(page), box = async (s: string) => (await page.locator(s).boundingBox())!, g = await box('#pg'), n = await box('#nearer'), at = (b: { x: number; y: number; width: number; height: number }, up: number, id: number) => ({ x: b.x + b.width / 2, y: b.y + b.height * (1 - up), id });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(g, 0.5, 1)] }); await until(page, g => g.truck.gas > 0.4 && g.truck.gas < 0.7); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(g, 0.5, 1), at(n, 0.5, 2)] });
+      await until(page, g => g.truck.v > 1.5 && g.truck.line > 0.15); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(g, 0.98, 1), at(n, 0.5, 2)] }); await until(page, g => g.truck.gas > 0.9); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else { await page.keyboard.down('ArrowUp'); await until(page, g => g.truck.gas > 0.6 && g.truck.gas < 0.72); await page.keyboard.down('ArrowRight'); await until(page, g => g.truck.v > 1.5 && g.truck.line > 0.15); await page.keyboard.down('Shift'); await until(page, g => g.truck.gas > 0.9); for (const k of ['ArrowUp', 'ArrowRight', 'Shift']) await page.keyboard.up(k); }
+    expect((await state(page)).s).toBeGreaterThan(from.s); await until(page, g => g.truck.gas < 0.05);
+  });
+  await test.step('4L is refused at speed, and the game says why', async () => { await page.evaluate(() => { window.redclay.game.truck.vs = 8; window.redclay.game.truck.v = 8; for (const w of window.redclay.game.truck.wheels) w.om = 8 / window.redclay.game.sp.R; }); await press('Digit3', '#modes [data-m="4L"]'); await expect(page.locator('#toast')).toContainText('Slow down'); });
+  await test.step('changes gear by hand and back to automatic', async () => { await press('KeyG', '#auto'); await expect(page.locator('#auto')).toHaveText('M'); await press('KeyE', '#gup'); await press('KeyG', '#auto'); await expect(page.locator('#auto')).toHaveText('D'); });
+  await test.step('looks at the wheels and at the road under the bumper', async () => { await press('KeyC', '#cam'); await expect(page.locator('#toast')).toHaveText('Wheel view'); await press('KeyC', '#cam'); await expect(page.locator('#slice')).toBeVisible(); await page.waitForTimeout(300); expect(await layout(page)).toEqual([]); await press('KeyC', '#cam'); await expect(page.locator('#slice')).toBeHidden(); });
+  await test.step('pauses: the clock stops; resumes: it runs on', async () => { await press('KeyP', '#pause'); await expect(page.locator('#phead')).toHaveText('Paused'); expect(await layout(page)).toEqual([]); const a = (await state(page)).time; await page.waitForTimeout(500); expect((await state(page)).time).toBe(a); if (isMobile) await page.tap('#pgo'); else await page.keyboard.press('KeyP'); await until(page, g => g.phase === 'drive'); await expect.poll(async () => (await state(page)).time).toBeGreaterThan(a); });
+  const drive = await picture(page, `${info.project.name}-drive`); expect(drive.colours).toBeGreaterThan(60); expect(drive.red).toBeGreaterThan(0.05); const cost = await page.evaluate(() => window.redclay.cost); console.log(info.project.name, 'physics', cost.sim.toFixed(2), 'ms for 1/60 s of game, laying out the picture', cost.draw.toFixed(2), 'ms (software drawing)'); expect(cost.sim).toBeLessThan(3);
+
+  await test.step('stuck: the winch appears and pulls the truck back', async () => { await page.evaluate(() => { const g = window.redclay.game; g.help = true; g.truck.broken[0] = true; }); await expect(page.locator('#rescue')).toHaveText('Winch'); await press('KeyR', '#rescue'); await until(page, g => g.tows === 1 && !g.truck.broken[0]); await expect(page.locator('#rescue')).toBeHidden(); });
+  await test.step('races in Clay to the end and gets a result that is still there tomorrow', async () => {
+    await press('KeyP', '#pause'); await tap('#phome'); await tap('[data-c=race]'); await tap('#next'); await expect(page.locator('#tname')).toHaveText('Clay Classic'); await expect(page.locator('#go')).toHaveText('Drive'); await page.waitForFunction(() => window.redclay.game.sp.id === 'clay' && window.redclay.game.course === 'race'); await tap('#go'); expect((await state(page)).phase).toBe('count');
+    await until(page, g => g.phase === 'drive'); await autodrive(page); await expect(page.locator('#panel')).toBeVisible(); expect(await layout(page)).toEqual([]); await page.screenshot({ path: `${OUT}/${info.project.name}-result.png` }); const r = await state(page); expect(r.medal).toBeGreaterThan(0); await expect(page.locator('#ptime')).toContainText(':'); await page.reload(); await expect(page.locator('#goal')).toContainText('Best:');
+  });
+  expect(errors).toEqual([]);
+});
+
+test('a careful player finishes the trail in the browser with three stars', async ({ page }, info) => {
+  test.skip(!['phone', 'desktop'].includes(info.project.name), 'once by touch size, once on a desktop'); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); await drawing(page, false); await autodrive(page); await expect(page.locator('#phead')).toHaveText('Clean run'); expect(await state(page)).toMatchObject({ stars: 3, tows: 0, passed: 11 }); expect(await page.locator('#ptime svg.on').count()).toBe(3); await page.screenshot({ path: `${OUT}/${info.project.name}-stars.png` }); expect(await layout(page)).toEqual([]); expect(errors).toEqual([]);
+});
+
+test('leaving the page pauses the drive', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone'); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await expect(page.locator('#phead')).toHaveText('Paused');
+});
+
+test('a player whose connection drops sees a message and a retry button that works', async ({ page }, info) => {
+  test.skip(!['small-phone', 'laptop'].includes(info.project.name)); let down = true; await page.route('**/art/near.webp', r => down ? r.abort() : r.continue()); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Retry', { timeout: 60_000 }); await expect(page.locator('#goal')).toContainText('did not load'); down = false; await page.click('#go'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 });
+});
+
+test('the game works when the browser blocks storage', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop'); await page.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); }); await open(page); await page.click('#next'); await expect(page.locator('#go')).toHaveText('Drive'); await page.click('#go'); await page.keyboard.down('ArrowUp'); await until(page, g => g.truck.v > 1); expect(errors).toEqual([]);
+});

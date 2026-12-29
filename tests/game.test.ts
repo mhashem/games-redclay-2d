@@ -1,0 +1,65 @@
+import { describe, expect, test } from 'vitest';
+import { better, CHECKPOINTS, Game, type GameEvent, type Pedals } from '../src/sim/game';
+import { spec, STEP } from './kit';
+
+const rest: Pedals = { gas: 0, brake: 0, steer: 0, hand: false };
+const run = (g: Game, p: Partial<Pedals>, seconds: number): GameEvent[] => { for (let i = 0; i < seconds / STEP; i++) g.step({ ...rest, ...p }); return g.events.splice(0); };
+const jump = (g: Game, s: number) => { g.truck.place(s); g.step(rest); };
+const says = (e: GameEvent[]) => e.flatMap(e => e.type === 'say' ? [e.text] : []);
+
+describe('the trail', () => {
+  test('there is no countdown: a player who touches the gas drives off', () => { const g = new Game('trail', spec('ridge')); expect(g.phase).toBe('drive'); run(g, { gas: 0.6 }, 3); expect(g.truck.s).toBeGreaterThan(27); });
+  test('an obstacle counts once the rear wheels are clear of it, not before', () => {
+    const g = new Game('trail', spec('ridge')), o = g.ground.course.obs[0]; g.truck.place(o.s + o.half + 0.5); run(g, {}, 0.1); expect(g.passed).toBe(0);
+    g.truck.place(o.s + o.half + g.sp.LrS + 0.1); expect(run(g, {}, 0.1).some(e => e.type === 'cleared')).toBe(true); expect(g.passed).toBe(1);
+  });
+  test('the sign names the next obstacle and turns red when the range is not enough', () => {
+    const g = new Game('trail', spec('ridge')); expect(g.sign).toMatchObject({ kind: 'climb', need: '4H', enough: true });
+    g.setRange('2H'); run(g, {}, 0.3); expect(g.sign!.enough).toBe(false); g.setRange('4L'); expect(g.sign!.enough).toBe(true);
+  });
+  test('a player stuck for 2.2 seconds is offered the winch; it repairs both axles, goes back 9 m before the obstacle and counts as a tow', () => {
+    const g = new Game('trail', spec('ridge')), o = g.ground.course.obs[1]; g.passed = 1; g.truck.place(o.s); g.truck.health = [0.3, 0.6]; g.setRange('2H'); run(g, {}, 0.5);
+    run(g, { gas: 0.2, brake: 1 }, 1.5); expect(g.help).toBe(false); run(g, { gas: 0.2, brake: 1 }, 1.7); expect(g.help).toBe(true);
+    g.rescue(); expect(g.truck.s).toBeCloseTo(o.s - o.half - 9, 6); expect(g.truck.health).toEqual([1, 1]); expect(g.tows).toBe(1); expect(g.help).toBe(false);
+  });
+  test('standing still without a pedal is not being stuck', () => { const g = new Game('trail', spec('mesa')); run(g, {}, 5); expect(g.help).toBe(false); g.rescue(); expect(g.tows).toBe(0); });
+  test('a snapped axle offers the winch at once', () => { const g = new Game('trail', spec('ridge')); g.truck.broken[0] = true; run(g, {}, 0.05); expect(g.help).toBe(true); });
+  test.each([[0, 0.8, 3], [0, 0.6, 2], [2, 0.5, 2], [1, 0.9, 2], [3, 1, 1], [0, 0.3, 1]])('%i tows and a weaker axle at %f earn %i stars', (tows, health, stars) => {
+    const g = new Game('trail', spec('ridge')); g.passed = 11; g.tows = tows; g.truck.health = [1, health]; g.truck.place(g.ground.course.FINISH + 0.1); run(g, {}, 0.05); expect(g.phase).toBe('done'); expect(g.stars).toBe(stars);
+  });
+});
+
+describe('the race', () => {
+  test('three seconds are counted down, and nobody moves before the start', () => {
+    const g = new Game('race', spec('ridge')), s = g.truck.s, e = run(g, { gas: 1 }, 2.9); expect(e.filter(e => e.type === 'count').map(e => (e as { left: number }).left)).toEqual([2, 1]); expect(Math.abs(g.truck.s - s)).toBeLessThan(0.05); expect(g.time).toBe(0);
+    expect(run(g, { gas: 1 }, 0.3).some(e => e.type === 'go')).toBe(true); run(g, { gas: 1 }, 2); expect(g.truck.s).toBeGreaterThan(s + 3);
+  });
+  test('a player sees the gap to the best run at a checkpoint, and gets a medal by time', () => {
+    const g = new Game('race', spec('ridge'), { time: 200, stars: 0, tows: 0, medal: 1, splits: [40, 80, 120, 160, 200] }); run(g, {}, 3.1); g.time = 42; jump(g, CHECKPOINTS[0] + 0.1);
+    const c = g.events.find(e => e.type === 'checkpoint') as { gap: number }; expect(c.gap).toBeCloseTo(2, 1);
+    g.time = 190; g.truck.place(g.ground.course.FINISH + 0.1); run(g, {}, 0.05); expect(g.medal).toBe(2);
+  });
+  test('being put back on the road costs no tow and heals nothing', () => { const g = new Game('race', spec('clay')); run(g, {}, 3.1); g.help = true; g.rescue(); expect(g.tows).toBe(0); });
+});
+
+describe('the switches', () => {
+  test('locks step through open, rear and all; the pickup only in 4L; Atlas in high range only its centre', () => {
+    const steps = (g: Game, n: number) => Array.from({ length: n }, () => { g.stepLocks(); return g.lockName; }), m = new Game('trail', spec('mesa')); expect(steps(m, 3)).toEqual(['Rear', 'Both', 'Open']);
+    const r = new Game('trail', spec('ridge')); r.stepLocks(); expect(r.locks).toBe(0); expect(says(r.events)).toEqual(['The locks work in 4L']); r.setRange('4L'); run(r, {}, 1.2); expect(steps(r, 2)).toEqual(['Rear', 'Open']);
+    expect(steps(new Game('trail', spec('atlas')), 2)).toEqual(['Centre', 'Open']); const c = new Game('trail', spec('clay')); c.setRange('4L'); run(c, {}, 0.6); expect(steps(c, 2)).toEqual(['Both', 'Open']);
+  });
+  test('tyres step through road, middle, trail and floor pressure, and only standing still', () => {
+    const g = new Game('trail', spec('ridge')); expect([0, 1, 2, 3].map(() => { g.stepTyres(); return g.truck.psi; })).toEqual([28, 20, 15, 35]); run(g, { gas: 0.7 }, 3); expect(g.stepTyres()).toBe(false); expect(g.truck.psi).toBe(35);
+  });
+  test('crawl control is for 4L; the brake switches it off and gas overrides it', () => {
+    const g = new Game('trail', spec('mesa')); g.stepCrawl(); expect(g.crawl).toBe(0); g.setRange('4L'); run(g, {}, 1.2); g.stepCrawl(); g.stepCrawl(); expect(g.crawl).toBe(2); run(g, {}, 5); expect(g.truck.v).toBeGreaterThan(0.5); expect(g.truck.v).toBeLessThan(1.1);
+    run(g, { gas: 0.5 }, 1.5); expect(g.truck.v).toBeGreaterThan(1.1); expect(g.crawl).toBe(2); run(g, { brake: 0.4 }, 0.2); expect(g.crawl).toBe(0);
+  });
+  test('leaving 4L switches off what only works there', () => { const g = new Game('trail', spec('ridge')); g.setRange('4L'); run(g, {}, 1.2); g.stepLocks(); g.stepCrawl(); g.setRange('4H'); expect(g.locks).toBe(0); expect(g.crawl).toBe(0); });
+  test('the truck says why it refuses 4L at speed', () => { const g = new Game('trail', spec('ridge')); run(g, { gas: 1 }, 4); expect(g.setRange('4L')).toBe(false); expect(says(g.events).at(-1)).toMatch(/Slow down below 8 km\/h/); });
+});
+
+test('the better result wins: stars, then tows, then time on the trail; only time in the race', () => {
+  const r = (stars: number, tows: number, time: number) => ({ stars, tows, time, medal: 0, splits: [] });
+  expect(better('trail', r(3, 0, 500), r(2, 0, 300))).toBe(true); expect(better('trail', r(2, 1, 500), r(2, 2, 300))).toBe(true); expect(better('trail', r(2, 1, 500), r(2, 1, 300))).toBe(false); expect(better('race', r(0, 0, 190), r(0, 0, 200))).toBe(true); expect(better('race', r(0, 0, 190), null)).toBe(true);
+});

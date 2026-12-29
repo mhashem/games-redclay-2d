@@ -1,0 +1,147 @@
+// The rules: what counts, what it costs, who helps when you are stuck. No page and no drawing in here.
+import { clamp } from './course2d.js';
+import { Ground } from './ground';
+import { Loose } from './loose';
+import type { Range, TruckSpec } from './trucks';
+import { CRAWL, SLICES, STEP, Truck, type TruckEvent } from './truck';
+
+export type CourseName = 'trail' | 'race';
+export type Phase = 'count' | 'drive' | 'done';
+export interface Pedals { gas: number; brake: number; steer: number; hand: boolean }
+export interface Best { time: number; stars: number; tows: number; medal: number; splits: number[] }
+export type GameEvent = TruckEvent | { type: 'count'; left: number } | { type: 'go' } | { type: 'cleared'; name: string; cost: number } | { type: 'checkpoint'; gap: number | null } | { type: 'done' } | { type: 'towed' } | { type: 'say'; text: string; bad?: boolean };
+
+export const NAMES: Record<string, [string, string]> = {
+  climb: ['Loose climb', 'Steady gas, do not let the tyres dig'], ruts: ['Crossed ruts', 'Lock the axles, crawl through'], logs: ['Fallen trunks', 'One axle at a time'],
+  rocks: ['Rock garden', 'Softer tyres, careful line'], bog: ['Bog', 'Keep your momentum'], steps: ['Rock steps', 'Creep up, one axle at a time'], side: ['Side slope', 'Slow and steady, stay level'],
+  ford: ['Ford', 'Walking pace, no splash'], boulders: ['Boulder field', 'Place each tyre'], ditch: ['Slanted ditch', 'Lock up, a wheel will hang'], drop: ['Steep drop', 'Low range holds you back']
+};
+export const CHECKPOINTS = [501, 978, 1454, 1931];
+export const STUCK_AFTER = 2.2, STUCK_BELOW = 0.12, PULL_BACK = 9;
+const RANK: Record<Range, number> = { '2H': 0, '4H': 1, '4L': 2 };
+
+export class Game {
+  readonly ground: Ground; readonly loose: Loose; readonly truck: Truck;
+  phase: Phase; count = 3; time = 0; tows = 0;
+  /** Seconds the truck has been stuck, and whether help is on offer. */
+  stuck = 0; help = false;
+  /** Obstacles or checkpoints behind the player, and what each obstacle cost the weaker axle. */
+  passed = 0; costs: number[] = []; splits: number[] = [];
+  stars = 0; medal = 0;
+  // The driver's switches
+  locks = 0; crawl = 0; manual = false;
+  events: GameEvent[] = [];
+  private healthBefore = 1; private readonly psiSteps: number[];
+
+  constructor(readonly course: CourseName, readonly sp: TruckSpec, readonly best: Best | null = null, ground?: Ground) {
+    this.ground = ground ?? new Ground(course); this.ground.heal();
+    this.loose = new Loose(this.ground); this.truck = new Truck(sp, this.ground, this.ground.course.START);
+    this.truck.loose = this.loose; this.truck.wear = course === 'trail'; this.loose.wake(this.truck.s);
+    this.phase = course === 'race' ? 'count' : 'drive';
+    const T = sp.tyre; this.psiSteps = [T.road, Math.round((T.road + T.trail) / 2), T.trail, T.floor];
+    for (let i = 0; i < 120; i++) this.truck.step({ gas: 0, brake: 0, hand: true }); this.truck.events.length = 0; // let it settle
+  }
+
+  get trail(): boolean { return this.course === 'trail'; }
+  /** Weaker axle, 0 to 1. */
+  get health(): number { return Math.min(...this.truck.health); }
+  get progress(): number { const c = this.ground.course; return clamp((this.truck.s - c.START) / (c.FINISH - c.START), 0, 1); }
+
+  /** The obstacle ahead or under the truck, and whether the selected range is enough for it. */
+  get sign(): { kind: string; name: string; hint: string; need: Range; enough: boolean; distance: number } | null {
+    const o = this.trail ? this.ground.course.obs[this.passed] : undefined; if (!o) return null;
+    const t = this.truck, need = o.need as Range, asked = t.nextRange ?? t.range, [name, hint] = NAMES[o.kind];
+    return { kind: o.kind, name, hint, need, enough: RANK[asked] >= RANK[need], distance: Math.max(0, o.s - o.half - (t.s + this.sp.half[1])) };
+  }
+
+  // ---------- Switches ----------
+  private say(text: string, bad = false): void { this.events.push({ type: 'say', text, bad }); }
+
+  setRange(r: Range): boolean {
+    const t = this.truck, why = t.setRange(r);
+    if (why === 'none') this.say(`This truck has no ${r}`, true);
+    if (why === 'slow') { const low = r === '4L' || t.range === '4L'; this.say(low ? `Slow down below ${Math.floor(this.sp.lowBelow * 3.6)} km/h for ${r}` : 'Slow down first', true); }
+    if (why) return false;
+    if (t.nextRange) { if (r !== '4L') { this.crawl = 0; this.locks = Math.min(this.locks, this.lockSteps(r)); } this.say({ '2H': '2H, rear wheels only', '4H': '4H, all four wheels', '4L': '4L, low range' }[r]); }
+    return true;
+  }
+  /** How many steps of locking the truck has in this range. */
+  lockSteps(r: Range = this.truck.nextRange ?? this.truck.range): number {
+    const P = this.sp; if (r === '4L') return P.lockers.length;
+    if (P.centre !== undefined) return 1;
+    return P.lockLow || r === '2H' ? 0 : P.lockers.length;
+  }
+  get lockName(): string {
+    const low = this.truck.low || this.truck.nextRange === '4L', P = this.sp;
+    if (!this.locks) return 'Open'; if (P.centre !== undefined && !low) return 'Centre';
+    return P.lockers[Math.min(this.locks, P.lockers.length) - 1] === 'R' ? 'Rear' : 'Both';
+  }
+  stepLocks(): void {
+    const n = this.lockSteps(); if (!n) { this.say('The locks work in 4L', true); return; }
+    this.locks = (this.locks + 1) % (n + 1); this.say({ Open: 'Axles open', Rear: 'Rear axle locked', Both: 'Both axles locked', Centre: 'Centre locked' }[this.lockName]!);
+  }
+  /** Road, middle, trail, floor pressure, then round again. */
+  stepTyres(): boolean {
+    const t = this.truck, i = this.psiSteps.findIndex(p => p < t.psi - 0.5), next = i < 0 ? this.psiSteps[0] : this.psiSteps[i], was = t.psi;
+    if (t.setPressure(next)) { this.say('Stop to change the tyre pressure', true); return false; }
+    this.say(`${Math.round(t.psi)} psi${t.psi < was ? ', softer: more grip' : ', road pressure'}`); return true;
+  }
+  stepCrawl(): void {
+    if (!this.truck.low) { this.crawl = 0; this.say('Crawl control works in 4L', true); return; }
+    this.crawl = (this.crawl + 1) % (CRAWL.length + 1); this.say(this.crawl ? `Crawl control ${(CRAWL[this.crawl - 1] * 3.6).toFixed(1)} km/h` : 'Crawl control off');
+  }
+  setManual(on: boolean): void { this.manual = on; this.say(on ? 'Manual gears' : 'Automatic gears'); }
+  askGear(way: 1 | -1): void { if (!this.manual) this.setManual(true); this.truck.askGear(way); }
+
+  /** Winch on the trail, back on the road in the race. */
+  rescue(): void {
+    if (this.phase !== 'drive' || !this.help) return;
+    const t = this.truck, c = this.ground.course; let to = Math.max(c.START, t.s - PULL_BACK);
+    if (this.trail) { const o = c.obs[this.passed]; if (o && t.s > o.s - o.half - PULL_BACK) to = Math.max(c.START, o.s - o.half - PULL_BACK); t.repair(); this.healthBefore = 1; this.tows++; }
+    else to = Math.max(c.START, t.s - 4);
+    t.place(to); t.events.length = 0; this.stuck = 0; this.help = false; this.crawl = 0; this.loose.wake(to); this.events.push({ type: 'towed' });
+  }
+
+  // ---------- One step of 1/120 s ----------
+  step(p: Pedals): void {
+    const t = this.truck, dt = STEP;
+    if (this.phase === 'count') {
+      const was = Math.ceil(this.count); this.count -= dt; if (Math.ceil(this.count) !== was && this.count > 0) this.events.push({ type: 'count', left: Math.ceil(this.count) });
+      if (this.count <= 0) { this.phase = 'drive'; this.events.push({ type: 'go' }); }
+      this.move({ gas: 0, brake: 0, steer: 0, hand: true }); return;
+    }
+    if (this.phase === 'done') { this.move({ gas: 0, brake: Math.abs(t.v) > 0.3 && t.dir > 0 ? 0.5 : 0, steer: 0, hand: true }); return; }
+    this.time += dt; if (p.brake > 0.05) this.crawl = 0; this.move(p);
+
+    const tipped = Math.abs(t.roll) > 1.15, snapped = t.broken[0] || t.broken[1];
+    const pressing = p.gas > 0.05 || p.brake > 0.05 || this.crawl > 0;
+    this.stuck = pressing && Math.abs(t.v) < STUCK_BELOW && t.changing <= 0 || tipped ? this.stuck + dt : Math.abs(t.v) > 0.5 ? 0 : this.stuck;
+    this.help = snapped || (this.help ? Math.abs(t.v) < 1 || tipped : this.stuck >= STUCK_AFTER);
+    if (!this.help && Math.abs(t.v) >= 1) this.stuck = 0;
+
+    const c = this.ground.course, rear = t.s - this.sp.LrS;
+    if (this.trail) {
+      const o = c.obs[this.passed];
+      if (o && rear > o.s + o.half) { const cost = Math.max(0, this.healthBefore - this.health); this.healthBefore = this.health; this.costs[this.passed] = cost; this.passed++; this.events.push({ type: 'cleared', name: NAMES[o.kind][0], cost }); }
+    } else if (this.passed < CHECKPOINTS.length && t.s >= CHECKPOINTS[this.passed]) {
+      const b = this.best?.splits[this.passed]; this.splits.push(this.time); this.passed++; this.events.push({ type: 'checkpoint', gap: b === undefined ? null : this.time - b });
+    }
+    if (t.s >= c.FINISH) this.finish();
+  }
+  private move(p: Pedals): void {
+    this.loose.wake(this.truck.s);
+    this.truck.step({ gas: p.gas, brake: p.brake, hand: p.hand, steer: p.steer, locks: this.locks, manual: this.manual, crawl: this.crawl });
+    this.loose.step(STEP, SLICES);
+    for (const e of this.truck.events.splice(0)) this.events.push(e);
+  }
+  private finish(): void {
+    this.phase = 'done';
+    if (this.trail) this.stars = this.tows === 0 && this.health >= 0.75 ? 3 : this.tows <= 2 && this.health >= 0.40 ? 2 : 1;
+    else { this.splits.push(this.time); const m = this.sp.medals2D ?? []; this.medal = this.time <= m[0] ? 3 : this.time <= m[1] ? 2 : this.time <= m[2] ? 1 : 0; }
+    this.events.push({ type: 'done' });
+  }
+  result(): Best { return { time: this.time, stars: this.stars, tows: this.tows, medal: this.medal, splits: this.splits }; }
+}
+
+/** Is a a better result than b? Stars first on the trail, then fewer tows, then time. In the race only time counts. */
+export const better = (course: CourseName, a: Best, b: Best | null): boolean => !b || (course === 'race' ? a.time < b.time : a.stars !== b.stars ? a.stars > b.stars : a.tows !== b.tows ? a.tows < b.tows : a.time < b.time);
