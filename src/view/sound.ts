@@ -2,12 +2,12 @@
 import type { Truck } from '../sim/truck';
 
 export class Sound {
-  on = true; private ac: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer;
+  on = true; private asleep = false; private ac: AudioContext | null = null; private out!: GainNode; private noise!: AudioBuffer;
   private engine!: GainNode; private filter!: BiquadFilterNode; private voices: [OscillatorNode, number][] = []; private whistle!: OscillatorNode; private whistleG!: GainNode; private ground!: GainNode; private groundF!: BiquadFilterNode;
   private gas = 0; private revs = 0; private creak = 0; private bird = 0;
 
   start(): void {
-    if (this.ac) { if (this.ac.state === 'suspended') void this.ac.resume(); return; }
+    if (this.ac) { if (this.ac.state === 'suspended' && !this.asleep) void this.ac.resume(); return; }
     try {
       const ac = this.ac = new AudioContext(); this.out = ac.createGain(); this.out.gain.value = this.on ? 0.5 : 0; const calm = ac.createDynamicsCompressor(); this.out.connect(calm).connect(ac.destination);
       this.engine = ac.createGain(); this.engine.gain.value = 0; this.filter = ac.createBiquadFilter(); this.filter.type = 'lowpass'; this.filter.frequency.value = 400; this.filter.connect(this.engine).connect(this.out);
@@ -19,17 +19,19 @@ export class Sound {
       this.whistle = ac.createOscillator(); this.whistleG = ac.createGain(); this.whistleG.gain.value = 0; this.whistle.connect(this.whistleG).connect(this.out); this.whistle.start();
     } catch { this.ac = null; }
   }
+  /** Nothing sounds while the page is out of sight. */
+  sleep(on: boolean): void { this.asleep = on; if (this.ac) void (on ? this.ac.suspend() : this.ac.resume()); }
   toggle(): boolean { this.on = !this.on; if (this.ac) this.out.gain.setTargetAtTime(this.on ? 0.5 : 0, this.ac.currentTime, 0.03); return this.on; }
 
   private tone(from: number, to: number, time: number, loud: number, type: OscillatorType = 'sine', wait = 0): void { const ac = this.ac; if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime + wait; o.type = type; o.frequency.setValueAtTime(from, n); o.frequency.exponentialRampToValueAtTime(to, n + time); g.gain.setValueAtTime(0.0001, n); g.gain.linearRampToValueAtTime(loud, n + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, n + time); o.connect(g).connect(this.out); o.start(n); o.stop(n + time + 0.02); }
   private burst(cut: number, time: number, loud: number, type: BiquadFilterType = 'lowpass', to = cut): void { const ac = this.ac; if (!ac) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), n = ac.currentTime; s.buffer = this.noise; f.type = type; f.frequency.setValueAtTime(cut, n); f.frequency.exponentialRampToValueAtTime(to, n + time); g.gain.setValueAtTime(loud, n); g.gain.exponentialRampToValueAtTime(0.0001, n + time); s.connect(f).connect(g).connect(this.out); s.start(n, Math.random()); s.stop(n + time); }
 
-  update(t: Truck, live: boolean): void {
+  update(t: Truck, live: boolean, dt: number): void {
     const ac = this.ac; if (!ac) return; const n = ac.currentTime, P = t.sp, v = Math.abs(t.v), near = (p: AudioParam, x: number, k = 0.06) => p.setTargetAtTime(x, n, k);
-    this.revs += (Math.min(1.1, (t.rpm - 600) / 4400) - this.revs) * 0.35; const base = 22 + t.rpm / 60 * P.firing * 0.5; for (const [o, k] of this.voices) near(o.frequency, base * k, 0.03);
+    this.revs += (Math.min(1.1, (t.rpm - 600) / 4400) - this.revs) * (1 - Math.exp(-26 * dt)); const base = 22 + t.rpm / 60 * P.firing * 0.5; for (const [o, k] of this.voices) near(o.frequency, base * k, 0.03);
     near(this.filter.frequency, 210 + this.revs * 620 + t.load * 620); near(this.engine.gain, live ? 0.15 + t.load * 0.15 : 0);
-    if (P.turbo) { near(this.whistle.frequency, 1500 + 4200 * t.boost + 0.3 * t.rpm); near(this.whistleG.gain, live ? t.boost * 0.014 : 0); if (live && this.gas > 0.5 && t.gas < 0.2 && t.boost > 0.4) this.burst(4200, 0.3, 0.16, 'bandpass', 1300); }
-    this.gas = t.gas; const mud = Math.max(...t.wheels.map(w => w.wet)) > 0.4, wet = t.wading > 0.1;
+    if (P.turbo) { near(this.whistle.frequency, 1500 + 4200 * t.boost + 0.3 * t.rpm); near(this.whistleG.gain, live ? t.boost * 0.014 : 0); if (t.gas > 0.5) this.gas = 1; else if (this.gas && t.gas < 0.2) { this.gas = 0; if (live && t.boost > 0.15) this.burst(4200, 0.3, 0.16, 'bandpass', 1300); } }
+    const mud = Math.max(...t.wheels.map(w => w.wet)) > 0.4, wet = t.wading > 0.1;
     near(this.ground.gain, live && t.down ? Math.min(0.55, v * 0.011 + t.slip * 0.06 + t.scrape * 0.5) : 0); near(this.groundF.frequency, wet ? 1500 : mud ? 320 : 520 + v * 14, 0.1);
     const strain = Math.max(...t.strain); if (live && t.wear && strain > 0.82 && n > this.creak) { this.creak = n + 0.22 + Math.random() * 0.3; this.tone(170 + Math.random() * 60, 95, 0.16, 0.10 * Math.min(1.6, strain), 'sawtooth'); this.burst(420, 0.12, 0.25 * strain); }
     if (n > this.bird) { this.bird = n + 2 + Math.random() * 5; const b = 1500 + Math.random() * 1700, k = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < k; i++) this.tone(b, b * (1.15 + Math.random() * 0.4), 0.11, 0.035, 'sine', i * 0.15); }

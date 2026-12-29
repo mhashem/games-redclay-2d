@@ -69,6 +69,18 @@ test('a careful player finishes the trail in the browser with three stars', asyn
   test.skip(!['phone', 'desktop'].includes(info.project.name), 'once by touch size, once on a desktop'); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); await drawing(page, false); await autodrive(page); await expect(page.locator('#phead')).toHaveText('Clean run'); expect(await state(page)).toMatchObject({ stars: 3, tows: 0, passed: 11 }); expect(await page.locator('#ptime svg.on').count()).toBe(3); await page.screenshot({ path: `${OUT}/${info.project.name}-stars.png` }); expect(await layout(page)).toEqual([]); expect(errors).toEqual([]);
 });
 
+test('a player changes range, locks and view with one hand while the other thumb holds the gas', async ({ page, isMobile }, info) => {
+  test.skip(!isMobile || info.project.name === 'tablet'); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); const cdp = await page.context().newCDPSession(page), mid = async (s: string, up = 0.5) => { const b = (await page.locator(s).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height * (1 - up) }; };
+  const gas = { ...await mid('#pg', 0.3), id: 1 }; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [gas] }); await until(page, g => g.truck.gas > 0.2);
+  const second = async (s: string) => { const p = { ...await mid(s), id: 2 }; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [gas, p] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [p] }); }; // lifts the second finger only
+  await second('#lock'); await expect(page.locator('#lockv')).toHaveText('Rear'); await second('#auto'); await expect(page.locator('#auto')).toHaveText('M'); await second('#modes [data-m="2H"]'); await until(page, g => g.truck.range === '2H'); await second('#cam'); await expect(page.locator('#toast')).toHaveText('Wheel view'); expect((await page.evaluate(() => window.redclay.game.truck.gas))).toBeGreaterThan(0.2);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await until(page, g => g.truck.gas < 0.05); await page.tap('#auto'); await expect(page.locator('#auto')).toHaveText('D');
+});
+
+test('a player who changes the truck cannot start the old one by accident', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop'); await page.route('**/art/atlas-body0.webp', async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue(); }); await open(page, { course: 'trail', truck: 0 }); await page.click('#next'); await expect(page.locator('#go')).toBeDisabled(); await expect(page.locator('#go')).toBeEnabled({ timeout: 20_000 }); await page.click('#go'); expect((await state(page)).id).toBe('atlas');
+});
+
 test('leaving the page pauses the drive', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone'); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await expect(page.locator('#phead')).toHaveText('Paused');
 });

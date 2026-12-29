@@ -28,18 +28,15 @@ describe('against road tests', () => {
 });
 
 describe('driving on the road', () => {
-  test('in every gear the truck goes as fast as its ratios say', () => {
+  test('in every gear the truck goes as fast as its published ratios say', () => {
     for (const P of TRUCKS) {
       const t = run(new Truck(P, asphalt(), 0), {}, 1); t.setRange('4H'); let worst = 0;
       for (let g = 1; g <= P.gears.length; g++) {
-        let n = 0; while (t.gear < g && n++ < 120 * 40) { if (t.shift <= 0 && t.rpm > Math.min(3000, P.redline * 0.55)) t.askGear(1); t.step(input({ manual: true, gas: 0.7 })); }
-        run(t, { manual: true, gas: 0.35 }, 1.5); if (t.gear !== g) continue;
-        const spin = t.wheels.reduce((a, w) => a + w.om, 0) / 4, shaft = spin * P.gears[g - 1] * P.final;
-        worst = Math.max(worst, Math.abs(shaft * P.R / (P.gears[g - 1] * P.final) / t.v - 1));
+        let n = 0; while (t.gear < g && n++ < 120 * 60) { if (t.shift <= 0 && t.rpm > (g > 5 ? 2200 : 3000)) t.askGear(1); t.step(input({ manual: true, gas: 1 })); }
+        expect(t.gear, `${P.id} reaches gear ${g}`).toBe(g); run(t, { manual: true, gas: 0.35 }, 1.2); expect(t.gear).toBe(g);
+        const road = t.v / P.R * P.gears[g - 1] * P.final; worst = Math.max(worst, Math.abs(t.shaft / road - 1));
       }
-      say(P.id, 'largest gap between ratio and road speed', (worst * 100).toFixed(2), '%');
-      expect(t.gear).toBeGreaterThanOrEqual(Math.min(4, P.gears.length));
-      expect(worst).toBeLessThan(0.02);
+      say(P.id, P.gears.length, 'gears, largest gap between gearbox and road', (worst * 100).toFixed(2), '%'); expect(worst).toBeLessThan(0.02);
     }
   });
 
@@ -62,6 +59,10 @@ describe('driving on the road', () => {
     const t = run(new Truck(spec('mesa'), asphalt(), 0), { gas: 0.5 }, 2);
     run(t, { brake: 1 }, 5); expect(t.v).toBeLessThan(-1.5);
     run(t, { gas: 0.6 }, 5); expect(t.v).toBeGreaterThan(1.5);
+  });
+
+  test('a player who rolls back down a hill can stop with the brake', () => {
+    for (const P of TRUCKS) { const t = run(new Truck(P, { ...asphalt(), height: s => s * 0.3 }, 0), {}, 6); expect(t.v).toBeLessThan(-3); const from = t.v; let fast = 0, slow = -99, time = 0; run(t, { brake: 1 }, 4, (t, now) => { if (slow < -0.3) { fast = Math.min(fast, t.v); slow = Math.max(slow, t.v); time = now; } }); say(P.id, 'rolling back at', fast.toFixed(1), 'm/s, stopped by the brake in', time.toFixed(1), 's'); expect(fast).toBeGreaterThan(from - 0.3); expect(slow).toBeGreaterThan(-0.3); }
   });
 
   test('the nose lifts under gas and dives under braking', () => {

@@ -17,11 +17,19 @@ export class Controls {
     });
     addEventListener('keyup', e => this.down.delete(e.code)); addEventListener('blur', () => this.release());
     addEventListener('pointerdown', e => { act.first(); if (e.pointerType === 'touch') document.documentElement.classList.add('touch'); }, { capture: true });
+    for (const n of ['pointerup', 'click']) addEventListener(n, () => act.first(), { capture: true }); // some phones only allow sound from these
     if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('touch');
     this.pedal('pg', 'gas'); this.pedal('pb', 'brake'); this.arrow('far', -1); this.arrow('nearer', 1);
-    for (const b of document.querySelectorAll<HTMLElement>('#modes [data-m]')) b.addEventListener('click', () => act.range(b.dataset.m as '2H'));
-    for (const [id, f] of [['lock', act.locks], ['psi', act.tyres], ['crawl', act.crawl], ['auto', act.auto], ['gdn', () => act.gear(-1)], ['gup', () => act.gear(1)], ['cam', act.view], ['mute', act.sound], ['pause', act.pause], ['rescue', act.winch]] as [string, () => void][]) $(id).addEventListener('click', f);
+    for (const b of document.querySelectorAll<HTMLElement>('#modes [data-m]')) this.button(b, () => act.range(b.dataset.m as '2H'));
+    for (const [id, f] of [['lock', act.locks], ['psi', act.tyres], ['crawl', act.crawl], ['auto', act.auto], ['gdn', () => act.gear(-1)], ['gup', () => act.gear(1)], ['cam', act.view], ['mute', act.sound], ['pause', act.pause], ['rescue', act.winch]] as [string, () => void][]) this.button($(id), f);
     addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault());
+  }
+  /** A button. Browsers send no click for a second finger, so touch acts when the finger lifts, whatever the other thumb does. */
+  private button(el: HTMLElement, f: () => void): void {
+    let finger = -1, until = 0;
+    el.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') finger = e.pointerId; });
+    el.addEventListener('pointerup', e => { if (e.pointerId !== finger) return; finger = -1; const r = el.getBoundingClientRect(); if (e.clientX < r.left - 8 || e.clientX > r.right + 8 || e.clientY < r.top - 8 || e.clientY > r.bottom + 8) return; until = e.timeStamp + 700; f(); });
+    el.addEventListener('pointercancel', () => { finger = -1; }); el.addEventListener('click', e => { if (e.timeStamp > until) f(); });
   }
   private hold(el: HTMLElement, move: (e: PointerEvent) => void, end: () => void): void {
     let id = -1; const stop = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; end(); } };
