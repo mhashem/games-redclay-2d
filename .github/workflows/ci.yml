@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        screen: [phone-upright, phone, small-phone, tablet, laptop, desktop]
+        screen: [phone-upright, phone, in-app-phone, small-phone, tablet, laptop, desktop]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

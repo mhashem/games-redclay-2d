@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
-// The six screens of the specification. The upright and small ones are played by touch, the rest by keyboard.
-const screens: [string, number, number, boolean][] = [['phone-upright', 390, 844, true], ['phone', 844, 390, true], ['small-phone', 667, 375, true], ['tablet', 768, 1024, true], ['laptop', 1280, 720, false], ['desktop', 1920, 1080, false]];
+// The six screens of the specification, and the low strip a phone has left inside the Claude app. The upright and small ones are played by touch, the rest by keyboard.
+const screens: [string, number, number, boolean][] = [['phone-upright', 390, 844, true], ['phone', 844, 390, true], ['in-app-phone', 750, 312, true], ['small-phone', 667, 375, true], ['tablet', 768, 1024, true], ['laptop', 1280, 720, false], ['desktop', 1920, 1080, false]];
 export default defineConfig({
   testDir: 'tests/ui', timeout: 240_000, expect: { timeout: 20_000 }, workers: 1, retries: 0, reporter: [['list']], outputDir: 'test-results/run',
   use: { baseURL: 'http://localhost:4173/', launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } },

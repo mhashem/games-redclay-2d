@@ -100,7 +100,7 @@ describe('damage and the belly', () => {
     run(t, { gas: 0.7 }, 6, t => { for (const e of t.events.splice(0)) if (e.type === 'hit') hit = Math.max(hit, e.v); }); expect(hit).toBeGreaterThan(1.3); expect(t.s).toBeLessThan(26);
   });
   test('a hard hit wears an axle on the trail and never in the race', () => {
-    const drop = (course: 'trail' | 'race') => { const g = new Game(course, spec('ridge')); for (let i = 0; i < 400; i++) g.step({ gas: 0, brake: 0, steer: 0, hand: true }); g.truck.y += 2.2; for (let i = 0; i < 240; i++) g.step({ gas: 0, brake: 0, steer: 0, hand: true }); return g.health; };
+    const drop = (course: 'trail' | 'race') => { const g = new Game(course, spec('ridge')); for (let i = 0; i < 400; i++) g.step({ gas: 0, brake: 0, hand: true }); g.truck.y += 2.2; for (let i = 0; i < 240; i++) g.step({ gas: 0, brake: 0, hand: true }); return g.health; };
     expect(drop('trail')).toBeLessThan(1); expect(drop('race')).toBe(1);
   });
   test('in reverse, too, braking a spinning wheel never adds push of its own', () => {

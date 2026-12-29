@@ -3,40 +3,44 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#12301f">
 <title>Red Clay Run 2D</title>
-<meta name="claude:search" content="Side-view off-road driving game: four 4x4s, a trail of eleven obstacles and a timed race. Phone and desktop.">
+<meta name="claude:search" content="Side-view off-road driving game: four 4x4s, four trails through jungle, desert, snow and canyon, and a timed race. Phone and desktop.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23221d18'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23f3ae24'/%3E%3C/svg%3E">
 </head><body>
 <canvas id="view" aria-label="The truck on the trail"></canvas>
 
 <main id="title">
   <h1>Red Clay Run</h1>
-  <div class="seg" id="events" role="group" aria-label="Course"><button data-c="trail" aria-pressed="true">Obstacle trail</button><button data-c="race" aria-pressed="false">Timed race</button></div>
+  <div class="seg" id="events" role="group" aria-label="Course"><button data-c="trail" aria-pressed="true">Jungle</button><button data-c="desert">Desert</button><button data-c="snow">Snow</button><button data-c="canyon">Canyon</button><button data-c="race">Race</button></div>
   <p id="pitch"></p>
   <div id="pick"><button id="prev" aria-label="Previous truck"><svg viewBox="0 0 24 24"><path d="M16 3v18L4 12z"/></svg></button><div aria-live="polite"><b id="tname"></b><span id="tkind"></span></div><button id="next" aria-label="Next truck"><svg viewBox="0 0 24 24"><path d="M8 3v18l12-9z"/></svg></button></div>
   <div class="line"><dl id="specs"></dl><div id="paints" role="group" aria-label="Paint"></div></div>
   <p id="goal"></p>
   <button class="cta" id="go" disabled>Loading</button>
-  <p id="keys">Arrows or WASD drive and pick a line, Shift is full gas, Space the handbrake. 1, 2, 3 pick 2H, 4H, 4L. L locks, T tyres, X crawl control. Q and E change gear, G automatic or manual, C view, R winch, P pause, M sound.</p>
+  <p id="keys">Up and down, or W and S, drive, Shift is full gas, Space the handbrake. 1, 2, 3 pick 2H, 4H, 4L. L locks, T tyres, X crawl control. Q and E change gear, G automatic or manual, C view, R winch, P pause, M sound.</p>
 </main>
 
 <section id="hud" hidden>
   <div id="clock"><b id="count"></b><span id="time"></span></div>
-  <canvas id="strip" aria-label="The course"></canvas>
-  <div id="sign" hidden><b id="need"></b><span><b id="sname"></b><small id="shint"></small></span></div>
+  <div id="mid">
+    <canvas id="strip" aria-label="The course"></canvas>
+    <button id="rescue" class="cta" hidden></button>
+    <div id="toast" role="status" hidden></div>
+    <div id="sign" hidden><b id="need"></b><span id="sname"></span><small id="shint"></small></div>
+  </div>
   <div id="tools"><button id="cam" aria-label="Change view"><svg viewBox="0 0 24 24" class="ln"><path d="M3 7h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><button id="mute" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" class="ln"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path id="waves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
   <div id="big" aria-live="assertive"></div>
-  <div id="toast" role="status" hidden></div>
-  <button id="rescue" class="cta" hidden></button>
   <canvas id="slice" aria-label="The road under the front axle" hidden></canvas>
   <div id="dash">
-    <div id="axle" aria-label="Axle strain"><canvas id="axledial"></canvas><b id="verdict">Go</b><div id="health"><span>F <b id="hf">100%</b></span><span>R <b id="hr">100%</b></span></div></div>
-    <div id="tach"><canvas id="revs"></canvas><b id="gear">1</b><span id="gmode">auto</span></div>
-    <div id="info"><div id="speed"><b id="kmh">0.0</b><small>km/h</small></div><div class="sm"><b id="range">4H</b> <span id="press">35 psi</span></div><div id="oil" class="sm" hidden></div></div>
+    <div id="axle" aria-label="Axle strain"><canvas id="axledial"></canvas><b id="hf">100%</b><b id="hr">100%</b><b id="verdict"></b></div>
+    <div id="speed"><b id="kmh">0.0</b><small id="unit">km/h</small><canvas id="revs" aria-label="Engine speed"></canvas></div>
     <div id="rear" aria-label="Both axles from behind"><canvas id="rearview"></canvas><span class="sm" id="lean">0°</span></div>
   </div>
-  <div id="modes" role="group" aria-label="Drive"><button data-m="2H">2H</button><button data-m="4H">4H</button><button data-m="4L">4L</button><button id="lock" class="two"><small>Locks</small><span id="lockv">Open</span></button><button id="psi" class="two"><small>Tyres</small><span id="psiv">35</span></button><button id="crawl" class="two"><small>Crawl</small><span id="crawlv">Off</span></button></div>
-  <div id="gears" role="group" aria-label="Gears"><button id="auto" aria-label="Automatic or manual gears">D</button><button id="gdn" aria-label="Lower gear">&minus;</button><button id="gup" aria-label="Higher gear">+</button></div>
-  <div id="touch"><div id="lines" role="group" aria-label="Line across the road"><button id="far" aria-label="Move left on the road"><svg viewBox="0 0 24 24"><path d="M12 4l8 12H4z"/></svg></button><button id="nearer" aria-label="Move right on the road"><svg viewBox="0 0 24 24"><path d="M12 20L4 8h16z"/></svg></button></div><button id="pb" class="pedal"><i></i><span>Brake</span></button><button id="pg" class="pedal"><i></i><span>Gas</span></button></div>
+  <div id="aids" role="group" aria-label="Off-road aids"><button id="lock" class="two"><small>Locks</small><span id="lockv">Open</span></button><button id="psi" class="two"><small>Tyres</small><span id="psiv">35</span></button><button id="crawl" class="two"><small>Crawl</small><span id="crawlv">Off</span></button></div>
+  <div id="levers">
+    <div id="modes" class="lever" role="group" aria-label="Range lever"><i class="knob" aria-hidden="true"></i><button data-m="2H">2H</button><button data-m="4H">4H</button><button data-m="4L">4L</button></div>
+    <div id="gears" class="lever" role="group" aria-label="Gear lever"><button id="gup" aria-label="Higher gear">+</button><button id="auto" aria-label="Automatic or manual gears"><b id="gear">1</b><small id="gmode">auto</small></button><button id="gdn" aria-label="Lower gear">&minus;</button></div>
+  </div>
+  <div id="touch"><button id="pb" class="pedal"><i></i><span>Brake</span></button><button id="pg" class="pedal"><i></i><span>Gas</span></button></div>
 </section>
 
 <div id="panel" hidden><div id="card" role="dialog" aria-labelledby="phead"><h2 id="phead"></h2><div id="ptime"></div><p id="psub"></p><table id="ptable"></table><div class="row"><button class="cta" id="pgo"></button><button class="flat" id="pagain">Restart</button><button class="flat" id="phome">Trucks</button></div></div></div>

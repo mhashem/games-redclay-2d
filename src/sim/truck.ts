@@ -47,7 +47,7 @@ export interface LooseThings { top(s: number, l: number): number; push(s: number
 // Bodywork against the ground: the specification's starting values, which held up. In wet mud the body slides more easily.
 const BODY_SPRING = 400000, BODY_DAMP = 12000, BODY_RUB = 0.3, BODY_RUB_WET = 0.2;
 
-interface Skin { mu: number; roll: number; wet: number; loose: number; rock: number; water: boolean; pad: boolean }
+interface Skin { mu: number; roll: number; wet: number; soft: number; loose: number; rock: number; water: boolean; pad: boolean }
 /** Place, half width, and which way the bodywork faces there. A corner faces no way of its own. */
 interface BodyPoint { x: number; z: number; w: number; nx: number; nz: number; /** Slices until it is looked at again, left and right. A point far above the ground can wait. */ wait: number[] }
 
@@ -146,8 +146,9 @@ export class Truck {
     if (inp.crawl && this.low && gas <= 0 && brake <= 0) ({ gas, brake } = this.crawl(CRAWL[inp.crawl - 1], dt)); else { this.cc = 0; this.ca = 0; this.cv = NaN; }
     this.pad = { gas, brake, hand: !!inp.hand };
     this.gas += clamp(gas - this.gas, -6 * dt, 3.4 * dt); this.stop += clamp(brake - this.stop, -9 * dt, 5 * dt);
-    // Reverse needs the brake held at a standstill. A brake that was pressed to stop the truck must first have stopped it for a moment
-    if (inp.brake <= 0) this.stopping = 0; else if (speed >= 0.5) this.stopping = 0.4; else this.stopping = Math.max(0, this.stopping - dt);
+    // Holding the brake at a standstill selects reverse. A brake that was pressed to stop the truck must first have held it for a moment,
+    // and on a hill it goes on holding until it is pressed anew: on a steep drop it must not turn into gas backwards
+    if (inp.brake <= 0) this.stopping = 0; else if (speed >= 0.5 && this.dir > 0) this.stopping = 0.4; else if (Math.abs(this.pitch) < 0.12) this.stopping = Math.max(0, this.stopping - dt);
     if (inp.brake > 0 && inp.gas < 0.1 && speed < 0.5 && !this.stopping) this.dir = -1; else if (gas > 0 && this.v > -0.6 || inp.brake < 0.1 && this.v > 0.5) this.dir = 1;
 
     // The line across the road: at most 0.5 m/s, and never more than half the rolling speed
@@ -245,11 +246,11 @@ export class Truck {
 
   private skin(s: number, l: number): Skin {
     const g = this.ground, T = this.sp.tyre, low = Math.max(0, 35 / this.psi - 1);
-    if (g.pad) return { mu: g.pad(s, l) * T.asphalt, roll: 0.013 + 0.007 * low, wet: 0, loose: 0, rock: 0, water: false, pad: true };
-    const soft = clamp(1 - this.psi / 35, -0.2, 0.85), level = g.water(s), water = level > -Infinity && g.height(s, l) < level, rock = clamp(g.stone(s, l) * 40, 0, 1), wet = water ? 0 : g.wet(s), grip = rock ? 1 : g.grip(s);
+    if (g.pad) return { mu: g.pad(s, l) * T.asphalt, roll: 0.013 + 0.007 * low, wet: 0, soft: 0, loose: 0, rock: 0, water: false, pad: true };
+    const soft = clamp(1 - this.psi / 35, -0.2, 0.85), level = g.water(s), water = level > -Infinity && g.height(s, l) < level, rock = Math.max(clamp(g.stone(s, l) * 40, 0, 1), g.hard?.(s) ?? 0), wet = water ? 0 : g.wet(s), grip = rock ? 1 : g.grip(s);
     return {
       mu: (water ? 0.60 : lerp(lerp(0.80, 0.45, wet), 0.88, rock)) * grip * (1 + 0.18 * soft),
-      roll: (water ? 0.024 : lerp(0.024, 0.05, wet)) + 0.008 * low, wet, loose: 1 - grip, rock, water, pad: false
+      roll: (water ? 0.024 : lerp(0.024, 0.05, wet)) + 0.008 * low, wet, soft: rock ? 0 : g.soft?.(s) ?? 0, loose: rock ? 0 : g.loose?.(s) ?? 1 - grip, rock, water, pad: false
     };
   }
 
@@ -328,7 +329,7 @@ export class Truck {
           // Soft ground gives way, and a spinning tyre digs its own hole
           let drag = 0; o.sunk = 0;
           if (!srf.pad && !srf.rock && !srf.water && !onJunk) {
-            const q = Math.min((this.psi + 4) * 6895, N / (P.tyre.foot / 1000 * 0.22)), give = lerp(1 / 4.5e7, 1 / 1.35e6, srf.wet) + srf.loose * 6e-8;
+            const q = Math.min((this.psi + 4) * 6895, N / (P.tyre.foot / 1000 * 0.22)), give = lerp(1 / 4.5e7, 1 / 1.35e6, Math.max(srf.wet, srf.soft)) + srf.loose * 6e-8;
             const dig = Math.min(Math.abs(slip), 5) * (0.0012 + 0.10 * srf.loose + 0.045 * srf.wet) * 0.6, want = Math.min(q * give + dig, 0.012 + 0.28 * srf.loose + 0.27 * srf.wet), have = ground.print(o.s, o.l);
             if (want > have + 0.0015) ground.press(o.s, o.l, P.tyre.foot / 2000, want, Math.min(1, 11 * dt));
             drag = 0.95 * Math.max(0, want - 0.7 * have); o.sunk = have;
@@ -398,7 +399,7 @@ export class Truck {
     const det = P.mass * M22 - M12 * M12, af = (Ff * M22 - Tp * M12) / det, alpha = (Tp * P.mass - Ff * M12) / det, 
       rolling = this.hang(Tr / P.Iroll, dw, cr, hold);
     this.vs += (af * cp - a0 * sp) * dt; this.vy += (af * sp + a0 * cp) * dt; this.wp += alpha * dt; this.wr += rolling * dt;
-    this.s += this.vs * dt; this.y += this.vy * dt; this.pitch += this.wp * dt; this.roll += this.wr * dt;
+    this.s += this.vs * dt; this.y += this.vy * dt; this.pitch = halfTurn(this.pitch + this.wp * dt); this.roll = halfTurn(this.roll + this.wr * dt);
     for (let a = 0; a < 2; a++) {
       const A = this.axles[a], xa = a ? -P.LrS : P.LfS;
       A.v += (dv[a] - au - alpha * xa * cr) * dt; A.w += (dw[a] - rolling) * dt; A.d += A.v * dt;
@@ -463,6 +464,9 @@ export class Truck {
     return out;
   }
 }
+
+/** An angle within half a turn either way, so a truck that rolled right over and landed on its wheels counts as upright. */
+const halfTurn = (a: number): number => a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a;
 
 /**
  * Points round the body, from the frame's balance point. The underside is flat across the skid plates and rises to the

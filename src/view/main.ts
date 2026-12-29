@@ -23,23 +23,27 @@ const controls = new Controls({
   sound: () => { const on = sound.toggle(); write('sound', on); $('mute').setAttribute('aria-pressed', String(on)); $('waves').style.display = on ? '' : 'none'; }
 }, () => screen === 'play');
 
-function newGame(): void { const P = TRUCKS[pick]; game = new Game(course, P, bestOf(course, P.id), grounds[course]); grounds[course] = game.ground; scene.setGame(game, paints[pick]); owed = 0; }
+const PITCH: Record<CourseName, string> = {
+  trail: 'Eleven jungle obstacles. No clock: pick the range, lock the axles, let air out and crawl. Rush it and an axle breaks.', race: '2.4 km of red dirt against the clock: jumps, mud, ruts and two streams.',
+  desert: 'Ten obstacles in the dunes: soft sand, whoops, rock shelves and two big climbs. Low pressure and momentum.', snow: 'Ten obstacles over a frozen pass: ice, drifts, a log road, two planks and a cold stream. Little grip, gentle feet.', canyon: 'Ten obstacles on red rock: stairs, a V-gully, a steep slab and a washed-out road. Slow and exact.'
+};
+function newGame(): void { const P = TRUCKS[pick]; game = new Game(course, P, bestOf(course, P.id), grounds[course]); grounds[course] = game.ground; scene.setGame(game, paints[pick]); sound.place(course); owed = 0; }
 /** Tell the scene how much of the screen the gauges cover, so the truck stays in the clear. */
 function layout(): void {
-  const H = innerHeight, slice = $('slice'); slice.hidden = scene?.view !== 'bumper'; hud?.resize(); if (!scene) return; const top = (id: string) => { const r = $(id).getBoundingClientRect(); return r.height ? r.top : H; }, touch = document.documentElement.classList.contains('touch');
-  scene.cover = screen === 'title' ? innerWidth > H ? [0.06, 0] : [0.56, 0] : [touch && innerWidth < H ? 1 - Math.min(top('dash'), top('modes')) / H : Math.min(0.36, (1 - Math.min(top('dash'), top('modes')) / H) * 0.9), innerWidth < H ? 0.17 : 0.10];
+  const H = innerHeight, slice = $('slice'); slice.hidden = scene?.view !== 'bumper'; hud?.resize(); if (!scene) return; const box = (id: string) => $(id).getBoundingClientRect(), upright = innerWidth < H && innerWidth <= 700;
+  scene.cover = screen === 'title' ? innerWidth > H ? [0.06, 0] : [0.56, 0] : [box('dash').height ? (H - box('dash').top) / H * (upright ? 1 : 0.85) : 0.2, upright ? 0.17 : 0.12];
 }
 
 // ---------- Title ----------
 async function title(): Promise<void> {
   screen = 'title'; $('title').hidden = false; $('hud').hidden = true; $('panel').hidden = true; sound.silence(); const P = TRUCKS[pick], turn = ++loading; void (async () => { if (document.fullscreenElement) await document.exitFullscreen().catch(() => { }); })();
   for (const b of document.querySelectorAll<HTMLElement>('#events button')) b.setAttribute('aria-pressed', String(b.dataset.c === course));
-  $('pitch').textContent = course === 'trail' ? 'Eleven jungle obstacles. No clock: pick the range, lock the axles, let air out and crawl. Rush it and an axle breaks.' : '2.4 km of red dirt against the clock: jumps, mud, ruts and two streams.';
+  $('pitch').textContent = PITCH[course];
   const b = bestOf(course, P.id), m = P.medals2D ?? []; $('tname').textContent = P.name; $('tkind').textContent = P.kind ?? '';
   const power = Math.max(...Array.from({ length: 70 }, (_, i) => i * 100 * torqueAt(P.torque, i * 100) / 7120.9)), SPEC: [string, string][] = [['Power', `${Math.round(power)} hp`], ['Torque', `${Math.max(...P.torque.map(q => q[1]))} Nm`], ['Tyres', `${Math.round(P.tyre.od / 25.4)} in`], ['Weight', `${(P.mass / 1000).toFixed(1)} t`]];
-  $('specs').innerHTML = SPEC.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''); $('goal').textContent = course === 'trail' ? b ? `Best: ${b.stars} of 3 stars in ${clock(b.time)}, ${b.tows} tow${b.tows === 1 ? '' : 's'}` : 'Three stars: no winch, both axles at 75% or better' : b ? `Best: ${clock(b.time)}. Gold ${clock(m[0])}` : `Gold ${clock(m[0])}, silver ${clock(m[1])}, bronze ${clock(m[2])}`;
+  $('specs').innerHTML = SPEC.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''); $('goal').textContent = course !== 'race' ? b ? `Best: ${b.stars} of 3 stars in ${clock(b.time)}, ${b.tows} tow${b.tows === 1 ? '' : 's'}` : 'Three stars: no winch, both axles at 75% or better' : b ? `Best: ${clock(b.time)}. Gold ${clock(m[0])}` : `Gold ${clock(m[0])}, silver ${clock(m[1])}, bronze ${clock(m[2])}`;
   $('paints').replaceChildren(...(P.paints ?? []).map((c, i) => { const q = document.createElement('button'); q.style.setProperty('--c', c); q.setAttribute('aria-label', `Paint ${i + 1}`); q.setAttribute('aria-pressed', String(i === paints[pick])); q.onclick = () => { paints[pick] = i; write('paints', paints); void title(); }; return q; }));
-  if (!ready || broken) return; const go = $('go') as HTMLButtonElement; go.disabled = true; try { await scene.loadTruck(P.id, paints[pick]); } catch (e) { return failed(e); } if (turn !== loading) return; newGame(); scene.showcase = true; go.disabled = false; go.textContent = 'Drive'; layout();
+  if (!ready || broken) return; const go = $('go') as HTMLButtonElement; go.disabled = true; try { await Promise.all([scene.loadTruck(P.id, paints[pick]), scene.loadLand(course)]); } catch (e) { if (turn === loading) failed(e); return; } if (turn !== loading) return; newGame(); scene.showcase = true; go.disabled = false; go.textContent = 'Drive'; layout();
 }
 for (const b of document.querySelectorAll<HTMLElement>('#events button')) b.onclick = () => { course = b.dataset.c as CourseName; write('course', course); void title(); };
 const flip = (d: number) => { pick = (pick + d + TRUCKS.length) % TRUCKS.length; write('truck', pick); void title(); }; $('prev').onclick = () => flip(-1); $('next').onclick = () => flip(1); $('go').onclick = () => begin();
@@ -50,7 +54,7 @@ function begin(): void {
   if (screen !== 'title' || game.time > 0 || game.phase === 'done') newGame(); $('title').hidden = true; $('panel').hidden = true; $('hud').hidden = false; $('toast').hidden = true; $('big').textContent = ''; screen = 'play'; scene.showcase = false; scene.view = 'side'; doneIn = 0; last = 0; controls.release(); (document.activeElement as HTMLElement | null)?.blur();
   layout(); hud.update(game, scene.view, 0, true); layout(); if (game.trail) hud.toast('Softer tyres grip better: tap Tyres before you go'); else { hud.big('3', 1); sound.count(false); }
 }
-function pause(): void { if (screen !== 'play' || game.phase === 'done') return; screen = 'pause'; controls.release(); sound.silence(); card('Paused', clock(game.time), game.trail ? `${game.passed} of 11 obstacles, ${game.tows} tow${game.tows === 1 ? '' : 's'}` : `${Math.round(game.progress * 100)}% of the course`, [], 'Keep driving'); }
+function pause(): void { if (screen !== 'play' || game.phase === 'done') return; screen = 'pause'; controls.release(); sound.silence(); card('Paused', clock(game.time), game.trail ? `${game.passed} of ${game.ground.course.obs.length} obstacles, ${game.tows} tow${game.tows === 1 ? '' : 's'}` : `${Math.round(game.progress * 100)}% of the course`, [], 'Keep driving'); }
 function resume(): void { $('panel').hidden = true; screen = 'play'; last = 0; owed = 0; controls.release(); }
 function card(head: string, big: string, sub: string, rows: [string, string][], go: string): void { $('phead').textContent = head; $('ptime').innerHTML = big; $('psub').textContent = sub; $('ptable').innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join(''); $('pgo').textContent = go; $('pagain').hidden = go !== 'Keep driving'; $('panel').hidden = false; }
 $('pgo').onclick = () => screen === 'pause' ? resume() : begin(); $('pagain').onclick = () => begin(); $('phome').onclick = () => void title();
