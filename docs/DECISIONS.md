@@ -58,5 +58,5 @@
 ## New lands: desert, frozen pass, canyon
 - They are not in the specification. `src/sim/lands.ts` builds them with the interface of the given course file, which stays untouched. Rules, stars and winch are those of the trail.
 - **All numbers of these courses are our own estimates,** tuned until the test driver finished with healthy axles in all four trucks and Ridge in 2H got stuck where the sign asks for more.
-- **Ground:** four optional values were added, `loose`, `hard`, `soft` and `ice`. The given courses do not set them, so their physics is the same to the last digit.
+- **Ground:** four optional values were added, `loose`, `hard`, `soft` and `ice`. The given courses do not set them, and the test driver's times on them did not change.
 - **Grip:** ice 0.24, fresh snow 0.70, packed snow 0.74, deep sand 0.58, dunes 0.70, red rock 0.96 of dry dirt.
