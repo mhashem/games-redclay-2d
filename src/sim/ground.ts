@@ -45,8 +45,14 @@ export class Ground implements Surface {
     return best;
   }
 
+  /** The long shape of the road. Both strips of a tyre ask for the same places, so the last answers are kept. */
+  private readonly seenAt = new Float64Array(64).fill(NaN); private readonly seen = new Float64Array(64); private next = 0;
+  base(s: number): number {
+    for (let i = 0; i < 12; i++) { const q = (this.next - 1 - i) & 63; if (this.seenAt[q] === s) return this.seen[q]; }
+    const y = this.course.base(s); this.seenAt[this.next] = s; this.seen[this.next] = y; this.next = this.next + 1 & 63; return y;
+  }
   /** The course before any truck drove on it. */
-  fresh(s: number, l: number): number { return this.course.base(s) + this.course.detail(s, l) + this.stone(s, l); }
+  fresh(s: number, l: number): number { return this.base(s) + this.course.detail(s, l) + this.stone(s, l); }
   height(s: number, l: number): number { return this.used ? this.fresh(s, l) - this.print(s, l) : this.fresh(s, l); }
   wet(s: number): number { return this.course.wet(s); }
   grip(s: number): number { return this.course.grip(s); }
