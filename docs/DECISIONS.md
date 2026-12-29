@@ -11,3 +11,6 @@
 - **Contact of a leaning tyre** lies square to the ground, not in the plane of the wheel, because a wide tread rolls onto its shoulder.
 - **`mesaStock` in trucks.json does not add up:** 1,900 + 105 + 205 = 2,210 kg, but `mass` is 2,230. It stands with 99.1% of its weight on the tyres, inside the 1% target. The number was left alone. Only tests use this truck.
 
+## Step 3: driving
+- "Speed in every gear" compares road speed with what the turning wheels and ratios give. The largest gap is tyre slip, under 1%.
+
