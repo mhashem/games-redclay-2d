@@ -14,3 +14,10 @@
 ## Step 3: driving
 - "Speed in every gear" compares road speed with what the turning wheels and ratios give. The largest gap is tyre slip, under 1%.
 
+## Step 4: off-road
+- **Side slope under one axle** is shared by its two tyres. The walls of a rut push left and right tyre against each other, so they cost no grip.
+- **Axle housings.** The specification does not mention them, but on a live axle the housing is the lowest part, and it is why Ridge in 2H hangs in the bog. Sizes come from the 3D game's `vehicles.js` (`src/data/housings.json`).
+- **Belly.** The starting numbers (400,000 N/m, 12,000 Ns/m, friction 0.3) held up. In wet mud friction drops to 0.2 and the body sinks up to 15 cm, as in the 3D game. The underside is felt along the middle, the skid plates, halfway out and the sills. A log is pushed square to the belly, not square to the log, or it hooks.
+- **Water** counts when the ground under the tyre is below the ford's level. Water drag starts at 15 cm.
+- **Line control:** half the rolling speed, at most 0.5 m/s, within 1.2 m.
+
