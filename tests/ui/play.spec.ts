@@ -31,7 +31,7 @@ const autodrive = async (p: Page) => {
 
 let errors: string[] = [];
 test.beforeEach(async ({ page }) => { errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); });
-const open = async (page: Page, save?: object) => { if (save) await page.addInitScript(o => { if (!localStorage.getItem('red-clay-run-2d')) localStorage.setItem('red-clay-run-2d', JSON.stringify(o)); }, save); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); };
+const open = async (page: Page, save?: object) => { if (save) await page.addInitScript(o => { if (!localStorage.getItem('red-clay-run-2d')) localStorage.setItem('red-clay-run-2d', JSON.stringify(o)); }, save); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await drawing(page, false); };
 
 test('a player starts, drives, uses every control, pauses, resumes and finishes the race; the result is kept', async ({ page, isMobile }, info) => {
   await open(page, { course: 'race', truck: 3 }); expect(await layout(page)).toEqual([]); const tap = (s: string) => isMobile ? page.tap(s) : page.click(s), press = async (key: string, button: string) => { if (isMobile) await page.tap(button); else await page.keyboard.press(key); };
