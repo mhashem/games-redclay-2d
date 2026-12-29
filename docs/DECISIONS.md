@@ -54,6 +54,8 @@
 - **Reverse on hills.** On level ground holding the brake reverses after 0.4 s, as specified. On a slope above 7 degrees the held brake holds; reverse needs a new press.
 - **The screen.** Range and gears are two see-through levers on the right, to tap or to pull. Aids stand on the left, gauges lie along the bottom, and every message uses one place under the course line. Tests hold the middle of the screen free on all seven sizes; the seventh, 750 x 312, is what a phone lying down has left inside the Claude app.
 - **The jungle bends with the road,** so no flat gap shows on steep hills.
+- **No steering.** The specification has two buttons to move across the road. The owner of the game had them removed: a side view does not need them. The driver keeps to the middle, weaves between the boulders, and tries 35 cm further left or right after getting stuck, which is what the test driver always did. Tests finish the trails with the pedals alone.
+- **Stuck** also means five seconds of pedal within 30 cm, for a truck that shakes against a log and never stands still.
 
 ## New lands: desert, frozen pass, canyon
 - They are not in the specification. `src/sim/lands.ts` builds them with the interface of the given course file, which stays untouched. Rules, stars and winch are those of the trail.

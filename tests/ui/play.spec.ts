@@ -25,7 +25,7 @@ const picture = async (p: Page, file: string) => { await drawing(p, true); await
 const autodrive = async (p: Page) => {
   await p.addScriptTag({ path: 'tests/driver2d.js' }); await p.evaluate(() => {
     const g = window.redclay.game, m = {}, t = g.truck; if (g.trail) t.psi = g.sp.tyre.trail; let n = 0;
-    while (g.phase !== 'done' && n++ < 120 * 900) { const c = g.trail ? { ...g.ground.course, name: 'trail' } : g.ground.course, d = window.driver({ s: t.s, v: t.v, low: t.low, strain: Math.max(...t.strain), slip: t.slip }, g.sp, c, m, 1); if (g.phase === 'drive') { if (d.range !== (t.nextRange ?? t.range)) t.setRange(d.range); g.locks = Math.min(d.locks, g.lockSteps()); } g.step({ gas: d.reverse ? 0 : d.gas, brake: d.reverse || d.brake, hand: false, steer: Math.max(-1, Math.min(1, (d.line - t.line) * 20)) }); g.events.splice(0, g.events.length, ...g.events.filter(e => e.type === 'done')); }
+    while (g.phase !== 'done' && n++ < 120 * 900) { const c = g.trail ? { ...g.ground.course, name: 'trail' } : g.ground.course, d = window.driver({ s: t.s, v: t.v, low: t.low, strain: Math.max(...t.strain), slip: t.slip }, g.sp, c, m, 1); if (g.phase === 'drive') { if (d.range !== (t.nextRange ?? t.range)) t.setRange(d.range); g.locks = Math.min(d.locks, g.lockSteps()); } g.step({ gas: d.reverse ? 0 : d.gas, brake: d.reverse || d.brake, hand: false }); g.events.splice(0, g.events.length, ...g.events.filter(e => e.type === 'done')); }
   });
 };
 
@@ -42,13 +42,13 @@ test('a player starts, drives, uses every control, pauses, resumes and finishes 
   await test.step('lets air out of the tyres standing still', async () => { const was = (await state(page)).psi; await press('KeyT', '#psi'); await expect.poll(async () => (await state(page)).psi).toBeLessThan(was); await expect(page.locator('#psiv')).toHaveText('21'); });
   await test.step('selects 4L, locks the axles', async () => { await press('Digit3', '#modes [data-m="4L"]'); await until(page, g => g.truck.low); await expect(page.locator('#modes [data-m="4L"]')).toHaveAttribute('aria-pressed', 'true'); await press('KeyL', '#lock'); await expect(page.locator('#lockv')).toHaveText('Rear'); await press('KeyL', '#lock'); await expect(page.locator('#lockv')).toHaveText('Both'); });
   await test.step('crawls without a pedal, the brake ends it', async () => { await press('KeyX', '#crawl'); await until(page, g => g.crawl === 1 && g.truck.v > 0.3); if (isMobile) await page.tap('#pb'); else await page.keyboard.press('ArrowDown', { delay: 400 }); await until(page, g => g.crawl === 0); });
-  await test.step('goes back to 4H and drives with a half pressed pedal, moving across the road', async () => {
+  await test.step('goes back to 4H and drives with a half pressed pedal', async () => {
     await until(page, g => Math.abs(g.truck.v) < 1.5); await press('Digit2', '#modes [data-m="4H"]'); await until(page, g => !g.truck.low && g.truck.range === '4H'); const from = await state(page);
     if (isMobile) {
-      const cdp = await page.context().newCDPSession(page), box = async (s: string) => (await page.locator(s).boundingBox())!, g = await box('#pg'), n = await box('#nearer'), at = (b: { x: number; y: number; width: number; height: number }, up: number, id: number) => ({ x: b.x + b.width / 2, y: b.y + b.height * (1 - up), id });
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(g, 0.5, 1)] }); await until(page, g => g.truck.gas > 0.4 && g.truck.gas < 0.7); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(g, 0.5, 1), at(n, 0.5, 2)] });
-      await until(page, g => g.truck.v > 1.5 && g.truck.line > 0.15); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(g, 0.98, 1), at(n, 0.5, 2)] }); await until(page, g => g.truck.gas > 0.9); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    } else { await page.keyboard.down('ArrowUp'); await until(page, g => g.truck.gas > 0.6 && g.truck.gas < 0.72); await page.keyboard.down('ArrowRight'); await until(page, g => g.truck.v > 1.5 && g.truck.line > 0.15); await page.keyboard.down('Shift'); await until(page, g => g.truck.gas > 0.9); for (const k of ['ArrowUp', 'ArrowRight', 'Shift']) await page.keyboard.up(k); }
+      const cdp = await page.context().newCDPSession(page), box = async (s: string) => (await page.locator(s).boundingBox())!, g = await box('#pg'), at = (b: { x: number; y: number; width: number; height: number }, up: number, id: number) => ({ x: b.x + b.width / 2, y: b.y + b.height * (1 - up), id });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(g, 0.5, 1)] }); await until(page, g => g.truck.gas > 0.4 && g.truck.gas < 0.7);
+      await until(page, g => g.truck.v > 1.5); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(g, 0.98, 1)] }); await until(page, g => g.truck.gas > 0.9); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else { await page.keyboard.down('ArrowUp'); await until(page, g => g.truck.gas > 0.6 && g.truck.gas < 0.72); await until(page, g => g.truck.v > 1.5); await page.keyboard.down('Shift'); await until(page, g => g.truck.gas > 0.9); for (const k of ['ArrowUp', 'Shift']) await page.keyboard.up(k); }
     expect((await state(page)).s).toBeGreaterThan(from.s); await until(page, g => g.truck.gas < 0.05);
   });
   await test.step('4L is refused at speed, and the game says why', async () => { await page.evaluate(() => { window.redclay.game.truck.vs = 8; window.redclay.game.truck.v = 8; for (const w of window.redclay.game.truck.wheels) w.om = 8 / window.redclay.game.sp.R; }); await press('Digit3', '#modes [data-m="4L"]'); await expect(page.locator('#toast')).toContainText('Slow down'); });
@@ -80,7 +80,10 @@ test('a player changes range, locks and view with one hand while the other thumb
 test('a player pulls the levers: the range lever to 4L, the gear lever up', async ({ page }, info) => {
   test.skip(!['in-app-phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); const mid = async (s: string) => { const b = (await page.locator(s).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
   const [x, y] = await mid('#modes [data-m="4H"]'), [, low] = await mid('#modes [data-m="4L"]'); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, (y + low) / 2); await page.mouse.move(x, low); await page.mouse.up(); await until(page, g => g.truck.range === '4L');
-  const [gx, gy] = await mid('#auto'); await page.mouse.move(gx, gy); await page.mouse.down(); await page.mouse.move(gx, gy - 12); await page.mouse.move(gx, gy - 30); await page.mouse.up(); await expect(page.locator('#gmode')).toHaveText('hand'); expect((await state(page)).manual).toBe(true);
+  const [gx, gy] = await mid('#auto'); await page.mouse.move(gx, gy); await page.mouse.down(); await page.mouse.move(gx, gy - 12); await page.evaluate(() => { const g = window.redclay.game as Game & { asked: number[] }, was = g.askGear.bind(g); g.asked = []; g.askGear = w => { g.asked.push(w); was(w); }; });
+  await page.mouse.move(gx, gy - 30); await page.mouse.up(); await expect(page.locator('#gmode')).toHaveText('hand'); const asked = () => page.evaluate(() => (window.redclay.game as Game & { asked: number[] }).asked); expect(await asked()).toEqual([1]); await page.click('#lock'); await expect(page.locator('#lockv')).toHaveText('Rear');
+  await page.mouse.move(gx, gy); await page.mouse.down(); await page.mouse.move(gx, gy + 30); await page.mouse.move(gx, gy + 3); await page.mouse.up(); expect(await asked(), 'a pull taken back changes nothing').toEqual([1]);
+  await page.mouse.move(gx, gy); await page.mouse.down(); await page.mouse.move(gx, gy + 40); await page.mouse.up(); expect(await asked()).toEqual([1, -1]);
 });
 
 test('the middle of the screen belongs to the truck: no control or gauge covers it', async ({ page }) => {
@@ -91,7 +94,7 @@ test('the middle of the screen belongs to the truck: no control or gauge covers 
 test('a truck that rolls over is never drawn flat, at any angle', async ({ page }, info) => {
   test.skip(!['phone', 'laptop'].includes(info.project.name)); for (const truck of [0, 1, 2, 3]) {
     await page.goto('/'); await page.evaluate(k => localStorage.setItem('red-clay-run-2d', JSON.stringify({ course: 'trail', truck: k })), truck); await page.reload(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await drawing(page, false); await page.click('#go');
-    const thin = await page.evaluate(() => { const g = window.redclay.game, s = window.redclay.scene, t = g.truck, bad: string[] = []; g.step = () => { }; t.place(60); const y = t.y; for (let deg = -180; deg <= 180; deg += 10) for (const pitch of [deg % 20 ? 0 : 0.3]) { t.roll = deg * Math.PI / 180; t.pitch = pitch; t.y = y + 1; (s.still as (dt: number) => void).call(s, 0.016); const lying = s.rig.over.visible, tall = (lying ? s.rig.over : s.rig.body as unknown as typeof s.rig.over).getBounds().height / s.lens.zoom; if (Math.abs(deg) > 35 !== lying && Math.abs(Math.abs(deg) - 30) > 6) bad.push(`${deg}: wrong picture`); if (tall < 1.3) bad.push(`${deg}: ${tall.toFixed(2)} m high`); } return bad; }); expect(thin).toEqual([]);
+    const thin = await page.evaluate(() => { const g = window.redclay.game, s = window.redclay.scene, t = g.truck, bad: string[] = []; g.step = () => { }; t.place(60); const y = t.y; for (let deg = -180; deg <= 180; deg += 10) for (const pitch of [deg % 20 ? 0 : 0.3]) { t.roll = deg * Math.PI / 180; t.pitch = pitch; t.y = y + 1; (s.still as (dt: number) => void).call(s, 0.3); const lying = s.rig.over.visible, tall = (lying ? s.rig.over : s.rig.body as unknown as typeof s.rig.over).getBounds().height / s.lens.zoom; if (Math.abs(deg) > 35 !== lying && Math.abs(Math.abs(deg) - 30) > 6) bad.push(`${deg}: wrong picture`); if (tall < 1.3) bad.push(`${deg}: ${tall.toFixed(2)} m high`); } return bad; }); expect(thin).toEqual([]);
   }
   await page.evaluate(() => { const t = window.redclay.game.truck; t.roll = 1.57; t.pitch = 0; }); await drawing(page, true); await page.waitForTimeout(700); await page.screenshot({ path: `${OUT}/${info.project.name}-rolled.png` }); await drawing(page, false); expect(errors).toEqual([]);
 });
@@ -108,6 +111,10 @@ test('a player crosses each new land in the browser', async ({ page }, info) => 
 
 test('a player who changes the truck cannot start the old one by accident', async ({ page }, info) => {
   test.skip(info.project.name !== 'laptop'); await page.route('**/art/atlas-body0.webp', async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue(); }); await open(page, { course: 'trail', truck: 0 }); await page.click('#next'); await expect(page.locator('#go')).toBeDisabled(); await expect(page.locator('#go')).toBeEnabled({ timeout: 20_000 }); await page.click('#go'); expect((await state(page)).id).toBe('atlas');
+});
+
+test('a land that fails to load after the player chose another one does not disturb the drive', async ({ page }, info) => {
+  test.skip(info.project.name !== 'in-app-phone'); await page.route('**/art/desert-near.webp', async r => { await new Promise(f => setTimeout(f, 1500)); await r.abort(); }); await open(page, { course: 'trail', truck: 0 }); await page.click('[data-c=desert]'); await page.click('[data-c=trail]'); await expect(page.locator('#go')).toBeEnabled(); await page.click('#go'); await page.waitForTimeout(2200); const a = (await state(page)).time; await expect.poll(async () => (await state(page)).time).toBeGreaterThan(a + 0.5); expect((await state(page)).course).toBe('trail');
 });
 
 test('leaving the page pauses the drive', async ({ page }, info) => {

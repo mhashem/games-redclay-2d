@@ -72,7 +72,7 @@ export class Scene {
   setGame(game: Game, paint: number): void {
     const sameGround = this.game?.ground.course.name === game.ground.course.name; this.game = game; this.app.stage.removeChildren(); for (const o of [this.verge, this.fore, this.marks, this.marksNear]) if (!sameGround) for (const q of o.removeChildren()) q.destroy();
     this.dress(themeOf(game.course)); if (this.terrain) this.terrain.reset(); if (!this.terrain || this.terrain.ground !== game.ground) this.terrain = new Terrain(game.ground, this.art, this.look);
-    this.rig = new Rig(game.sp, paint, this.art); if (!sameGround || !this.verge.children.length) this.plant();
+    const old = this.rig as Rig | undefined; this.world.removeChildren(); old?.destroy(); this.rig = new Rig(game.sp, paint, this.art); if (!sameGround || !this.verge.children.length) this.plant();
     for (const c of this.things) c.removeChildren(); this.thingSprites.length = 0;
     for (const o of game.loose.things) { const s = new Sprite(o.kind === 'rock' ? this.stone(o.shape) : this.twig()); s.anchor.set(0.5); s.tint = o.kind === 'rock' ? this.look.loose : 0xffffff; this.thingSprites.push(s); this.things[o.l < -0.84 ? 0 : o.l < 1.02 ? 1 : 2].addChild(s); }
     const [a, b, c] = this.terrain.layers; this.world.removeChildren();

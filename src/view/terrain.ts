@@ -164,7 +164,7 @@ export class Terrain {
     }
     for (const [id, o] of this.slices) if (!seen.has(id)) { if (this.slices.size > 36) this.drop(id, o); else { o.version = -1; for (const m of o.parts) m.visible = false; } }
   }
-  private drop(id: string, o: Slice): void { for (const m of o.parts) { const g = m.geometry; m.destroy(); g.destroy(); } o.buffer.destroy(); this.slices.delete(id); }
+  private drop(id: string, o: Slice): void { for (const m of o.parts) { const g = m.geometry; m.destroy(); g.indexBuffer.destroy(); g.destroy(); } o.buffer.destroy(); this.slices.delete(id); }
   /** After a restart every rut is gone, so everything is drawn afresh. */
   reset(): void { for (const [id, o] of [...this.slices]) this.drop(id, o); }
 }

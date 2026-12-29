@@ -7,16 +7,16 @@ import { CRAWL, SLICES, STEP, Truck, type TruckEvent } from './truck';
 
 export type { CourseName };
 export type Phase = 'count' | 'drive' | 'done';
-export interface Pedals { gas: number; brake: number; steer: number; hand: boolean }
+export interface Pedals { gas: number; brake: number; hand: boolean }
 export interface Best { time: number; stars: number; tows: number; medal: number; splits: number[] }
 export type GameEvent = TruckEvent | { type: 'count'; left: number } | { type: 'go' } | { type: 'cleared'; name: string; cost: number } | { type: 'checkpoint'; gap: number | null } | { type: 'done' } | { type: 'towed' } | { type: 'say'; text: string; bad?: boolean };
 
 export const NAMES: Record<string, [string, string]> = {
   climb: ['Loose climb', 'Steady gas, do not let the tyres dig'], ruts: ['Crossed ruts', 'Lock the axles, crawl through'], logs: ['Fallen trunks', 'One axle at a time'],
-  rocks: ['Rock garden', 'Softer tyres, careful line'], bog: ['Bog', 'Keep your momentum'], steps: ['Rock steps', 'Creep up, one axle at a time'], side: ['Side slope', 'Slow and steady, stay level'],
-  ford: ['Ford', 'Walking pace, no splash'], boulders: ['Boulder field', 'Place each tyre'], ditch: ['Slanted ditch', 'Lock up, a wheel will hang'], drop: ['Steep drop', 'Low range holds you back'],
+  rocks: ['Rock garden', 'Softer tyres, slow and steady'], bog: ['Bog', 'Keep your momentum'], steps: ['Rock steps', 'Creep up, one axle at a time'], side: ['Side slope', 'Slow and steady, stay level'],
+  ford: ['Ford', 'Walking pace, no splash'], boulders: ['Boulder field', 'One tyre at a time'], ditch: ['Slanted ditch', 'Lock up, a wheel will hang'], drop: ['Steep drop', 'Low range holds you back'],
   whoops: ['Whoops', 'Ease off, let the springs work'], dune: ['Big dune', 'Keep your momentum to the top'], ledge: ['Rock shelves', 'Front wheels up, then the rear'], sand: ['Soft sand', 'Low pressure, never stop'], crest: ['Sharp crest', 'Creep over, mind the belly'],
-  twist: ['Cross-axle holes', 'Lock up, a wheel will hang'], drift: ['Snow drifts', 'Roll through, do not spin'], ice: ['Ice sheet', 'Feather the gas, no sudden brake'], corduroy: ['Log road', 'Slow, the logs shake the axles'], bridge: ['Two planks', 'Stay in the middle of the road'],
+  twist: ['Cross-axle holes', 'Lock up, a wheel will hang'], drift: ['Snow drifts', 'Roll through, do not spin'], ice: ['Ice sheet', 'Feather the gas, no sudden brake'], corduroy: ['Log road', 'Slow, the logs shake the axles'], bridge: ['Two planks', 'Walking pace, no brakes'],
   stairs: ['Rock stairs', 'Creep up, one step at a time'], gully: ['V-gully', 'One side on each wall'], slab: ['Slickrock slab', 'Low range, steady gas'], washout: ['Washout', 'The right side is gone, go slowly'], potholes: ['Potholes', 'One wheel at a time']
 };
 export const CHECKPOINTS = [501, 978, 1454, 1931];
@@ -34,7 +34,7 @@ export class Game {
   // The driver's switches
   locks = 0; crawl = 0; manual = false;
   events: GameEvent[] = [];
-  private before = [1, 1]; private moving = 0; private readonly psiSteps: number[];
+  private before = [1, 1]; private moving = 0; private anchor = -99; private idle = 0; private readonly psiSteps: number[];
 
   constructor(readonly course: CourseName, readonly sp: TruckSpec, readonly best: Best | null = null, ground?: Ground) {
     this.ground = ground ?? new Ground(course); this.ground.heal();
@@ -106,7 +106,7 @@ export class Game {
     const t = this.truck, c = this.ground.course; let to = Math.max(c.START, t.s - PULL_BACK);
     if (this.trail) { const o = c.obs[this.passed]; if (o && t.s > o.s - o.half - PULL_BACK) to = Math.max(c.START, o.s - o.half - PULL_BACK); this.charge(); t.repair(); this.before = [1, 1]; this.tows++; }
     else to = Math.max(c.START, t.s - 4);
-    t.place(to); t.events.length = 0; this.stuck = 0; this.help = false; this.crawl = 0; this.loose.wake(to); this.events.push({ type: 'towed' });
+    t.place(to); t.events.length = 0; this.stuck = this.idle = 0; this.help = false; this.crawl = 0; this.loose.wake(to); this.events.push({ type: 'towed' });
   }
 
   // ---------- One step of 1/120 s ----------
@@ -115,16 +115,18 @@ export class Game {
     if (this.phase === 'count') {
       const was = Math.ceil(this.count); this.count -= dt; if (Math.ceil(this.count) !== was && this.count > 0) this.events.push({ type: 'count', left: Math.ceil(this.count) });
       if (this.count <= 0) { this.phase = 'drive'; this.events.push({ type: 'go' }); }
-      this.move({ gas: 0, brake: 0, steer: 0, hand: true }); return;
+      this.move({ gas: 0, brake: 0, hand: true }); return;
     }
-    if (this.phase === 'done') { this.move({ gas: 0, brake: Math.abs(t.v) > 0.3 && t.dir > 0 ? 0.5 : 0, steer: 0, hand: true }); return; }
+    if (this.phase === 'done') { this.move({ gas: 0, brake: Math.abs(t.v) > 0.3 && t.dir > 0 ? 0.5 : 0, hand: true }); return; }
     this.time += dt; if (p.brake > 0.05) this.crawl = 0; this.move(p);
 
     const tipped = Math.cos(t.roll) * Math.cos(t.pitch) < 0.41 || Math.cos(t.pitch) < 0, still = Math.abs(t.v) < 1, snapped = t.broken[0] || t.broken[1];
     const pressing = p.gas > 0.05 || p.brake > 0.05 || this.crawl > 0;
     this.stuck = pressing && Math.abs(t.v) < STUCK_BELOW && t.changing <= 0 || tipped && still ? this.stuck + dt : 0;
+    // A truck that shakes in place against a log or a wall is stuck too, though it never stands still: 5 s of pedal within 30 cm
+    if (Math.abs(t.s - this.anchor) > 0.3 || t.changing > 0) { this.anchor = t.s; this.idle = 0; } else if (pressing) this.idle += dt;
     this.moving = Math.abs(t.v) > 0.3 && !tipped ? this.moving + dt : 0;
-    this.help = snapped || (this.help ? this.moving < 0.5 && Math.abs(t.v) < 3 : this.stuck >= STUCK_AFTER);
+    this.help = snapped || (this.help ? (this.moving < 0.5 || this.idle > 1) && Math.abs(t.v) < 3 : this.stuck >= STUCK_AFTER || this.idle >= 5);
 
     const c = this.ground.course, rear = t.s - this.sp.LrS;
     if (this.trail) {
@@ -135,9 +137,20 @@ export class Game {
     }
     if (t.s >= c.FINISH) this.finish();
   }
+  /**
+   * The driver steers by himself: down the middle, weaving between the boulders. Where the truck got stuck under gas, the next run
+   * goes 35 cm further left or right, which it reaches while rolling back and forth.
+   */
+  private path(p: Pedals): number {
+    const t = this.truck, c = this.ground.course; if (Math.abs(t.s - this.caught.s) > 9) this.caught.tries = 0;
+    this.caught.still = (p.gas > 0.05 || this.crawl > 0) && Math.abs(t.v) < 0.35 ? this.caught.still + STEP : 0; if (this.caught.still > 1.2) { this.caught.still = 0; this.caught.tries++; this.caught.s = t.s; }
+    const o = this.trail ? c.obs.find(o => o.kind === 'boulders' && Math.abs(t.s + 3 - o.s) <= o.half + 3) : undefined;
+    return (o ? -0.5 * Math.cos(Math.PI * clamp((t.s + 3 - o.s + o.half - 3.3) / 5.6, -0.5, 5.5)) : 0) + (this.trail ? [0, 0.35, -0.35][this.caught.tries % 3] : 0);
+  }
+  private readonly caught = { s: -99, tries: 0, still: 0 };
   private move(p: Pedals): void {
     this.loose.wake(this.truck.s);
-    this.truck.step({ gas: p.gas, brake: p.brake, hand: p.hand, steer: p.steer, locks: this.locks, manual: this.manual, crawl: this.crawl });
+    this.truck.step({ gas: p.gas, brake: p.brake, hand: p.hand, line: this.path(p), locks: this.locks, manual: this.manual, crawl: this.crawl });
     this.loose.step(STEP, SLICES);
     for (const e of this.truck.events.splice(0)) this.events.push(e);
   }

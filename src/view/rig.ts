@@ -58,7 +58,7 @@ export class Rig {
   readonly far = new Container(); readonly body = new Container(); readonly near = new Container();
   private readonly tyres: Tyre[]; private readonly hubs = new Graphics(); private readonly springs = new Graphics(); private readonly axles: (Sprite | null)[] = [null, null];
   private readonly skin: Sprite; private readonly dirt: Mesh<MeshGeometry, Shader>; private readonly dirtU: UniformGroup; private readonly glow = new Graphics(); private readonly boxes: Record<string, Box>;
-  private readonly over = new Sprite(); private readonly poses: { angle: number; box: Pose; texture: Texture }[]; private lying = false;
+  private readonly over = new Sprite(); private readonly poses: { angle: number; box: Pose; texture: Texture }[]; private lying = false; private fade = 0;
   /** How dirty the body is, 0 to 1, and how wet. */
   grime = 0.12; wet = 0;
 
@@ -76,26 +76,30 @@ export class Rig {
     this.body.addChild(...this.axles.filter(a => a !== null), this.springs, this.skin, this.dirt, this.glow);
   }
 
+  /** Gives back what a new rig does not reuse. */
+  destroy(): void { for (const p of this.poses) p.texture.destroy(); for (const o of [this.far, this.near, this.body]) o.destroy({ children: true }); }
+
   /**
    * A truck that lies over shows its real roof, side or underside: the nearest of the 21 pictures, stretched a few per cent
    * so its outline changes smoothly between two of them. A flat side view squeezed thin is never shown.
    */
-  private lies(t: Truck, c: Lens, ds: number, dy: number): boolean {
+  private lies(t: Truck, c: Lens, ds: number, dy: number, dt: number): boolean {
     const lean = Math.abs(t.roll); this.lying = lean > (this.lying ? BACK_UP : TIPPED);
-    this.over.visible = this.lying; this.body.visible = this.hubs.visible = !this.lying; for (const T of this.tyres) T.mesh.visible = !this.lying; if (!this.lying) return false;
+    this.fade = Math.min(1, Math.max(0, this.fade + (this.lying ? dt : -dt) / 0.12)); const on = this.fade > 0, only = this.fade >= 1; this.over.visible = on; this.over.alpha = this.fade; // one picture melts into the other
+    this.body.visible = this.hubs.visible = !only; for (const T of this.tyres) T.mesh.visible = !only; if (!on) return false;
     const a = (t.roll + 2 * Math.PI) % (2 * Math.PI), list = this.poses; let i = 0; for (let k = 1; k < list.length; k++) if (Math.abs(list[k].angle - a) < Math.abs(list[i].angle - a)) i = k;
     const p = list[i], q = list[a > p.angle ? i + 1 : i - 1] ?? p, k = q === p ? 0 : (a - p.angle) / (q.angle - p.angle), z = c.zoom, mix = (n: number) => p.box[n] + (q.box[n] - p.box[n]) * k, top = mix(5), tall = mix(7), O = this.over;
-    O.tint = 0xffffff - (Math.round(this.grime * 40) << 16 | Math.round(this.grime * 78) << 8 | Math.round(this.grime * 104)); O.texture = p.texture; O.pivot.set(0); O.anchor.set(-p.box[4] / p.box[6], top / tall); O.position.set(X(c, t.s + ds), Y(c, t.y + dy, t.line)); O.rotation = slant(t.pitch); O.scale.set(p.box[6] * z / p.box[2], tall * z / p.box[3]); return true;
+    O.tint = 0xffffff - (Math.round(this.grime * 40) << 16 | Math.round(this.grime * 78) << 8 | Math.round(this.grime * 104)); O.texture = p.texture; O.pivot.set(0); O.anchor.set(-p.box[4] / p.box[6], top / tall); O.position.set(X(c, t.s + ds), Y(c, t.y + dy, t.line)); O.rotation = slant(t.pitch); O.scale.set(p.box[6] * z / p.box[2], tall * z / p.box[3]); return only;
   }
 
   pose(t: Truck, c: Lens, ds: number, dy: number, dt: number): void {
     const P = this.sp, z = c.zoom, rim = P.tyre.rim / 2000;
     t.wheels.forEach((o, i) => { const T = this.tyres[i]; T.mesh.position.set(X(c, o.s + ds), Y(c, o.y + dy, o.l)); T.pose(P.R, rim, o.on ? Math.min(o.pen, P.R - rim) : 0, o.slope, o.spin, z); });
-    if (this.lies(t, c, ds, dy)) return;
+    if (this.lies(t, c, ds, dy, dt)) return;
     // Brake drums behind the spokes
     this.hubs.clear(); for (const i of [1, 3]) { const m = this.tyres[i].mesh.position; this.hubs.ellipse(m.x, m.y, rim * 0.92 * z, rim * 0.92 * UP * z).fill(0x17130f).ellipse(m.x, m.y, rim * 0.62 * z, rim * 0.62 * UP * z).fill(0x3b332c); }
     // The body leans towards or away from the viewer: its near side rises or drops
-    const B = this.body, lift = Math.sin(t.roll) * 0.55; B.position.set(X(c, t.s + ds), Y(c, t.y + dy + lift * Math.cos(t.pitch), 0)); B.rotation = slant(t.pitch); B.scale.set(z, z * Math.cos(t.roll));
+    const B = this.body, lift = Math.sin(t.roll) * 0.55; B.position.set(X(c, t.s + ds), Y(c, t.y + dy + lift * Math.cos(t.pitch), t.line)); B.rotation = slant(t.pitch); B.scale.set(z, z * Math.cos(t.roll));
     this.springs.clear();
     for (const a of [0, 1]) {
       const A = t.axles[a], S = a ? P.rear : P.front, xa = a ? -P.LrS : P.LfS, near = A.d + S.base * A.t, spr = this.axles[a];
