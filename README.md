@@ -6,7 +6,7 @@ A side-view off-road simulator for phone and desktop. Crawl one of four trucks t
     npm run dev          # play it at the address it prints
     npm test             # physics, courses and rules, no browser needed
     npm run build        # the finished game, in dist/
-    npm run cover        # the same tests, and whether every line of the simulation ran
+    npm run cover        # the tests without the longest ones, and whether every line of the simulation ran
     npm run sanity       # thirty whole games before a release, see docs/SANITY.md
     npm run test:ui      # plays it in a browser on seven screen sizes (after a build)
 

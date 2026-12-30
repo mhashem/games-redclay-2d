@@ -4,6 +4,7 @@ name: Sanity check
 on:
   pull_request:
     branches: ['release/**']
+    types: [opened, synchronize, reopened, edited] # edited: also when an open pull request is turned towards a release
   workflow_dispatch:
     inputs:
       courses: { description: 'Courses: trail desert snow canyon race (empty: all)', default: '' }
@@ -14,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: sanity-${{ github.ref }}
+  group: sanity-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 jobs:
   play:
@@ -35,7 +36,9 @@ jobs:
       - name: Is this course asked for?
         id: asked
         run: |
-          case " ${ASKED:-${{ matrix.course }}} " in *" ${{ matrix.course }} "*) echo "play=yes" >> "$GITHUB_OUTPUT" ;; *) echo "Not asked for, nothing to do" ;; esac
+          asked="${ASKED//,/ }"
+          for word in $asked; do case " trail desert snow canyon race " in *" $word "*) ;; *) echo "::error::No such course. Choose from: trail desert snow canyon race"; exit 1 ;; esac; done
+          case " ${asked:-${{ matrix.course }}} " in *" ${{ matrix.course }} "*) echo "play=yes" >> "$GITHUB_OUTPUT" ;; *) echo "Not asked for, nothing to do" ;; esac
       - if: steps.asked.outputs.play
         uses: actions/checkout@v7
       - if: steps.asked.outputs.play

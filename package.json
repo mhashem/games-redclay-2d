@@ -13,7 +13,7 @@
     "test:ui": "playwright test",
     "art": "python3 tools/art/jungle.py ../games-redclay/web/img public/art",
     "cover": "vitest run --exclude 'tests/finish-*' --exclude '**/node_modules/**' --testTimeout 120000 --coverage.enabled",
-    "cover:ui": "vite build --sourcemap && COVER=1 playwright test --project=laptop --project=phone && node tools/lines.mjs",
+    "cover:ui": "node -e \"fs.rmSync('coverage/ui',{recursive:true,force:true})\" && vite build --sourcemap && COVER=1 playwright test --project=laptop --project=phone && node tools/lines.mjs",
     "sanity": "vite build && playwright test -c playwright.sanity.config.ts"
   },
   "engines": {

@@ -1,6 +1,6 @@
 # The sanity check
 
-Thirty whole games, played in a browser from the title screen to the result card with the same keys, pedals and buttons as anyone. The page's clock is wound faster, so a game of eight minutes takes about one.
+Thirty whole games, played in a browser from the title screen to the result card with the same keys, pedals and buttons as anyone. The page's clock is wound faster, so a game of eight minutes takes about one. One picture in 900 is really drawn, or it would take hours: how smoothly it runs is not measured here.
 
 **When it runs**
 - When a pull request wants to merge into a `release/...` branch, such as `main` into `release/1.0`. A direct push to a release branch does not start it, so releases go through a pull request.
@@ -15,7 +15,7 @@ Thirty whole games, played in a browser from the title screen to the result card
 | `rush` | Never lifts the foot, winches at once | Finishes |
 | `fiddler` | A learner who also presses every button on the way | Finishes, nothing breaks |
 
-**What is watched in every game:** no error on the page, no broken number, the truck stays on the screen and above the ground, never leans, nobody waits more than 25 seconds for the winch, the result is still there after a reload.
+**What is watched in every game:** every button and pedal the player uses can really be reached at its place, no error on the page, no empty picture, no broken number, the truck stays on the screen and above the ground, never leans, nobody waits more than 25 seconds for the winch, the result is still there after a reload.
 
 **Flags** (all optional, several values with spaces)
 | Flag | Values |

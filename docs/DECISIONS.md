@@ -104,6 +104,6 @@ A snapped axle leaves the drive to the other one in 4H and 4L.
 ## After fifteen whole games (30 December)
 Fifteen games with different trucks, lands, screens and ways of driving showed these faults, now corrected:
 - **The winch came too late** for a truck that rolls to and fro in a hole: up to 85 seconds. Twelve seconds of pedal without getting a metre further are now enough.
-- **The winch gave no advice.** Five of the fifteen players hung at the same place for the rest of the game, though each obstacle can be passed. After a winch the game now says what to change, and something else each time in a row: range, tyres, run-up or more gas.
+- **The winch gave no advice.** Five of the fifteen players hung at the same place for the rest of the game, though each obstacle can be passed. After a winch the game now says what to change, and something else each time in a row: range, tyres, run-up or more gas. After a snapped axle it says to go slower, or to use less gas.
 - **After a winch the truck was off the screen** for a moment. The camera now goes there at once.
 - **Bare rock ended in a wall, ice in a blue line down to the bottom, and the bridge in thin stripes.** Rock and ice now run out in a wedge.

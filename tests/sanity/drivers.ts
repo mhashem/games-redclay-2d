@@ -9,8 +9,10 @@ export function sitDown(playerSource: string): void {
   const S: any = w.S = { now: performance.now() + 50, keys: new Set<string>(), faults: [] as string[], where: [] as string[], said: [] as string[], toast: '', memory: { gas: 0, still: 0, back: 0 }, player: new Function(`return ${playerSource}`)(), wait: 0, seen: [] as number[], press: false, winch: 0, advice: '', at: -1, back: 0, stuck: 0, longestStuck: 0, last: 0, lost: 0, off: 0, soft: false, duty: 0, on: false, frames: 0, todo: 0 };
   S.fault = (text: string) => { if (S.faults.length < 20) S.faults.push(`${game().time.toFixed(1)} s, ${game().truck.s.toFixed(0)} m: ${text}`); };
   S.key = (code: string, on: boolean) => { if (on === S.keys.has(code)) return; if (on) S.keys.add(code); else S.keys.delete(code); dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true })); };
-  S.thumb = (id: string, v: number) => { const el = document.getElementById(id)!, r = el.getBoundingClientRect(), down = S.keys.has(id), send = (type: string) => el.dispatchEvent(new PointerEvent(type, { pointerId: id === 'pg' ? 11 : 12, clientX: r.left + r.width / 2, clientY: r.bottom - (v + 0.04) / 1.18 * r.height, bubbles: true, pointerType: 'mouse' })); if (v > 0.02) { if (down) send('pointermove'); else { S.keys.add(id); send('pointerdown'); } } else if (down) { S.keys.delete(id); send('pointerup'); } };
-  S.tap = (selector: string) => { const e = document.querySelector<HTMLElement>(selector); if (e && e.getBoundingClientRect().width) e.click(); };
+  /** What a finger or the mouse meets at that place. Something in front of the button, or a button that lets the finger through, is a fault. */
+  S.under = (el: HTMLElement, x: number, y: number) => { const hit = document.elementFromPoint(x, y); if (hit && el.contains(hit)) return hit; S.fault(`#${el.id || el.textContent} cannot be pressed`); return null; };
+  S.thumb = (id: string, v: number) => { const el = document.getElementById(id)!, r = el.getBoundingClientRect(), down = S.keys.has(id), X = r.left + r.width / 2, Y = r.bottom - (v + 0.04) / 1.18 * r.height, send = (type: string) => (type === 'pointerdown' ? S.under(el, X, Y) : el)?.dispatchEvent(new PointerEvent(type, { pointerId: id === 'pg' ? 11 : 12, clientX: X, clientY: Y, bubbles: true, pointerType: 'mouse' })); if (v > 0.02) { if (down) send('pointermove'); else { S.keys.add(id); send('pointerdown'); } } else if (down) { S.keys.delete(id); send('pointerup'); } };
+  S.tap = (selector: string) => { const e = document.querySelector<HTMLElement>(selector); const r = e?.getBoundingClientRect(); if (e && r?.width && S.under(e, r.left + r.width / 2, r.top + r.height / 2)) e.click(); };
 }
 
 /** Drive for `frames` pictures of 1/60 s. Returns true once the result card is up, or when there is no point in going on. */
@@ -53,7 +55,9 @@ export function driveOn({ style, touch, frames, limit }: { style: Style; touch: 
     const toast = document.getElementById('toast')!, text = toast.hidden ? '' : toast.textContent!; if (text !== S.toast) { S.toast = text; if (text) S.said.push(text); const tip = /^Winched back\. (.+)$/.exec(text)?.[1]; if (tip) { S.advice = tip; S.last = T.s; if (/Let air out/.test(tip)) { S.tap('#psi'); S.tap('#psi'); } if (/Back up/.test(tip)) S.back = 2; const r = /^Try (\w+)/.exec(tip)?.[1]; if (r) { S.wait = 0; lever(r); } } }
     if (w.redclay.screen === 'done') over = true; if (G.time > limit) { S.fault(`still not there after ${limit} s`); over = true; }
   }
-  scene.app.render = paint; return over;
+  // Drawing every picture would take hours here, so one in 900 is really drawn, and it has to show something
+  scene.app.render = paint; scene.app.render(); const c = document.createElement('canvas'); c.width = 64; c.height = 36; const pen = c.getContext('2d', { willReadFrequently: true })!; pen.drawImage(scene.app.canvas, 0, 0, 64, 36); const dots = new Uint32Array(pen.getImageData(0, 0, 64, 36).data.buffer), colours = new Set(dots).size;
+  if (colours < 60) S.fault(`the picture is empty (${colours} colours)`); return over;
 }
 
 export function report(): Report { const w = window as any, S = w.S, g = w.redclay.game; return { end: w.redclay.screen, seconds: g.time, at: g.truck.s, stars: g.stars, medal: g.medal, tows: g.tows, passed: g.passed, health: g.truck.health, faults: S.faults, said: S.said, longestStuck: S.longestStuck, where: S.where }; }
