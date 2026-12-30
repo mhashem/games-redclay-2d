@@ -37,8 +37,8 @@ void main() {
   float lum = dot(c, vec3(.33)); vec2 fine = clamp(vec2(dFdx(lum), dFdy(lum)) * 2.4, -.6, .6), n2 = normalize(vec2(-vSoil.x, 1.)), L = normalize(vec2(.46, .60));
   float edge = exp(-d * 26.), face = clamp(.50 + fine.x * .5 - fine.y * .7, .2, 1.1), shade = mix(uSun.w, 1., smoothstep(.30, .52, texture(uMoss, vec2(q.x * .043 + .17, .4)).g + .1 * (g1.g - .4))); shade = mix(shade, .5 + .5 * uSun.w, smoothstep(.0, .35, d));
   float w1 = exp(-pow((q.x - uCar.x) * 1.9, 2.)), w2 = exp(-pow((q.x - uCar.y) * 1.9, 2.)), body = smoothstep(uCar.z + .5, uCar.z - .5, abs(q.x - (uCar.x + uCar.y) * .5 - .12)), under = uCar.w * max(max(w1, w2) * .75, body * .55) * exp(-d * 5.);
-  float sun = mix(face * exp(-d * 1.15) * .95, max(dot(n2, L), 0.) * 1.3, edge) * shade * (1. - under), hollow = mix(1., clamp(1. + vSoil.w * 3., .5, 1.12), exp(-d * 5.));
-  vec3 o = c * (uSun.rgb * sun + uAir.rgb * (.22 + .78 * exp(-d * .95)) * hollow * (1. - .6 * under)); o *= mix(1., .46, smoothstep(.6, 4.2, d));
+  float sun = mix(face * exp(-d * .62) * .95, max(dot(n2, L), 0.) * 1.3, edge) * shade * (1. - under), hollow = mix(1., clamp(1. + vSoil.w * 3., .5, 1.12), exp(-d * 5.));
+  vec3 o = c * (uSun.rgb * sun + uAir.rgb * (.38 + .62 * exp(-d * .7)) * hollow * (1. - .6 * under)); o *= mix(1., .62, smoothstep(.8, 5., d));
   float pool = max(smoothstep(.45, .8, wet), ice) * edge; o += uSun.rgb * pool * (.09 + .30 * pow(max(dot(n2, L), 0.), 12.)) * shade; o += uSun.rgb * .10 * exp(-d * 60.) * (1. - under) * shade;
   o = o / (o * .32 + .84); color = vec4(pow(max(o, 0.), vec3(.94)), 1.);
 }`;
