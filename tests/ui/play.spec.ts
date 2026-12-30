@@ -137,6 +137,10 @@ test('the game tells a player what happened: a snapped axle, a checkpoint with t
   await page.click('#pause'); await page.click('#phome'); await page.click('[data-c=race]'); await expect(page.locator('#go')).toHaveText('Drive'); await page.waitForFunction(() => window.redclay.game.course === 'race'); await page.click('#go'); await until(page, g => g.phase === 'drive'); await page.evaluate(() => { const g = window.redclay.game; g.time = 33; g.truck.place(502); }); await expect(page.locator('#toast')).toHaveText(/^\+3\.\d s$/); await page.evaluate(() => { const g = window.redclay.game; g.time = 65; g.truck.place(979); }); await expect(page.locator('#toast')).toHaveText(/^−[45]\.\d s$/); expect(errors).toEqual([]);
 });
 
+test('a player finds the game by its own icon, in the browser tab and on the home screen of a phone', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone'); await open(page); for (const [rel, size] of [['icon', 64], ['apple-touch-icon', 180]] as const) expect(await page.evaluate(async rel => { const i = new Image(); i.src = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`)!.href; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, rel)).toEqual([size, size]);
+});
+
 test('leaving the page pauses the drive', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone'); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await expect(page.locator('#phead')).toHaveText('Paused');
 });
