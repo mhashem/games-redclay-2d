@@ -76,3 +76,25 @@ The owner drove the game and asked for a real 2D game: no sideways rollover, no 
 - **Light.** The trucks are photographed three times: light of the sky, light of the sun, and the direction each spot faces. The game puts them together with the sun of each land, and as the truck pitches or a wheel turns the light stays where the sun is.
 - **Mud** (`src/view/mud.ts`) is a map of 128 x 56 spots on the bodywork and 24 sectors on each tyre. A wheel throws mud at the angle at which it goes in, measured against level water or against the road two metres ahead. Clods stick where they hit. Standing water rinses only spots below its level, drops only the spot they cross. It changes nothing in the physics.
 - **Gone because it looked fake:** cacti, spruces drawn with strokes, round fuzzy bushes, stair-stepped shadows and tree edges, streaks on the dunes.
+
+## 2H, 4H and 4L against the laws of mechanics (asked for by the owner)
+`tests/drive4x4.test.ts` works out what each range must do from weight, measurements and gears, and compares the game with it.
+
+| Law | Game |
+| --- | --- |
+| 2H climbs until the friction of the rear axle ends: 6.8, 12.3 and 18.1 degrees for Ridge at grip 0.3, 0.5 and 0.7 | 6.5, 12 and 19 degrees |
+| 4H climbs with the friction of all the weight: 15.8 and 25.8 degrees for Ridge at grip 0.3 and 0.5 | 17.5 and 26 degrees |
+| 4L climbs no steeper than 4H, because gears make force, not grip | 17 and 26.5 degrees |
+| 4L turns the wheels with the low ratio times the force of 4H: 2.57 (Atlas 2.62) | 2.56 (2.60) |
+| Rear axle on ice: 2H spins, 4H drives off with the front axle | 1.0 m against 8.3 m in five seconds |
+| Gear drag holds the truck back downhill: 15 degrees, both feet off, first gear | Ridge 71 km/h in 4H, 12 km/h in 4L |
+
+Four errors came out and were corrected. They were in the specified formulas too:
+- **The locked transfer case slipped.** The specified coupling lets the axles turn at different speeds under load. In the game front and rear are now joined by shafts that twist a few degrees and never slip.
+- **Power out of nowhere at Atlas's open centre.** Its input turned at the plain mean of both axles, not at the mean weighted 40 to 60.
+- **Friction in the gears pushed downhill.** The 10% loss was also taken off engine braking. Friction helps to hold back, so the wheels now feel a ninth more than the engine gives, not a tenth less.
+- **The push flickered in 4L.** Where the converter nears its coupling point, its force jumped to and fro by over 1,000 Nm per wheel from slice to slice. It is now taken at the speed where the slice ends.
+
+The first and the last correction work in the game only (`planar`); with the first, the four-wheel truck missed two of the specified targets. The second and third work everywhere, and all specified targets still hold.
+
+**What stays simplified:** one axle never turns left against right, so there is no binding in bends on dry road in 4H. Engine drag follows one formula for all engines. The size of grip on clay, mud, sand and snow is estimated.
