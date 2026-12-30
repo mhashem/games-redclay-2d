@@ -92,9 +92,11 @@ The owner drove the game and asked for a real 2D game: no sideways rollover, no 
 Four errors came out and were corrected. They were in the specified formulas too:
 - **The locked transfer case slipped.** The specified coupling lets the axles turn at different speeds under load. In the game front and rear are now joined by shafts that twist a few degrees and never slip.
 - **Power out of nowhere at Atlas's open centre.** Its input turned at the plain mean of both axles, not at the mean weighted 40 to 60.
-- **Friction in the gears pushed downhill.** The 10% loss was also taken off engine braking. Friction helps to hold back, so the wheels now feel a ninth more than the engine gives, not a tenth less.
-- **The push flickered in 4L.** Where the converter nears its coupling point, its force jumped to and fro by over 1,000 Nm per wheel from slice to slice. It is now taken at the speed where the slice ends.
+- **Friction in the gears pushed downhill.** The 10% loss was also taken off engine braking. Friction works against whatever turns the gears, so the wheels now feel a ninth more than the engine's drag, not a tenth less.
+- **The push flickered in 4L.** Where the converter nears its coupling point, its force jumped to and fro by over 1,000 Nm per wheel from slice to slice, which also cost speed. The game now solves for the push that fits the speed at the end of the slice. Speeds agree within 2% with a run cut 16 times finer.
 
 The first and the last correction work in the game only (`planar`); with the first, the four-wheel truck missed two of the specified targets. The second and third work everywhere, and all specified targets still hold.
 
-**What stays simplified:** one axle never turns left against right, so there is no binding in bends on dry road in 4H. Engine drag follows one formula for all engines. The size of grip on clay, mud, sand and snow is estimated.
+A snapped axle leaves the drive to the other one in 4H and 4L.
+
+**What stays simplified:** the feelers of a tyre read an even slope up to a degree too flat, so trucks climb up to two degrees steeper than the law on slippery ground; this comes from the specified contact and all its targets rest on it. One axle never turns left against right, so there is no binding in bends on dry road in 4H. Engine drag follows one formula for all engines. The size of grip on clay, mud, sand and snow is estimated.

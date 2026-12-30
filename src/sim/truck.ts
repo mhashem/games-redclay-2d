@@ -67,7 +67,7 @@ export class Truck {
   gear = 1; dir = 1; shift = 0; sinceShift = 9; blip = false; ask = 0; manual = false;
   eng: number; rpm: number; boost = 0; oil = 85; gas = 0; stop = 0; ped = 0; load = 0; tc = 1;
   /** What road and brakes held against the driven wheels in the last slice, Nm. */
-  private road = 0;
+  private road = 0; private roadWas = 0;
   /** Twist wound up in the locked transfer case, front against rear, Nm per wheel. */
   private wind = 0;
   /** Steps of axle locking in use, and the centre lock of a full-time truck. */
@@ -101,7 +101,7 @@ export class Truck {
     const P = this.sp; let y = -Infinity;
     for (const x of [P.LfS, -P.LrS]) for (const e of [-1, 1]) y = Math.max(y, this.ground.height(s + x, line + e * P.track));
     for (const r of this.body) for (const b of r) b.wait = [0, 0];
-    Object.assign(this, { s, line, y: y + P.R - P.axleY + P.cgS + 0.03, vs: 0, vy: 0, pitch: 0, roll: 0, wp: 0, wr: 0, slide: 0, v: 0, gas: 0, stop: 0, ped: 0, eng: P.idle * Math.PI / 30, rpm: P.idle, gear: 1, dir: 1, shift: 0, sinceShift: 9, boost: 0, oil: 85, changing: 0, nextRange: null, cc: 0, ca: 0, cv: NaN, scrape: 0, belly: 0, air: 0, hurt: 0, slip: 0, wind: 0, road: 0 });
+    Object.assign(this, { s, line, y: y + P.R - P.axleY + P.cgS + 0.03, vs: 0, vy: 0, pitch: 0, roll: 0, wp: 0, wr: 0, slide: 0, v: 0, gas: 0, stop: 0, ped: 0, eng: P.idle * Math.PI / 30, rpm: P.idle, gear: 1, dir: 1, shift: 0, sinceShift: 9, boost: 0, oil: 85, changing: 0, nextRange: null, cc: 0, ca: 0, cv: NaN, scrape: 0, belly: 0, air: 0, hurt: 0, slip: 0, wind: 0, road: 0, roadWas: 0 });
     this.axles = [0, 1].map(() => ({ d: 0, v: 0, t: 0, w: 0 }));
     this.wheels = [0, 1, 2, 3].map(() => ({ om: 0, spin: 0, z: 0, load: 0, slip: 0, on: false, pen: 0, s, y, l: 0, sunk: 0, wet: 0, rock: 0, water: false, drive: 0, slope: 0 }));
     this.twist = [0, 0]; this.blow = [0, 0]; this.strain = [0, 0]; this.peak = [0, 0];
@@ -184,7 +184,9 @@ export class Truck {
     const ratio = (back ? -P.reverse : P.gears[this.gear - 1]) * (this.low ? P.low : 1) * P.final;
     // A centre differential turns at the mean of its two outputs, weighted as it shares the torque, or power would come from nowhere
     const open = four && P.centre !== undefined && !this.centreLock, ft = open ? P.centre! / 2 : 0.25;
-    const shaft = (four ? (W[0].om + W[1].om) * ft + (W[2].om + W[3].om) * (0.5 - ft) : (W[2].om + W[3].om) / 2) * ratio;
+    // With front and rear locked together, a snapped axle is left out and the other one gets everything
+    const only = this.planar && four && !open && this.broken[0] !== this.broken[1] ? this.broken[0] ? 1 : 0 : -1;
+    const shaft = (only >= 0 ? (W[only * 2].om + W[only * 2 + 1].om) / 2 : four ? (W[0].om + W[1].om) * ft + (W[2].om + W[3].om) * (0.5 - ft) : (W[2].om + W[3].om) / 2) * ratio;
     this.shaft = shaft; const asked = back ? this.stop : this.gas, pedal = back ? this.gas : this.stop; let gas = asked;
     this.sinceShift += dt; this.ped += (asked - this.ped) * Math.min(1, dt * (asked > this.ped ? 5 : this.gear > 3 ? 0.9 : 1.6));
     if (this.shift > 0) { this.shift -= dt; gas = this.blip ? Math.max(gas, 0.35) : gas * (P.shiftCut ?? 0.2); }
@@ -199,11 +201,15 @@ export class Truck {
     const solid = P.lockup && !this.low && !back && this.gear > 1 && this.shift <= 0 && sr > 0.86 && shaft > 125 && !(asked > 0.92 && rpm < 2400);
     const pump = solid ? clamp(9 * (this.eng - shaft), -260, 560) : sr < 1 ? P.stall * this.eng ** 2 * (1 - Math.max(0, sr) ** 5) : -1.5 * this.eng * (sr - 1);
     let turbine = solid ? pump : sr < 1 ? pump * Math.max(1, 1.95 - 1.12 * Math.max(0, sr)) : Math.max(-140, pump);
+    // Friction in the gears takes a tenth of the power that passes, whichever way it goes: it weakens the push and helps to hold back
+    const work = (T: number, at: number) => lerp(0.9, 1 / 0.9, clamp(-at * Math.sign(T) / 5, 0, 1));
     if (this.planar && !solid && this.changing <= 0) {
-      // Low gears make the converter so stiff that its push flips to and fro from slice to slice, thousands of Nm that no real shaft feels.
-      // So take the push at the shaft speed where this slice ends: the shaft is turned by the push less what the road held back a slice ago
-      const push = (x: number) => x < 1 ? P.stall * this.eng ** 2 * (1 - Math.max(0, x) ** 5) * Math.max(1, 1.95 - 1.12 * Math.max(0, x)) : Math.max(-140, -1.5 * this.eng * (x - 1)), h = 1e-3, slope = (push(sr + h) - push(sr - h)) / (2 * h) / Math.max(20, this.eng), turns = ratio * dt / ((four ? 4 : 2) * P.wheelI), work = turbine > 0 ? 0.9 : 1 / 0.9;
-      turbine = (turbine - slope * turns * this.road) / (1 - slope * turns * ratio * work);
+      // Low gears make the converter so stiff that its push would flip to and fro from slice to slice, by thousands of Nm that no real shaft feels.
+      // So find the push that fits the shaft speed at the end of this slice, where the shaft is turned by the push less what the road holds back
+      const push = (x: number) => x < 1 ? P.stall * this.eng ** 2 * (1 - Math.max(0, x) ** 5) * Math.max(1, 1.95 - 1.12 * Math.max(0, x)) : Math.max(-140, -1.5 * this.eng * (x - 1));
+      const turns = ratio * dt / ((four && only < 0 ? 4 : 2) * P.wheelI), held = (this.road + this.roadWas) / 2, most = 1.95 * P.stall * this.eng ** 2; let lo = -140, hi = most;
+      for (let i = 0; i < 18; i++) { const T = (lo + hi) / 2, at = shaft + turns * (T * ratio * work(T, shaft) - held); if (push(clamp(at / Math.max(20, this.eng), -1, 1.6)) > T) lo = T; else hi = T; }
+      turbine = (lo + hi) / 2;
     }
     this.oil = Math.min(150, this.oil + (Math.max(0, pump * (this.eng - shaft)) / 9000 - (this.oil - 85) * (0.010 + 0.0012 * speed)) * dt);
     const hot = 1 - 0.6 * clamp((this.oil - 130) / 12, 0, 1);
@@ -211,14 +217,15 @@ export class Truck {
     let Te = held * hot * torqueAt(P.torque, rpm) * (1 - P.turbo * (1 - Math.min(1, this.boost / Math.max(0.05, gas)))) * gas * clamp((P.redline + 150 - rpm) / 150, 0, 1) - (12 + 0.011 * rpm) * (1 - gas);
     if (rpm < P.idle) Te += 1.2 * (P.idle - rpm);
     this.eng = clamp(this.eng + (Te - pump) / P.engineI * dt, 60, (P.redline + 500) * Math.PI / 30); this.rpm = rpm; this.load = gas;
-    const out = this.changing > 0 ? 0 : turbine * ratio * (turbine > 0 ? 0.9 : 1 / 0.9); // friction in the gears takes a tenth of the push, and helps to hold back downhill
+    const out = this.changing > 0 ? 0 : turbine * ratio * work(turbine, shaft);
 
     if (!back && this.shift <= 0 && this.changing <= 0) this.choose(shaft * 30 / Math.PI, asked, pedal, slip); else if (back) this.ask = 0;
 
     // Transfer case
     if (four) {
       const diff = ((W[0].om + W[1].om) - (W[2].om + W[3].om)) / 2; let tie: number;
-      if (open || !this.planar) { this.wind = 0; const max = open ? 80 + 0.33 * Math.abs(out) : 2600 + 0.4 * P.mass; tie = clamp(diff * 65 * P.wheelI, -max, max) / 2; } // as specified
+      if (only >= 0) { this.wind = 0; tie = only ? out * 0.25 : -out * 0.25; }
+      else if (open || !this.planar) { this.wind = 0; const max = open ? 80 + 0.33 * Math.abs(out) : 2600 + 0.4 * P.mass; tie = clamp(diff * 65 * P.wheelI, -max, max) / 2; } // as specified
       else { this.wind += diff * 2000 * P.wheelI * dt; tie = this.wind + diff * 45 * P.wheelI; } // the game: chain and shafts of steel, which twist a little, so front and rear turn as one however the load is shared
       D[0] = D[1] = out * ft - tie; D[2] = D[3] = out * (0.5 - ft) + tie;
     } else { this.wind = 0; D[0] = D[1] = 0; D[2] = D[3] = out / 2; }
@@ -275,7 +282,7 @@ export class Truck {
     const speed = Math.abs(this.v), gf = -G * sp, g0 = -G * cp, Kz = stiffness(P.tyre, this.psi), kb = P.bristle * (0.55 + 0.45 * clamp(this.psi / 35, 0.2, 1.1));
     const hw = 0.62 * P.tyre.foot / 2000, across = side + this.slide;
     // Sums: along the truck, up on the frame, across; twist in pitch and roll. M* build the pitch and forward equation
-    this.road = 0; let Ff = P.mass * gf, spring = 0, cross = 0, Tp = 0, Tr = 0, M12 = 0, M22 = P.Ipitch, down = 0, slipMax = 0, push = 0, hold = 0, hung = false;
+    this.roadWas = this.road; this.road = 0; let Ff = P.mass * gf, spring = 0, cross = 0, Tp = 0, Tr = 0, M12 = 0, M22 = P.Ipitch, down = 0, slipMax = 0, push = 0, hold = 0, hung = false;
     const dv = [0, 0], dw = [0, 0], Si = [0, 0], F0i = [0, 0];
 
     for (let a = 0; a < 2; a++) {
@@ -364,7 +371,7 @@ export class Truck {
         if (speed > 3 && o.on) br *= clamp(1 - (1 - Math.abs(o.om * P.R) / speed - 0.07) / 0.09, 0.1, 1);
         if (this.pad.hand && a) br = Math.max(br, 3400);
         if (this.pad.gas <= 0 && this.pad.brake <= 0 && speed < 0.4) br = Math.max(br, 700);
-        const before = o.om - (D[i] - Fx * P.R - (o.on ? 0 : 0.4 * o.om)) / P.wheelI * dt, lose = br / P.wheelI * dt, was = o.om; o.om = Math.abs(o.om) <= lose ? 0 : o.om - Math.sign(o.om) * lose; o.spin += o.om * dt; if (a || this.range !== '2H') this.road += D[i] - (o.om - before) / dt * P.wheelI;
+        const before = o.om - (D[i] - Fx * P.R - (o.on ? 0 : 0.4 * o.om)) / P.wheelI * dt, lose = br / P.wheelI * dt, was = o.om; o.om = Math.abs(o.om) <= lose ? 0 : o.om - Math.sign(o.om) * lose; o.spin += o.om * dt; if ((a || this.range !== '2H') && !(this.broken[a] && this.broken[0] !== this.broken[1])) this.road += D[i] - (o.om - before) / dt * P.wheelI;
         Tp += D[i] - (was - o.om) / dt * P.wheelI; // turning effort lifts the nose, braking drops it
       }
       const tyresUp = F0; // the housing's own weight on the ground is no blow to the shafts
