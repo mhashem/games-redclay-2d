@@ -104,9 +104,9 @@ export class Rig {
       this.springs.moveTo(x + 0.13, -foot + 0.06).lineTo(x + 0.05, -top).stroke({ width: 0.055, color: 0x1c1a18 }).moveTo(x + 0.10, -(foot + (top - foot) * 0.45)).lineTo(x + 0.05, -top).stroke({ width: 0.026, color: 0x8f8a7e });
       for (let i = 0; i < n; i++) { const y0 = foot + (top - foot) * i / n, y1 = foot + (top - foot) * (i + 0.55) / n; this.springs.moveTo(x - w, -y0).lineTo(x + w, -y1).stroke({ width: 0.022, color: P.id === 'ridge' ? 0x2c2a27 : 0x6e2217 }); }
     }
-    this.glow.clear(); const b = this.boxes.body0, ty = -(P.axleY - P.cgS + 0.78);
-    if (t.dir > 0 && t.stop > 0.05) for (const [r, al] of [[0.30, 0.10], [0.17, 0.22], [0.07, 0.8]]) this.glow.circle(b[0] + 0.12, ty, r).fill({ color: 0xff2a12, alpha: al });
-    if (t.dir < 0) for (const [r, al] of [[0.24, 0.10], [0.06, 0.8]]) this.glow.circle(b[0] + 0.13, ty + 0.14, r).fill({ color: 0xfff3da, alpha: al });
+    this.glow.clear(); const [lx, ly] = P.lamps ? [P.lamps[0] + P.back, P.lamps[1] - P.cgS] : [this.boxes.body0[0] + 0.12, P.axleY - P.cgS + 0.78];
+    if (t.dir > 0 && t.stop > 0.05) for (const [r, al] of [[0.30, 0.10], [0.17, 0.22], [0.07, 0.8]]) this.glow.circle(lx, -ly, r).fill({ color: 0xff2a12, alpha: al });
+    if (t.dir < 0) for (const [r, al] of [[0.24, 0.10], [0.06, 0.8]]) this.glow.circle(lx + 0.01, -ly + 0.12, r).fill({ color: 0xfff3da, alpha: al });
   }
 }
 /** Which spots of the mud map are bodywork, read once from the picture's own outline. */

@@ -1,9 +1,11 @@
 {
-  "source": "web/vehicles.js of the 3D game (github.com/mhashem/games-redclay), field diff. x: how far right of the middle, r: radius, up: above the wheel centre. Metres.",
+  "source": "web/vehicles.js of the 3D game (github.com/mhashem/games-redclay), field diff; clash and clashcage estimated here. x: how far right of the middle, r: radius, up: above the wheel centre. Metres.",
   "ridge": { "rear": { "x": 0, "r": 0.14, "up": 0 } },
   "atlas": { "rear": { "x": 0, "r": 0.15, "up": 0.0986 } },
   "mesa": { "front": { "x": 0.24, "r": 0.147, "up": 0 }, "rear": { "x": 0, "r": 0.147, "up": 0 } },
   "clay": { "front": { "x": 0.26, "r": 0.16, "up": 0 }, "rear": { "x": 0.08, "r": 0.16, "up": 0 } },
+  "clash": { "front": { "x": -0.2, "r": 0.126, "up": 0 }, "rear": { "x": 0, "r": 0.126, "up": 0 } },
+  "clashcage": { "front": { "x": -0.2, "r": 0.126, "up": 0 }, "rear": { "x": 0, "r": 0.126, "up": 0 } },
   "atlasStock": { "rear": { "x": 0, "r": 0.15, "up": 0 } },
   "mesaStock": { "rear": { "x": 0, "r": 0.14, "up": 0 } }
 }

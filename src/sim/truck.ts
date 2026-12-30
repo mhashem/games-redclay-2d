@@ -203,8 +203,9 @@ export class Truck {
     let turbine = solid ? pump : sr < 1 ? pump * Math.max(1, 1.95 - 1.12 * Math.max(0, sr)) : Math.max(-140, pump);
     // Friction in the gears takes a tenth of the power that passes, whichever way it goes: it weakens the push and helps to hold back
     const work = (T: number, at: number) => lerp(0.9, 1 / 0.9, clamp(-at * Math.sign(T) / 5, 0, 1));
-    if (this.planar && !solid && this.changing <= 0) {
+    if ((this.planar || Math.abs(ratio) > 60) && !solid && this.changing <= 0) {
       // Low gears make the converter so stiff that its push would flip to and fro from slice to slice, by thousands of Nm that no real shaft feels.
+      // (The four-wheel trucks of the specification were tuned without this and none gears down further than 52 to 1.)
       // So find the push that fits the shaft speed at the end of this slice, where the shaft is turned by the push less what the road holds back
       const push = (x: number) => x < 1 ? P.stall * this.eng ** 2 * (1 - Math.max(0, x) ** 5) * Math.max(1, 1.95 - 1.12 * Math.max(0, x)) : Math.max(-140, -1.5 * this.eng * (x - 1));
       const turns = ratio * dt / ((four && only < 0 ? 4 : 2) * P.wheelI), held = (this.road + this.roadWas) / 2, most = 1.95 * P.stall * this.eng ** 2; let lo = -140, hi = most;

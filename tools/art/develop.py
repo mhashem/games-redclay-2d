@@ -19,7 +19,7 @@ def bleed(rgb, al, n=6): # colour under the soft edge, so scaling never mixes in
     return np.where(al > .98, rgb, c / np.maximum(w, 1e-4))
 def picture(rgb, al=None): a = np.clip(rgb, 0, 1); a = a if al is None else np.concatenate([a, al], 2); return Image.fromarray((a * 255 + .5).astype(np.uint8), 'RGB' if al is None else 'RGBA')
 
-meta = {}
+meta = json.load(open('src/data/sprites.json')) # trucks that were not photographed again keep their pictures
 for f in sorted(os.listdir(RAW)):
     if not f.endswith('.json'): continue
     info = json.load(open(f'{RAW}/{f}')); me = meta[info['id']] = {}

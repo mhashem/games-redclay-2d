@@ -16,5 +16,6 @@
 | `road`, `trail`, `floor` | Tyre pressures, psi. `floor` is the lowest the rim allows |
 | `launch`, `centre`, `portal` | Torque share at a standstill; front share of the centre differential; how far the axle sits above the wheel centre, m |
 | `half` | Half width, then nose and tail distance from the balance point, m |
+| `lamps` | Tail lamps, \[forward, up\] in the axes of `hull`. Only where something, such as a spare wheel, sticks out further than they do |
 | `hull` | Points \[forward, up\] in metres, measured from the whole truck’s balance point along the road and from the same zero as `cg` in height. Make two convex shapes: the points below 1 m are the lower body, the rest are the cab, which reaches down to meet it |
 

@@ -107,3 +107,10 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **The winch gave no advice.** Five of the fifteen players hung at the same place for the rest of the game, though each obstacle can be passed. After a winch the game now says what to change, and something else each time in a row: range, tyres, run-up or more gas. After a snapped axle it says to go slower, or to use less gas.
 - **After a winch the truck was off the screen** for a moment. The camera now goes there at once.
 - **Bare rock ended in a wall, ice in a blue line down to the bottom, and the bridge in thin stripes.** Rock and ice now run out in a wedge.
+
+## Clash Monster (30 December)
+- **Two trucks in the list, not a switch:** with roof and with cage they differ in tyres, axle ratio, lift, weight and best times, so each is a truck of its own.
+- **Real size and gears, our own shape.** The sizes, angles and ratios are facts. The body is drawn anew, without the maker's name, badge, slotted grille, stepped fenders or tyre lettering, as for every truck here.
+- **`trucks.json` stays as given;** the new ones are in `own-trucks.json` and stand behind the first four, so saved choices still fit. Colours saved for four trucks are filled up with the first paint.
+- **77 and 86 to 1 in first gear of 4L** is almost twice as low as any truck of the specification. The four-wheel test truck then needs the same steady converter as the game, or its push flips from slice to slice; `truck.ts` uses it above 60 to 1. The four given trucks end at 52 and are untouched.
+- **The published angles fit each other:** approach, breakover, departure and clearance of both versions come out of one and the same body on two sets of wheels.

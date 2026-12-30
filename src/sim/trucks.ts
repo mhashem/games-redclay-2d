@@ -1,5 +1,7 @@
-// The trucks as data. Every number comes from trucks.json; this file only works out what follows from them.
+// The trucks as data. Every number comes from trucks.json, which came with the specification, or from own-trucks.json, the trucks added
+// since; this file only works out what follows from them.
 import raw from '../data/trucks.json';
+import own from '../data/own-trucks.json';
 import housings from '../data/housings.json';
 
 export type Range = '2H' | '4H' | '4L';
@@ -15,6 +17,8 @@ export interface TruckData {
   modes: Range[]; lowBelow: number; lowTime: number; centre?: number; lockers: string[]; lockLow: boolean;
   swayOff: boolean; atrac: boolean; gradeHold?: boolean; portal?: number; brakes: number[];
   half: number[]; paints?: string[]; medals2D?: number[]; hull?: number[][];
+  /** Tail lamps, in the axes of the hull, where they are not at the very end of the picture. */
+  lamps?: number[];
 }
 /** The round housing in the middle of a live axle: metres right of the middle, radius, above the wheel centre. */
 export interface Housing { x: number; r: number; up: number }
@@ -59,7 +63,7 @@ export function derive(v: TruckData): TruckSpec {
   };
 }
 
-const list = raw as unknown as TruckData[];
+const list = [...raw, ...own] as unknown as TruckData[]; // new trucks go to the end, so what a player saved still names the same truck
 const byId = (id: string): TruckData => {
   const v = list.find(t => t.id === id);
   if (!v) throw new Error(`No truck called ${id}`);
@@ -69,5 +73,5 @@ const byId = (id: string): TruckData => {
 };
 
 export const spec = (id: string): TruckSpec => derive(byId(id));
-/** The four trucks a player can choose. */
+/** The trucks a player can choose. */
 export const TRUCKS: TruckSpec[] = list.filter(t => !t.basedOn).map(derive);

@@ -19,10 +19,11 @@ h1 { font: 400 clamp(44px, 7vw, 88px)/.88 "Saira Stencil One", Impact, sans-seri
 #pick { display: flex; align-items: center; gap: 12px; } #pick button { width: 46px; height: 50px; border-radius: 4px; background: var(--plate); display: grid; place-items: center; } #pick svg { width: 22px; }
 #pick div { min-width: 190px; line-height: 1.1; } #tname { display: block; font-size: 28px; } #tkind { font-size: 16px; font-weight: 500; }
 .line { display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; } #specs { display: flex; gap: 18px; margin: 0; } #specs div { line-height: 1.1; } #specs dt { font-size: 14px; font-weight: 500; } #specs dd { margin: 0; font-size: 20px; font-weight: 700; }
-#paints { display: flex; gap: 2px; } #paints button { width: 44px; height: 44px; background: none; display: grid; place-items: center; } #paints button::before { content: ""; width: 28px; height: 28px; border-radius: 50%; background: var(--c); border: 2px solid rgba(251, 240, 210, .45); } #paints button[aria-pressed=true]::before { border: 3px solid var(--cream); width: 36px; height: 36px; }
+#paints { display: flex; } #paints button { width: 44px; height: 44px; background: none; display: grid; place-items: center; } #paints button::before { content: ""; width: 28px; height: 28px; border-radius: 50%; background: var(--c); border: 2px solid rgba(251, 240, 210, .45); } #paints button[aria-pressed=true]::before { border: 3px solid var(--cream); width: 36px; height: 36px; }
 #title #goal { font-size: 17px; } #title #keys { font-size: 15px; max-width: 32em; opacity: .92; } .touch #keys { display: none; }
 
 @media (max-height: 480px) { #title { gap: 7px; padding: 8px 26px; } h1 { font-size: 32px; max-width: none; } #title p { font-size: 15px; max-width: 26em; } #title #goal { font-size: 15px; } #title #keys { display: none; } #tname { font-size: 23px; } #pick button { height: 44px; } .cta { min-height: 46px; padding: 6px 28px; font-size: 21px; } .seg button { padding: 4px 12px; } #specs dd { font-size: 17px; } }
+@media (max-height: 480px) and (orientation: landscape) { #paints { position: absolute; right: 26px; bottom: 8px; } } /* under the truck */
 @media (orientation: portrait) { #title { background: linear-gradient(0deg, rgba(12, 30, 18, .96) 42%, rgba(12, 30, 18, .55) 60%, transparent 76%); } }
 
 /* Driving. The middle of the screen belongs to the truck: pedals, levers and switches stand in the two lower corners, the
