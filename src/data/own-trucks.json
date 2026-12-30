@@ -1,8 +1,8 @@
 [
 {"id":"clash", "name":"Clash Monster", "kind":"Open-air 4x4 with its hard top",
  "mass":2220, "sprung":1825, "I":[4080,4250,930], "Lf":1.43, "Lr":1.578, "cg":0.12, "axleY":-0.229, "track":0.8495, "R":0.437, "tilt":0.36, "cda":1.7,
- "front":{"m":195,"I":83,"base":0.47,"spring":23100,"bump":1850,"rebound":3350,"up":0.1,"down":0.13,"stop":150000,"sway":14000,"shaft":5600,"blow":47000},
- "rear":{"m":200,"I":85,"base":0.49,"spring":31700,"bump":2000,"rebound":3600,"up":0.12,"down":0.125,"stop":150000,"sway":2500,"shaft":7000,"blow":51000},
+ "front":{"m":195,"I":83,"base":0.47,"spring":23100,"bump":1850,"rebound":3350,"up":0.1,"down":0.13,"stop":150000,"sway":14000,"shaft":6300,"blow":47000},
+ "rear":{"m":200,"I":85,"base":0.49,"spring":31700,"bump":2000,"rebound":3600,"up":0.12,"down":0.125,"stop":150000,"sway":2500,"shaft":7200,"blow":51000},
  "tyre":{"size":"315/70R17","inch":35,"foot":245,"od":874,"rim":432,"road":35,"trail":18,"floor":12,"asphalt":1.03,"tread":{"dirt":1,"mud":0.97,"rock":1,"snow":1.05,"ice":1}},
  "tyreC":1850, "wheelI":4.3, "bristle":130000, "bristleC":2450, "relax":0.45,
  "idle":750, "redline":5800, "engineI":0.21, "firing":2, "turbo":0.55, "stall":0.0068, "launch":0.74, "lockup":true,
