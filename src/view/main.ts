@@ -17,7 +17,7 @@ let game: Game, scene: Scene, hud: Hud, course: CourseName = read<CourseName>('c
 const paints: number[] = read('paints', [0, 0, 0, 0]), sound = new Sound(), grounds: Partial<Record<CourseName, Ground>> = {}; if (!read('sound', true)) { sound.toggle(); $('mute').setAttribute('aria-pressed', 'false'); $('waves').style.display = 'none'; }
 
 const controls = new Controls({
-  range: r => { if (!game.setRange(r)) sound.refuse(); }, locks: () => { game.stepLocks(); sound.clunk(); }, tyres: () => { const was = game.truck.psi; if (game.stepTyres()) sound.air(game.truck.psi < was); else sound.refuse(); }, crawl: () => { game.stepCrawl(); sound.gear(); },
+  range: r => { if (!game.setRange(r)) sound.refuse(); }, locks: () => { if (!game.lockSteps()) return; game.stepLocks(); sound.clunk(); }, tyres: () => { const was = game.truck.psi; if (game.stepTyres()) sound.air(game.truck.psi < was); else sound.refuse(); }, crawl: () => { game.stepCrawl(); sound.gear(); },
   gear: w => game.askGear(w), auto: () => { game.setManual(!game.manual); sound.gear(); }, view: () => { scene.view = VIEWS[(VIEWS.indexOf(scene.view) + 1) % 2]; layout(); hud.toast({ side: 'Wide view', close: 'Close view' }[scene.view]); },
   winch: () => game.rescue(), pause: () => screen === 'play' ? pause() : screen === 'pause' ? resume() : undefined, first: () => sound.start(),
   sound: () => { const on = sound.toggle(); write('sound', on); $('mute').setAttribute('aria-pressed', String(on)); $('waves').style.display = on ? '' : 'none'; }

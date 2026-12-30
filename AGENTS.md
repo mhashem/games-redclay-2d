@@ -13,6 +13,7 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 - `src/sim/course2d.js`, `src/data/trucks.json` and `tests/driver2d.js` are given. Never edit them; `npm run check` compares them.
 - Every truck number comes from `trucks.json`. Never copy one into code.
 - The truck's physics is our own, 240 slices per second. No physics engine for the truck.
+- It is a real 2D game: one line of ground, two wheels, no sideways lean. The four-wheel truck and `new Ground(name)` stay for the physics targets of the specification; the game uses `new Ground(name, true)` and `truck.planar`.
 - What the player sees is what the tyres feel. Change the ground, never only the picture.
 - `docs/NUMBERS.md` says for each number whether it is published, measured or estimated.
 - Only our own or CC0 art and sound. No car maker's names, badges or body copies.
@@ -25,7 +26,9 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 | `src/sim/truck.ts` | Forces, drivetrain, damage |
 | `src/sim/game.ts` | Rules, stars, medals, winch |
 | `src/view/themes.ts` | How each land looks |
+| `src/view/mud.ts` | Mud on the truck: how it is thrown, sticks and washes off |
 | `src/view/` | Drawing, camera, gauges, sound, input |
+| `tests/player.ts` | A careful player for the game as it is played |
 | `tests/` | Physics, courses and browser tests |
 
 ## Before a pull request

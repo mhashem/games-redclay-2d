@@ -77,7 +77,7 @@ h1 { font: 400 clamp(44px, 7vw, 88px)/.88 "Saira Stencil One", Impact, sans-seri
 @media (max-height: 480px) {
   :root { --pw: 90px; --ph: 108px; --lever: 48px; --stop: 44px; --dial: 74px; }
   #hud::before { height: 78px; } #count { font-size: 25px; } #time { font-size: 16px; } #strip { height: 32px; } #sign { font-size: 16px; padding-block: 2px; } #need { padding: 2px 6px; } #shint { font-size: 14px; } #toast { font-size: 16px; padding-block: 3px; }
-  .touch #aids, .touch #levers { bottom: 8px; } #hud .pedal { bottom: 8px; } #aids { gap: 4px; } #hud #aids button { width: 54px; height: 44px; font-size: 16px; } #levers { gap: 6px; } #verdict { font-size: 20px; } #unit { font-size: 12px; bottom: 2px; } .dial b { bottom: 2px; }
+  .touch #aids, .touch #levers { bottom: 8px; } #hud .pedal { bottom: 8px; } #aids { gap: 4px; } #hud #aids button { width: 54px; height: 44px; font-size: 16px; } #levers { gap: 6px; } #verdict { font-size: 20px; } #unit { bottom: 1px; } .dial b { bottom: 2px; }
 }
 @media (max-height: 480px) and (max-width: 740px) { :root { --dial: 62px; } #dash { gap: 2px; } }
 @media (max-height: 340px) { #title #goal { display: none; } #title { gap: 5px; } h1 { font-size: 28px; } #tools button { margin-top: -3px; } }

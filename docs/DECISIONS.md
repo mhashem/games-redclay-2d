@@ -62,3 +62,16 @@
 - **All numbers of these courses are our own estimates,** tuned until the test driver finished with healthy axles in all four trucks and Ridge in 2H got stuck where the sign asks for more.
 - **Ground:** four optional values were added, `loose`, `hard`, `soft` and `ice`. The given courses do not set them, and the test driver's times on them did not change.
 - **Grip:** ice 0.24, fresh snow 0.70, packed snow 0.74, deep sand 0.58, dunes 0.70, red rock 0.96 of dry dirt.
+
+## A real 2D game (asked for by the owner; it replaces parts of the specification)
+The owner drove the game and asked for a real 2D game: no sideways rollover, no view of four wheels, nothing that looks 3D. This overrides the camera at 8 degrees, the row of the road seen across, the lean gauge and the bumper view described above.
+- **Two grounds.** `new Ground(name)` is the specified ground with a left and a right side; all physics targets of the specification still run on it, with the four-wheel truck, unchanged. The game uses `new Ground(name, true)`: one line, taken 0.85 m right of the middle, for both sides.
+- **The truck** in the game has `planar = true`: lean, lean speed and axle tilt are zero. Nose and tail still rise, dive and can tip over. Forces, gearbox, tyres and damage are the same code.
+- **Obstacles that differed only from left to right** got a shape along the road: the side slope became long rollers, crossed ruts became holes, two planks a bridge with two boards missing, the gully three gullies. They keep place, length, range and calm speed.
+- **Edges are worn round** over some 25 cm and no face is steeper than the tyres can hold there (0.70 of the grip going up, 1.05 going down), bedded stones are 15% lower, loose stones half as big. Reason: both wheels of an axle now meet an edge at once. Before this, trucks got trapped at several places.
+- **Axle locks** tie left to right, which are one now, so the button is gone. Only Atlas keeps one, its centre lock outside 4L.
+- **A second test driver**, `tests/player.ts`, plays this game with gas, brake and range lever only. The given `driver2d.js` was tuned on the other ground and feeds too little gas here; it still drives all specified tests.
+- **The canyon slab** starts more gently on both grounds, because one truck stuck at its foot. Rushing it no longer costs axle health, so the tests for haste were moved to the ground the player drives on, and there ten obstacles are checked instead of four.
+- **Light.** The trucks are photographed three times: light of the sky, light of the sun, and the direction each spot faces. The game puts them together with the sun of each land, and as the truck pitches or a wheel turns the light stays where the sun is.
+- **Mud** (`src/view/mud.ts`) is a map of 128 x 56 spots on the bodywork and 24 sectors on each tyre. A wheel throws mud at the angle at which it goes in. Clods stick where they hit. Standing water rinses only spots below its level, drops only the spot they cross. It changes nothing in the physics.
+- **Gone because it looked fake:** cacti, spruces drawn with strokes, round fuzzy bushes, stair-stepped shadows and tree edges, streaks on the dunes.
