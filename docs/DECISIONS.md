@@ -107,3 +107,13 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **The winch gave no advice.** Five of the fifteen players hung at the same place for the rest of the game, though each obstacle can be passed. After a winch the game now says what to change, and something else each time in a row: range, tyres, run-up or more gas. After a snapped axle it says to go slower, or to use less gas.
 - **After a winch the truck was off the screen** for a moment. The camera now goes there at once.
 - **Bare rock ended in a wall, ice in a blue line down to the bottom, and the bridge in thin stripes.** Rock and ice now run out in a wedge.
+
+## Clash Monster (30 December)
+- **Two trucks in the list, not a switch:** with roof and with cage they differ in tyres, axles, springs, weight and best times, so each is a truck of its own.
+- **Real size and parts, our own shape.** Sizes, angles, gears and parts are facts. The body is drawn anew, without the maker's name, badge, slotted grille or tyre lettering, as for every truck here.
+- **`trucks.json` stays as given;** the new ones are in `own-trucks.json` and stand behind the first four, so saved choices still fit. A colour that is missing or damaged in the save becomes the first paint.
+- **Springs, dampers and arms are drawn by the game** (`rods.ts`, `rig.ts`) between a picture of what lies behind the wheels and the body, exactly as long as the simulation has them. The first four trucks keep their simpler springs.
+- **A tread can be good at something** (`tyre.tread`). Tyres without it, all of the first four trucks, grip as before.
+- **86 and 97 to 1 in first gear of 4L,** 1.6 to 1.9 times as low as the lowest truck of the specification (52). The four-wheel test truck then needs the same steady converter as the game, or its push flips from slice to slice; `truck.ts` uses it above 60 to 1, so the four given trucks are untouched.
+- **The front shafts of the hard top were set too weak at first** (5,600 Nm, a guess). With the shorter factory travel the four-wheel truck lifts wheels in the deep ruts of the trail (214 m), the locked front axle sends everything to one wheel, and the guess cost it 12% of its health. It was twist at crawling speed, neither a blow nor the bump stop. The limit now follows from the thickness of the real shafts (`docs/NUMBERS.md`): 6,300 Nm, and the axle comes through sound.
+- **The published angles fit each other:** approach, breakover, departure and clearance come out of one body on its real wheels.

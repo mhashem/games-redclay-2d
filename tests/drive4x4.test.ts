@@ -6,7 +6,7 @@ import type { Range } from '../src/sim/trucks';
 import type { Surface } from '../src/sim/ground';
 import { DEG, input, pad, say, spec, Truck } from './kit';
 
-const IDS = ['ridge', 'atlas', 'mesa', 'clay'], REAR = ['ridge', 'mesa'];
+const IDS = ['ridge', 'atlas', 'mesa', 'clay', 'clash', 'clashcage'], REAR = ['ridge', 'mesa', 'clash', 'clashcage'];
 const stand = (id: string, r: Range, floor: Surface): Truck => { const t = new Truck(spec(id), floor, 10); t.planar = true; t.setRange(r); for (let i = 0; i < 200; i++) t.step(input({ hand: true })); expect(t.range).toBe(r); return t; };
 const roll = (t: Truck, v: number, slope = 0): void => { const a = Math.atan(slope); t.vs = v * Math.cos(a); t.vy = v * Math.sin(a); t.v = v; for (const w of t.wheels) w.om = v / t.sp.R; };
 /** Share of the weight on the rear axle, height of the balance point of the whole truck, wheelbase. */

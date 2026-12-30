@@ -203,8 +203,9 @@ export class Truck {
     let turbine = solid ? pump : sr < 1 ? pump * Math.max(1, 1.95 - 1.12 * Math.max(0, sr)) : Math.max(-140, pump);
     // Friction in the gears takes a tenth of the power that passes, whichever way it goes: it weakens the push and helps to hold back
     const work = (T: number, at: number) => lerp(0.9, 1 / 0.9, clamp(-at * Math.sign(T) / 5, 0, 1));
-    if (this.planar && !solid && this.changing <= 0) {
+    if ((this.planar || Math.abs(ratio) > 60) && !solid && this.changing <= 0) {
       // Low gears make the converter so stiff that its push would flip to and fro from slice to slice, by thousands of Nm that no real shaft feels.
+      // (The four-wheel trucks of the specification were tuned without this and none gears down further than 52 to 1.)
       // So find the push that fits the shaft speed at the end of this slice, where the shaft is turned by the push less what the road holds back
       const push = (x: number) => x < 1 ? P.stall * this.eng ** 2 * (1 - Math.max(0, x) ** 5) * Math.max(1, 1.95 - 1.12 * Math.max(0, x)) : Math.max(-140, -1.5 * this.eng * (x - 1));
       const turns = ratio * dt / ((four && only < 0 ? 4 : 2) * P.wheelI), held = (this.road + this.roadWas) / 2, most = 1.95 * P.stall * this.eng ** 2; let lo = -140, hi = most;
@@ -266,9 +267,10 @@ export class Truck {
   private skin(s: number, l: number): Skin {
     const g = this.ground, T = this.sp.tyre, low = Math.max(0, 35 / this.psi - 1);
     if (g.pad) return { mu: g.pad(s, l) * T.asphalt, roll: 0.013 + 0.007 * low, wet: 0, soft: 0, loose: 0, rock: 0, water: false, pad: true };
-    const soft = clamp(1 - this.psi / 35, -0.2, 0.85), level = g.water(s), water = level > -Infinity && g.height(s, l) < level, rock = Math.max(clamp(g.stone(s, l) * 40, 0, 1), g.hard?.(s) ?? 0), wet = water ? 0 : g.wet(s), grip = rock ? 1 : g.grip(s);
+    const soft = clamp(1 - this.psi / 35, -0.2, 0.85), level = g.water(s), water = level > -Infinity && g.height(s, l) < level, rock = Math.max(clamp(g.stone(s, l) * 40, 0, 1), g.hard?.(s) ?? 0), wet = water ? 0 : g.wet(s), grip = rock ? 1 : g.grip(s), K = T.tread, cold = K && g.cold?.(s) || 0;
+    const tread = !K || water ? 1 : lerp(cold > 1 ? K.ice : cold ? K.snow : lerp(K.dirt, K.mud, wet), K.rock, rock);
     return {
-      mu: (water ? 0.60 : lerp(lerp(0.80, 0.45, wet), 0.88, rock)) * grip * (1 + 0.18 * soft),
+      mu: (water ? 0.60 : lerp(lerp(0.80, 0.45, wet), 0.88, rock)) * grip * tread * (1 + 0.18 * soft),
       roll: (water ? 0.024 : lerp(0.024, 0.05, wet)) + 0.008 * low, wet, soft: rock ? 0 : g.soft?.(s) ?? 0, loose: rock ? 0 : g.loose?.(s) ?? 1 - grip, rock, water, pad: false
     };
   }
