@@ -91,12 +91,5 @@ export function land(name: LandName): Course {
     }
     return h * smooth(4, 30, s);
   }
-  /** What lies on top, for the picture: 1 bare rock, 2 timber. */
-  function look(s: number, l: number): number {
-    const o = near(s, 2), d = o ? s - o.s : 0;
-    if (o?.kind === 'corduroy') { const q = Math.round(d / LOG_GAP) * LOG_GAP; if (Math.abs(q) <= o.half - 1 && Math.abs(d - q) < LOG * 1.05) return 2; }
-    if (o?.kind === 'bridge' && Math.abs(d) < GAP + 1.2 && Math.min(Math.abs(l - PLANK), Math.abs(l + PLANK)) < PLANK_WIDE) return 2;
-    return hard(s);
-  }
-  return { name, LEN, START: 24, FINISH: LEN - 70, obs, mud: [], fords, rocks, base, stone, wet, grip, loose, hard, soft, look, ice: s => inside(s, 'ice', 3), detail, ground: (s, l) => base(s) + detail(s, l) + stone(s, l) };
+  return { name, LEN, START: 24, FINISH: LEN - 70, obs, mud: [], fords, rocks, base, stone, wet, grip, loose, hard, soft, ice: s => inside(s, 'ice', 3), detail, ground: (s, l) => base(s) + detail(s, l) + stone(s, l) };
 }

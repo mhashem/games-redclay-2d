@@ -46,7 +46,7 @@ export class Hud {
   private profile: number[] = []; private profileOf: unknown = null; private toastLeft = 0; private bigLeft = 0; private slow = 0;
 
   resize(): void { for (const p of [...this.dials, this.revs, this.strip]) p.size(); }
-  toast(text: string, bad = false): void { const t = $('toast'); t.textContent = text; t.classList.toggle('bad', bad); t.hidden = false; this.toastLeft = bad ? 2.6 : 1.8; }
+  toast(text: string, bad = false, seconds = bad ? 2.6 : 1.8): void { const t = $('toast'); t.textContent = text; t.classList.toggle('bad', bad); t.hidden = false; this.toastLeft = seconds; }
   big(text: string, seconds: number): void { $('big').textContent = text; this.bigLeft = seconds; }
   private put(id: string, text: string): void { const e = $(id); if (e.textContent !== text) e.textContent = text; }
 

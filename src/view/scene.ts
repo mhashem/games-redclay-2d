@@ -42,7 +42,7 @@ export class Scene {
   private readonly things = new Container(); private readonly thingSprites: Sprite[] = [];
   private readonly waterBack = new Graphics(); private readonly waterFront = new Graphics(); private readonly bits: Bit[] = []; private readonly dust = new Container(); private readonly warm = new Graphics();
   private readonly sun = new Sprite(); private readonly rays = new Container(); private readonly edge = new Sprite();
-  private puff!: Texture; private clod!: Texture; private plantTex: Record<string, Texture> = {}; private look: Theme = themeOf('trail'); private readonly flakes = new Container(); private lead = 0; private zoom = 0; private shake = 0; private time = 0; private back = 0; private nextBit = 0;
+  private puff!: Texture; private clod!: Texture; private plantTex: Record<string, Texture> = {}; private look: Theme = themeOf('trail'); private readonly flakes = new Container(); private lead = 0; private wasAt = 0; private zoom = 0; private shake = 0; private time = 0; private back = 0; private nextBit = 0;
   /** Whether each wheel stood in mud or water in the last picture, and spray owed. */
   private readonly last = [0, 1].map(() => ({ wet: false, due: 0 }));
   /** Bits of mud and water thrown so far, for the tests. */
@@ -132,7 +132,7 @@ export class Scene {
     if (this.showcase) { across = w > H ? H < 480 ? 11 : 9.6 : 6.6; look = w > H ? H < 480 ? -2.9 : -1.7 : 0; tall = w > H ? H < 480 ? 5 : 5.4 : 8.5; }
     const want = Math.min(w / across, free / tall * Math.max(1, across / 9) ** -0.2), ease = this.zoom && !(dt === 0 && resized) ? 1 - Math.exp(-(this.view === 'side' ? 1.6 : 5) * dt) : 1;
     this.zoom += (want - this.zoom) * ease; this.lead += (look - this.lead) * (ease < 1 ? 1 - Math.exp(-2.2 * dt) : 1); c.zoom = this.zoom;
-    const h = t.y + dy + up; c.h = ease === 1 ? h : c.h + (h - c.h) * (1 - Math.exp(-9 * dt)); c.s = t.s + ds + this.lead + (P.half[1] - P.half[2]) / 2 * 0.4; c.cx = w / 2; c.cy = H * high + free * (this.showcase ? 0.62 : w > H ? 0.60 : 0.74);
+    const h = t.y + dy + up; const put = Math.abs(t.s - this.wasAt) > 4; this.wasAt = t.s; c.h = ease === 1 || put /* the winch: go there with it, or the truck is off the screen for a moment */ ? h : c.h + (h - c.h) * (1 - Math.exp(-9 * dt)); c.s = t.s + ds + this.lead + (P.half[1] - P.half[2]) / 2 * 0.4; c.cx = w / 2; c.cy = H * high + free * (this.showcase ? 0.62 : w > H ? 0.60 : 0.74);
     this.shake *= Math.exp(-7 * dt); if (this.shake > 0.002) { c.s += Math.sin(this.time * 71) * this.shake * 0.4; c.h += Math.sin(this.time * 57) * this.shake * 0.5; }
   }
 

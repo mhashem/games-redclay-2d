@@ -6,20 +6,20 @@ import { smooth } from '../sim/course2d.js';
 import type { Lens } from './lens';
 import type { Theme } from './themes';
 
-const DEPTH = [0, 0.03, 0.08, 0.16, 0.3, 0.55, 1, 1.8, 3.2, 7, 60], R = DEPTH.length, COLS = 40, F = 8;
+const DEPTH = [0, 0.03, 0.08, 0.16, 0.3, 0.55, 1, 1.8, 3.2, 7, 60], R = DEPTH.length, COLS = 40, F = 10;
 
 const VERT = `#version 300 es
-in vec4 aPlace; in vec4 aSoil; uniform vec4 uLens; uniform vec4 uView; out vec4 vPlace; out vec4 vSoil;
-void main() { vPlace = aPlace; vSoil = aSoil; float x = (aPlace.x - uLens.x) * uLens.z + uView.x, y = uView.y - (aPlace.y - uLens.y) * uLens.z; gl_Position = vec4(x / uView.z * 2. - 1., 1. - y / uView.w * 2., 0., 1.); }`;
+in vec4 aPlace; in vec4 aSoil; in vec2 aMade; out vec2 vMade; uniform vec4 uLens; uniform vec4 uView; out vec4 vPlace; out vec4 vSoil;
+void main() { vPlace = aPlace; vSoil = aSoil; vMade = aMade; float x = (aPlace.x - uLens.x) * uLens.z + uView.x, y = uView.y - (aPlace.y - uLens.y) * uLens.z; gl_Position = vec4(x / uView.z * 2. - 1., 1. - y / uView.w * 2., 0., 1.); }`;
 
 const FRAG = `#version 300 es
 precision highp float;
-in vec4 vPlace; in vec4 vSoil; out vec4 color; // vPlace: along, height, depth, height of the rock here. vSoil: slope, wet, kind (1 bare rock, 2 timber, 3 ice), hollow
+in vec4 vPlace; in vec4 vSoil; in vec2 vMade; out vec4 color; // vPlace: along, height, depth, height of the rock here. vSoil: slope, wet, bare rock, hollow. vMade: timber, ice
 uniform sampler2D uClay, uMud, uGrit, uMoss, uLitter, uBark; uniform vec4 uCar, uSun, uAir, uMix; uniform vec4 uSoil[8];
 vec3 dye(vec3 c, vec4 t) { return mix(c, vec3(dot(c, vec3(.33))), t.w) * t.rgb; }
 void main() {
-  vec2 q = vPlace.xy; float d = vPlace.z, wet = vSoil.y, kind = vSoil.z; mat2 turn = mat2(.788, .616, -.616, .788);
-  float ice = clamp(kind - 2., 0., 1.), wood = clamp(kind - 1., 0., 1.) * (1. - ice), hard = clamp(kind, 0., 1.) * (1. - wood) * (1. - ice);
+  vec2 q = vPlace.xy; float d = vPlace.z, wet = vSoil.y; mat2 turn = mat2(.788, .616, -.616, .788);
+  float wood = vMade.x, ice = vMade.y, hard = vSoil.z;
   vec3 g1 = texture(uGrit, q * .31).rgb, g2 = texture(uGrit, turn * q * .87).rgb, m1 = texture(uMoss, q * .11 + .3).rgb; float rag = (g1.r - .4) * .16 + (g2.g - .4) * .07;
   // topsoil, then the earth below it with its layers and buried stones
   vec3 top = dye(mix(texture(uClay, q * .47).rgb, texture(uClay, turn * q * .16).rgb, .35), uSoil[0]); top = mix(top, dye(texture(uGrit, q * .8).rgb, uSoil[1]), smoothstep(.42, .62, m1.g + .4 * (g2.r - .5)) * uMix.x);
@@ -28,11 +28,11 @@ void main() {
   float deep = uSoil[7].w > 50. ? .34 : uSoil[7].w * .55; vec3 c = mix(top, earth, smoothstep(deep * .55, deep * 1.25, d + rag * 1.8));
   // mud, rock, timber, ice
   vec3 mud = dye(texture(uMud, q * .55).rgb, uSoil[4]); c = mix(c, mud * .62, smoothstep(.15, .7, wet) * (1. - smoothstep(.45, 1.1, d + rag * 2.)));
-  float bed = max(vPlace.w * 1.7, hard * 40.), inside = smoothstep(.0, .05, bed + rag * .3 - d) * step(.01, bed); vec3 stone = vec3(dot(mix(g2, texture(uMud, q * .9).rgb, .5), vec3(.42, .42, .22))) * uSoil[5].rgb;
+  float bed = max(vPlace.w * 1.7, hard * hard * hard * 40.), inside = smoothstep(.0, .05, bed + rag * .3 - d) * step(.01, bed); vec3 stone = vec3(dot(mix(g2, texture(uMud, q * .9).rgb, .5), vec3(.42, .42, .22))) * uSoil[5].rgb;
   float seam = texture(uGrit, vec2(q.x * .017 + q.y * .02, q.y * .62)).r; stone *= mix(1., .52 + 1.15 * seam, hard); stone *= mix(1., .72 + .5 * smoothstep(.42, .55, texture(uMoss, vec2(q.x * .09, q.y * .9)).g), hard);
   stone = mix(stone, dye(texture(uMoss, q * .8).rgb, uSoil[3]) * 1.2, smoothstep(.09, .0, d + rag * .5) * smoothstep(.30, .55, m1.g) * uMix.z); c = mix(c, stone, inside);
   vec3 plank = texture(uBark, vec2(q.x * .32, d * 2.6 + .1)).rgb * uSoil[6].rgb * 1.15; c = mix(c, plank, wood * step(d, .15)); c = mix(c, vec3(.018, .014, .012), wood * step(.15, d) * (1. - smoothstep(.5, .9, d)));
-  c = mix(c, vec3(.42, .60, .70) * (.62 + .9 * g1.g) + .10 * smoothstep(.58, .62, g2.r), ice * smoothstep(.62, .5, d));
+  c = mix(c, vec3(.42, .60, .70) * (.62 + .9 * g1.g) + .10 * smoothstep(.58, .62, g2.r), step(.02, ice) * smoothstep(.0, .10, .60 * sqrt(ice) - d + rag * .4));
   // light: the sun rakes over the edge, the sky fills it, and the dark grows with depth
   float lum = dot(c, vec3(.33)); vec2 fine = clamp(vec2(dFdx(lum), dFdy(lum)) * 2.4, -.6, .6), n2 = normalize(vec2(-vSoil.x, 1.)), L = normalize(vec2(.46, .60));
   float edge = exp(-d * 26.), face = clamp(.50 + fine.x * .5 - fine.y * .7, .2, 1.1), shade = mix(uSun.w, 1., smoothstep(.30, .52, texture(uMoss, vec2(q.x * .043 + .17, .4)).g + .1 * (g1.g - .4))); shade = mix(shade, .5 + .5 * uSun.w, smoothstep(.0, .35, d));
@@ -55,16 +55,16 @@ export class Terrain {
     this.shader = Shader.from({ gl: { vertex: VERT, fragment: FRAG }, resources: maps });
   }
 
-  /** What is on the surface: 1 bare rock, 2 timber, 3 ice, or plain soil. */
-  private what(s: number): number {
-    const c = this.ground.course; if ((c.ice?.(s) ?? 0) > 0.5) return 3; for (const o of c.obs) { const d = Math.abs(s - o.s); if (o.kind === 'bridge' && d < 3.6) return Math.abs(d - 1.15) < 0.3 ? 0 : 2; if (o.kind === 'steps' && d < 14) return 1 - smooth(9, 14, d); }
-    return this.ground.hard(s);
+  /** What the surface is made of, 0 to 1 each: bare rock, timber, ice. Rock and ice run out in a wedge, not in a wall. */
+  private made(s: number): [number, number, number] {
+    const c = this.ground.course; let wood = 0, hard = 0, ice = 0; for (const o of c.obs) { const d = Math.abs(s - o.s); if (o.kind === 'bridge' && d < 3.6) wood = Math.abs(d - 1.15) < 0.3 ? 0 : 1; if (o.kind === 'steps') hard = Math.max(hard, 1 - smooth(9, 14, d)); }
+    for (const [q, w] of [[-2, 0.1], [-1, 0.25], [0, 0.3], [1, 0.25], [2, 0.1]]) { ice += w * (c.ice?.(s + q * 0.6) ?? 0); hard += w * this.ground.hard(s + q * 0.8); } return [Math.min(1, hard) * (1 - wood), wood, ice];
   }
   private build(first: number, ds: number): Slice {
     const g = this.ground, data = new Float32Array((COLS + 1) * R * F);
-    for (let c = 0; c <= COLS; c++) { const s = (first + c) * ds, wet = g.wet(s), kind = this.what(s), rock = g.stone(s, 0); for (let r = 0; r < R; r++) { const k = (c * R + r) * F; data[k] = s; data[k + 2] = DEPTH[r]; data[k + 3] = rock; data[k + 5] = wet; data[k + 6] = kind; } }
-    const buffer = new Buffer({ data, usage: BufferUsage.VERTEX | BufferUsage.COPY_DST }), at = (location: number, offset: number) => ({ buffer, location, format: 'float32x4' as const, stride: F * 4, offset: offset * 4 }), state = State.for2d(); state.blend = false;
-    const mesh = new Mesh({ geometry: new Geometry({ attributes: { aPlace: at(0, 0), aSoil: at(1, 4) }, indexBuffer: QUADS.slice() }), shader: this.shader, state }); this.view.addChild(mesh); return { first, ds, data, buffer, mesh, version: -1 };
+    for (let c = 0; c <= COLS; c++) { const s = (first + c) * ds, wet = g.wet(s), [hard, wood, ice] = this.made(s), rock = g.stone(s, 0); for (let r = 0; r < R; r++) { const k = (c * R + r) * F; data[k] = s; data[k + 2] = DEPTH[r]; data[k + 3] = rock; data[k + 5] = wet; data[k + 6] = hard; data[k + 8] = wood; data[k + 9] = ice; } }
+    const buffer = new Buffer({ data, usage: BufferUsage.VERTEX | BufferUsage.COPY_DST }), at = (location: number, offset: number) => ({ buffer, location, format: (location === 2 ? 'float32x2' : 'float32x4') as 'float32x2' | 'float32x4', stride: F * 4, offset: offset * 4 }), state = State.for2d(); state.blend = false;
+    const mesh = new Mesh({ geometry: new Geometry({ attributes: { aPlace: at(0, 0), aSoil: at(1, 4), aMade: at(2, 8) }, indexBuffer: QUADS.slice() }), shader: this.shader, state }); this.view.addChild(mesh); return { first, ds, data, buffer, mesh, version: -1 };
   }
   private relief(o: Slice, from: number, to: number): void {
     const g = this.ground, h = (c: number) => g.height((o.first + c) * o.ds, 0), wide = Math.max(1, Math.round(0.3 / o.ds));

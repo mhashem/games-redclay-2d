@@ -6,6 +6,8 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 - One issue, one branch and one pull request per step or change. Keep to the build order in the specification.
 - Use a separate agent for each issue, another for the review, another for testing after it, and another for issue comments, so each starts with a clean context.
 - CI is a hard gate: nothing merges to `main` with a failing check. Never weaken a check or a target to get through. If a target looks wrong, show the measurement and explain it in the pull request.
+- Every line of `src/sim` and `src/view` runs in a test: `npm run cover` and `npm run cover:ui` hold that, and CI asks for it.
+- `docs/SANITY.md`: whole games before a release. They run on a pull request into `release/...` or by hand, never on ordinary pull requests.
 - A new behaviour comes with a test written as a user story: "a player who rushes the steps damages an axle".
 
 ## Rules of the code
