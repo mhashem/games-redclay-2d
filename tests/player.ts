@@ -1,0 +1,18 @@
+// A careful human on the flat game: picks the range on the sign, feeds in gas until the truck moves at a calm speed, eases off when an axle
+// suffers, takes a new run when stuck. It uses nothing but what a player has: gas, brake and the range lever.
+import type { Game, Pedals } from '../src/sim/game';
+import type { Range } from '../src/sim/trucks';
+
+export interface PlayerMemory { gas: number; still: number; back: number }
+export const player = (g: Game, m: PlayerMemory): Pedals => {
+  const t = g.truck, dt = 1 / 120, o = g.trail ? g.ground.course.obs.find(o => t.s > o.s - o.half - 14 && t.s < o.s + o.half + 4) : undefined;
+  let want = g.trail ? 6 : 17, range: Range = g.trail ? '4H' : g.sp.modes.includes('2H') ? '4H' : '4H';
+  if (o) { want = o.v * 1.05; range = o.need as Range; } else if (g.trail) for (const q of g.ground.course.obs) if (q.s > t.s) { const room = q.s - q.half - 10 - t.s; want = Math.min(want, Math.sqrt(q.v * q.v + 2 * 1.4 * Math.max(0, room))); break; }
+  if (!g.trail) for (const q of g.ground.course.obs) { const room = q.s - q.half - 6 - t.s; if (t.s < q.s + q.half) { want = Math.min(want, Math.sqrt(q.v * q.v + 2 * 3 * Math.max(0, room))); break; } }
+  if ((t.nextRange ?? t.range) !== range && Math.abs(t.v) < g.sp.lowBelow * 0.9) g.setRange(range); else if ((t.nextRange ?? t.range) !== range) want = Math.min(want, g.sp.lowBelow * 0.8);
+  if (m.back > 0) { m.back -= dt; m.gas = 0.1; return { gas: 0, brake: m.back > 0.3 ? 0.35 : 0, hand: false }; }
+  const v = t.dir < 0 ? Math.min(0, t.v) : t.v, strain = Math.max(...t.strain); if (t.dir < 0) return { gas: 0.15, brake: 0, hand: false };
+  m.still = v < 0.12 && m.gas > 0.9 ? m.still + dt : 0; if (m.still > 1.5) { m.still = 0; m.back = 1.9; }
+  const lack = want - v; m.gas += (lack > 0 ? 0.30 + 0.25 * Math.min(1, lack) : lack * 1.5) * dt; if (strain > 0.80 && v > 0.1) m.gas -= 1.2 * dt; if (t.slip > 2.5) m.gas -= 0.8 * dt; m.gas = Math.min(1, Math.max(0, m.gas));
+  return { gas: lack < -0.25 ? 0 : m.gas, brake: lack < -0.35 ? Math.min(0.8, 0.12 - lack * 0.35) : 0, hand: false };
+};

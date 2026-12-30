@@ -29,13 +29,12 @@ def wrap(canvas, q, x, y):
 
 def trunk(canvas, x, y0, y1, w0, w1, lean, gain):
     """A trunk from the foot (x, y0) up to y1, lit from the right."""
-    h = int(y0 - y1); 
+    h = int(y0 - y1); reach = int(w0 * 1.3 + abs(lean) + 8); pic = np.zeros((h, reach * 2, 4), np.float32); at = np.arange(reach * 2) - reach + .5; skin = np.asarray(bark).astype(np.float32)
     for i in range(h):
-        t = i / h; w = w0 + (w1 - w0) * t ** .7 + w0 * .9 * max(0, 1 - i / (w0 * 1.6)) ** 2.4; cx = x + lean * t + np.sin(t * 3 + x) * w0 * .3; n = max(2, int(w))
-        row = np.asarray(bark.crop((int(x * 3) % 500, (i * 2) % 1023, int(x * 3) % 500 + 420, (i * 2) % 1023 + 1)).resize((n, 1))).astype(np.float32)
-        u = np.linspace(-1, 1, n); shade = np.clip(.34 + .5 * np.sqrt(np.clip(1 - (u - .35) ** 2 / 1.9, 0, 1)) + .25 * np.clip(u, 0, 1), 0, 1.2) * gain
-        px = np.concatenate([np.clip(row * shade[None, :, None] * np.array([1.02, .98, .86]), 0, 255), np.full((1, n, 1), 255)], 2).astype(np.uint8)
-        wrap(canvas, Image.fromarray(px, 'RGBA'), int(cx - w / 2), int(y0 - i))
+        t = i / h; w = w0 + (w1 - w0) * t ** .7 + w0 * .9 * max(0, 1 - i / (w0 * 1.6)) ** 2.4; u = (at - lean * t - np.sin(t * 3 + x) * w0 * .3) / (w / 2)
+        shade = np.clip(.34 + .5 * np.sqrt(np.clip(1 - (u - .35) ** 2 / 1.9, 0, 1)) + .25 * np.clip(u, 0, 1), 0, 1.2) * gain; k = (int(x * 3) % 500 + (np.clip(u, -1, 1) + 1) * 210) % (skin.shape[1] - 1)
+        a = k.astype(int); f = (k - a)[:, None]; row = skin[(i * 2) % skin.shape[0]]; pic[h - 1 - i, :, :3] = (row[a] * (1 - f) + row[a + 1] * f) * shade[:, None] * np.array([1.02, .98, .86]); pic[h - 1 - i, :, 3] = np.clip((1 - np.abs(u)) * w / 2 + .5, 0, 1) * 255 # edges fade over one pixel
+    wrap(canvas, Image.fromarray(np.clip(pic, 0, 255).astype(np.uint8), 'RGBA'), int(x) - reach, int(y0) - h)
 
 def crown(canvas, x, y, r, names, size, n, gain, warm=(1.05, 1, .8)):
     """Leaf cards from the inside out: dark within, lit on the upper right where the late sun comes from."""

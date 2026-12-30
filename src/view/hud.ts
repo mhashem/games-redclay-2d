@@ -1,14 +1,12 @@
 // The gauges. They read the simulation and draw it; nothing in here decides anything.
 import { CHECKPOINTS, type Game } from '../sim/game';
 import { clamp } from '../sim/course2d.js';
-import type { View } from './scene';
 
 const $ = (id: string) => document.getElementById(id)!, CREAM = '#fbf0d2', GREEN = '#8fc46a', SUN = '#f3ae24', RED = '#e2562b';
 export const clock = (t: number): string => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 /** Never rounded up: 74.6% must not look like the 75% that three stars need. */
 export const percent = (h: number): string => `${h > 0 ? Math.max(1, Math.floor(h * 100 + 1e-9)) : 0}%`;
 export const EASY = 0.72, STOP = 0.95;
-const shade = (v: number): string => v > STOP ? RED : v > EASY ? SUN : GREEN;
 
 class Pane {
   readonly g: CanvasRenderingContext2D; w = 0; h = 0;
@@ -17,19 +15,45 @@ class Pane {
   clear(): CanvasRenderingContext2D { this.g.clearRect(0, 0, this.w, this.h); return this.g; }
 }
 
-export class Hud {
-  private readonly axle = new Pane($('axledial') as HTMLCanvasElement); private readonly revs = new Pane($('revs') as HTMLCanvasElement); private readonly rear = new Pane($('rearview') as HTMLCanvasElement); private readonly strip = new Pane($('strip') as HTMLCanvasElement); private readonly slice = new Pane($('slice') as HTMLCanvasElement);
-  private readonly shown = [0, 0]; private profile: number[] = []; private profileOf: unknown = null; private toastLeft = 0; private bigLeft = 0; private slow = 0; private rpm = 0;
+/** A round instrument: the face is painted once with its rim, marks and figures; then only the needle moves. */
+interface Face { max: number; step: number; small: number; label: (v: number) => string; zones: [number, number, string][]; name: string }
+const FROM = Math.PI * 0.86, SWEEP = Math.PI * 1.28;
+class Dial {
+  readonly pane: Pane; private face: HTMLCanvasElement | null = null; private at = 0;
+  constructor(id: string) { this.pane = new Pane($(id) as HTMLCanvasElement); }
+  size(): void { this.pane.size(); this.face = null; }
+  private angle(v: number, f: Face): number { return FROM + SWEEP * clamp(v / f.max, 0, 1.02); }
+  private paint(f: Face): HTMLCanvasElement {
+    const { w, h } = this.pane, k = Math.min(3, devicePixelRatio || 1), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext('2d')!; g.setTransform(k, 0, 0, k, 0, 0); const x = w / 2, r = w / 2 - 1, y = r + 1, ring = (q: number, fill: string | CanvasGradient) => { g.beginPath(); g.arc(x, y, r * q, 0, 7); g.fillStyle = fill; g.fill(); };
+    const rim = g.createLinearGradient(0, 0, w, h); rim.addColorStop(0, '#f2f0ea'); rim.addColorStop(0.28, '#8d8a84'); rim.addColorStop(0.5, '#d9d6cf'); rim.addColorStop(0.72, '#56534e'); rim.addColorStop(1, '#a5a199'); ring(1, rim); ring(0.93, '#0b0b0c');
+    const face = g.createRadialGradient(x, y - r * 0.3, r * 0.1, x, y, r); face.addColorStop(0, '#2b2c2e'); face.addColorStop(1, '#101112'); ring(0.9, face);
+    g.lineCap = 'butt'; for (const [a, b, color] of f.zones) { g.beginPath(); g.arc(x, y, r * 0.83, this.angle(a, f), this.angle(b, f)); g.strokeStyle = color; g.lineWidth = r * 0.07; g.stroke(); }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e9e5da'; g.strokeStyle = '#e9e5da'; g.font = `600 ${Math.max(9, r * 0.21)}px "Saira Condensed",sans-serif`;
+    for (let v = 0; v <= f.max + 1e-6; v += f.small) { const a = this.angle(v, f), big = Math.abs(v / f.step - Math.round(v / f.step)) < 1e-6; g.lineWidth = big ? Math.max(1.4, r * 0.035) : 1; g.beginPath(); g.moveTo(x + Math.cos(a) * r * 0.87, y + Math.sin(a) * r * 0.87); g.lineTo(x + Math.cos(a) * r * (big ? 0.72 : 0.79), y + Math.sin(a) * r * (big ? 0.72 : 0.79)); g.stroke(); const s = f.label(v); if (big && s) g.fillText(s, x + Math.cos(a) * r * 0.56, y + Math.sin(a) * r * 0.56); }
+    g.fillStyle = 'rgba(233,229,218,.78)'; g.font = `600 ${Math.max(9, r * 0.19)}px "Saira Condensed",sans-serif`; g.fillText(f.name, x, y - r * 0.30); return c;
+  }
+  draw(v: number, f: Face, dt: number): void {
+    const p = this.pane; if (!p.w) return; this.face ??= this.paint(f); this.at += (v - this.at) * (dt ? Math.min(1, dt * 14) : 1); const g = p.clear(), x = p.w / 2, r = p.w / 2 - 1, y = r + 1, a = this.angle(this.at, f); g.drawImage(this.face, 0, 0, p.w, p.h);
+    g.save(); g.translate(x, y); g.rotate(a); g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 3; g.shadowOffsetY = 2; g.fillStyle = '#e8442a'; g.beginPath(); g.moveTo(-r * 0.16, -r * 0.045); g.lineTo(r * 0.80, -r * 0.012); g.lineTo(r * 0.80, r * 0.012); g.lineTo(-r * 0.16, r * 0.045); g.fill(); g.restore();
+    const cap = g.createRadialGradient(x - r * 0.04, y - r * 0.05, 0, x, y, r * 0.13); cap.addColorStop(0, '#77746e'); cap.addColorStop(1, '#17171a'); g.fillStyle = cap; g.beginPath(); g.arc(x, y, r * 0.12, 0, 7); g.fill();
+    const glass = g.createLinearGradient(0, 0, 0, r); glass.addColorStop(0, 'rgba(255,255,255,.20)'); glass.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = glass; g.beginPath(); g.arc(x, y, r * 0.88, Math.PI * 1.08, Math.PI * 1.92); g.quadraticCurveTo(x, y - r * 0.38, x + Math.cos(Math.PI * 1.08) * r * 0.88, y + Math.sin(Math.PI * 1.08) * r * 0.88); g.fill();
+  }
+}
+const STRAIN = (name: string): Face => ({ max: 1.3, step: 9, small: 0.13, label: () => '', zones: [[0, EASY, GREEN], [EASY, STOP, SUN], [STOP, 1.3, RED]], name });
 
-  resize(): void { for (const p of [this.axle, this.revs, this.rear, this.strip, this.slice]) p.size(); }
+export class Hud {
+  private readonly dials = [new Dial('frontdial'), new Dial('reardial')]; private readonly faces = [STRAIN('FRONT'), STRAIN('REAR')]; private readonly revs = new Dial('revs'); private readonly strip = new Pane($('strip') as HTMLCanvasElement); private turns: Face | null = null; private turnsOf = '';
+  private profile: number[] = []; private profileOf: unknown = null; private toastLeft = 0; private bigLeft = 0; private slow = 0;
+
+  resize(): void { for (const p of [...this.dials, this.revs, this.strip]) p.size(); }
   toast(text: string, bad = false): void { const t = $('toast'); t.textContent = text; t.classList.toggle('bad', bad); t.hidden = false; this.toastLeft = bad ? 2.6 : 1.8; }
   big(text: string, seconds: number): void { $('big').textContent = text; this.bigLeft = seconds; }
   private put(id: string, text: string): void { const e = $(id); if (e.textContent !== text) e.textContent = text; }
 
-  update(G: Game, view: View, dt: number, all = false): void {
+  update(G: Game, dt: number, all = false): void {
     if (this.toastLeft > 0 && (this.toastLeft -= dt) <= 0) $('toast').hidden = true; if (this.bigLeft > 0 && (this.bigLeft -= dt) <= 0) this.put('big', '');
-    const t = G.truck; for (const a of [0, 1]) this.shown[a] += (Math.min(1.3, t.strain[a]) - this.shown[a]) * Math.min(1, dt * 14); this.rpm += (t.rpm - this.rpm) * Math.min(1, dt * 16);
-    this.dials(G); if (view === 'bumper') this.road(G); this.slow -= dt; if (this.slow > 0 && !all) return; this.slow = 0.09; this.words(G); this.course(G);
+    const t = G.truck, max = Math.ceil((G.sp.redline + 400) / 1000) * 1000; if (!this.turns || this.turnsOf !== G.sp.id) { this.turnsOf = G.sp.id; this.turns = { max, step: 1000, small: 500, label: v => String(Math.round(v / 1000)), zones: [[G.sp.redline, max, RED]], name: '' }; this.revs.size(); }
+    this.dials.forEach((d, a) => d.draw(t.strain[a], this.faces[a], dt)); this.revs.draw(t.rpm, this.turns, dt); this.slow -= dt; if (this.slow > 0 && !all) return; this.slow = 0.09; this.words(G); this.course(G);
   }
 
   private words(G: Game): void {
@@ -37,24 +61,12 @@ export class Hud {
     this.put('count', G.trail ? `${G.passed}/${G.ground.course.obs.length}` : `${Math.min(G.passed, CHECKPOINTS.length)}/${CHECKPOINTS.length}`); this.put('time', clock(G.time)); this.put('kmh', kmh < 9.5 ? kmh.toFixed(1) : String(Math.round(kmh)));
     this.put('verdict', verdict === 'Go' ? '' : verdict); $('verdict').style.color = verdict === 'Go' ? GREEN : verdict === 'Easy' ? SUN : '#ff7a52';
     for (const [id, k] of [['hf', 0], ['hr', 1]] as [string, number][]) { this.put(id, percent(t.health[k])); $(id).style.color = t.health[k] < 0.4 ? '#ff7a52' : t.health[k] < 0.75 ? SUN : CREAM; }
-    this.put('gear', t.dir < 0 ? 'R' : String(t.gear)); this.put('gmode', G.manual ? 'hand' : 'auto'); this.put('lean', `${Math.round(Math.abs(t.roll) * 57.3)}°`);
+    this.put('gear', t.dir < 0 ? 'R' : String(t.gear)); this.put('gmode', G.manual ? 'hand' : 'auto');
     this.put('unit', t.oil > 112 ? `oil ${Math.round(t.oil)}°` : 'km/h'); $('unit').className = t.oil > 128 ? 'hot' : t.oil > 112 ? 'warm' : '';
     const box = $('modes'), now = t.nextRange ?? t.range; for (const b of box.querySelectorAll<HTMLElement>('[data-m]')) { const m = b.dataset.m as '2H'; b.hidden = !P.modes.includes(m); b.setAttribute('aria-pressed', String(now === m)); } box.style.setProperty('--at', String(P.modes.indexOf(now))); box.classList.toggle('busy', t.changing > 0);
-    this.put('lockv', G.lockName); $('lock').setAttribute('aria-pressed', String(G.locks > 0)); this.put('psiv', String(Math.round(t.psi))); $('psi').setAttribute('aria-pressed', String(t.psi < P.tyre.road - 0.5)); this.put('crawlv', G.crawl ? ['1.6', '2.9', '4.7'][G.crawl - 1] : 'Off'); $('crawl').setAttribute('aria-pressed', String(G.crawl > 0)); $('auto').setAttribute('aria-pressed', String(G.manual)); $('gears').classList.toggle('auto', !G.manual); $('lock').classList.toggle('idle', !G.lockSteps()); $('crawl').classList.toggle('idle', !t.low);
+    this.put('lockv', G.lockName); $('lock').setAttribute('aria-pressed', String(G.locks > 0)); $('lock').hidden = !G.lockSteps() && !G.locks; this.put('psiv', String(Math.round(t.psi))); $('psi').setAttribute('aria-pressed', String(t.psi < P.tyre.road - 0.5)); this.put('crawlv', G.crawl ? ['1.6', '2.9', '4.7'][G.crawl - 1] : 'Off'); $('crawl').setAttribute('aria-pressed', String(G.crawl > 0)); $('auto').setAttribute('aria-pressed', String(G.manual)); $('gears').classList.toggle('auto', !G.manual); $('crawl').classList.toggle('idle', !t.low);
     const s = G.sign, el = $('sign'), on = !!s && s.distance < 55 && G.phase === 'drive'; el.hidden = !on; if (s && on) { this.put('need', s.need); this.put('sname', s.name); this.put('shint', s.hint); el.classList.toggle('low', !s.enough); el.classList.toggle('near', s.distance < 6); }
     const r = $('rescue'); r.hidden = !G.help || G.phase !== 'drive'; this.put('rescue', G.trail ? 'Winch' : 'Back on the road');
-  }
-
-  /** How hard each axle works: a bar for the front and one for the rear, with a marker that must stay out of the red. */
-  private dials(G: Game): void {
-    if (!this.axle.w) return; const t = G.truck; { const p = this.axle, g = p.clear(), x0 = 18, w = p.w - x0 - (p.w < 160 ? 42 : 50), high = p.h * 0.2; g.textBaseline = 'middle'; g.font = `700 ${p.h < 48 ? 14 : 16}px "Saira Condensed",sans-serif`;
-      for (const k of [0, 1]) { const y = p.h * (k ? 0.79 : 0.29), at = (v: number) => x0 + w * clamp(v, 0, 1.3) / 1.3; g.shadowColor = 'rgba(6,16,9,.9)'; g.shadowBlur = 4; g.fillStyle = CREAM; g.fillText(k ? 'R' : 'F', 2, y + 1); g.shadowBlur = 0;
-        g.fillStyle = 'rgba(8,20,12,.62)'; g.fillRect(x0 - 2, y - high / 2 - 2, w + 4, high + 4); for (const [a, b, c] of [[0, EASY, GREEN], [EASY, STOP, SUN], [STOP, 1.3, RED]] as [number, number, string][]) { g.globalAlpha = 0.38; g.fillStyle = c; g.fillRect(at(a), y - high / 2, at(b) - at(a) - 1, high); const to = Math.min(b, this.shown[k]); g.globalAlpha = 1; if (to > a) g.fillRect(at(a), y - high / 2, at(to) - at(a), high); }
-        g.fillStyle = CREAM; g.fillRect(at(this.shown[k]) - 1.5, y - high / 2 - 3, 3, high + 6); } }
-    { const p = this.revs, g = p.clear(), max = G.sp.redline + 500, x = (v: number) => p.w * clamp(v / max, 0, 1), y = p.h / 2 - 2.5; g.fillStyle = 'rgba(8,20,12,.62)'; g.fillRect(0, y - 1, p.w, 7); g.fillStyle = RED; g.globalAlpha = 0.7; g.fillRect(x(G.sp.redline), y, p.w - x(G.sp.redline), 5); g.globalAlpha = 1; g.fillStyle = this.rpm > G.sp.redline - 200 ? RED : SUN; g.fillRect(0, y, x(this.rpm), 5); g.fillStyle = 'rgba(8,20,12,.8)'; for (let r = 1000; r < max; r += 1000) g.fillRect(x(r) - 0.5, y, 1, 5); }
-    { // Both axles from behind, tilting as they do in the simulation. Front above, rear below
-      const p = this.rear, g = p.clear(), P = G.sp, z = Math.min((p.w - 16) / (2 * P.track + 0.3), p.h / 2 / (P.R * 2 * 0.72) * 0.92), w = 0.24 * z, h = P.R * 2 * z * 0.72; [0, 1].forEach(a => { const A = t.axles[a], S = a ? P.rear : P.front, y = p.h * (a ? 0.76 : 0.27); g.save(); g.translate(p.w / 2, y); g.rotate(-t.roll); if (!S.ifs) g.rotate(-A.t); g.strokeStyle = shade(t.strain[a]); g.lineWidth = 4; g.beginPath(); if (S.ifs) { for (const e of [-1, 1]) { g.moveTo(0, 0); g.lineTo(e * P.track * z, -(A.d + e * P.track * A.t) * z); } } else { g.moveTo(-P.track * z, 0); g.lineTo(P.track * z, 0); } g.stroke(); g.fillStyle = CREAM; g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fill();
-        for (const e of [-1, 1]) { const o = t.wheels[a * 2 + (e > 0 ? 1 : 0)], dy = S.ifs ? -(A.d + e * P.track * A.t) * z : 0; g.fillStyle = o.on ? CREAM : 'rgba(251,240,210,.35)'; g.fillRect(e * P.track * z - w / 2, dy - h / 2, w, h); } g.restore(); }); }
   }
 
   /** The whole course: truck, obstacles or checkpoints, and which ones cost axle health. */
@@ -64,14 +76,5 @@ export class Hud {
     const line = (from: number, to: number, color: string, w: number) => { g.strokeStyle = color; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; g.beginPath(); for (let i = 0; i <= n; i++) { const s = from + (to - from) * i / n; g[i ? 'lineTo' : 'moveTo'](x(s), y(s)); } g.stroke(); };
     line(c.START, c.FINISH, 'rgba(12,30,18,.75)', 7); line(c.START, c.FINISH, CREAM, 2.5); if (G.truck.s > c.START + 1) line(c.START, Math.min(c.FINISH, G.truck.s), SUN, 3);
     (G.trail ? c.obs.map(o => o.s) : CHECKPOINTS).forEach((s, i) => { const done = i < G.passed, cost = G.costs[i] ?? 0; g.fillStyle = done ? cost > 0.005 ? RED : '#b9d98f' : CREAM; g.strokeStyle = '#12301f'; g.lineWidth = 1.5; g.beginPath(); g.rect(x(s) - 3.5, y(s) - 3.5, 7, 7); g.fill(); g.stroke(); }); g.fillStyle = SUN; g.strokeStyle = '#12301f'; g.lineWidth = 2; g.beginPath(); g.arc(x(G.truck.s), y(G.truck.s), 6.5, 0, 7); g.fill(); g.stroke();
-  }
-
-  /** Bumper view: a slice of the road under the front axle, with both tyres on it, and the way the ground lies 1.5 m ahead. */
-  private road(G: Game): void {
-    if (!this.slice.w) return; const p = this.slice, g = p.clear(), t = G.truck, P = G.sp, gr = G.ground, s = t.s + P.LfS * Math.cos(t.pitch), z = p.w / 4.8, mid = (t.wheels[0].y + t.wheels[1].y) / 2 - P.R, X = (l: number) => p.w / 2 + l * z, Y = (y: number) => p.h * 0.66 - (y - mid) * z; g.save(); g.beginPath(); g.rect(2, 2, p.w - 4, p.h - 4); g.clip();
-    const path = (at: number, up: number) => { g.beginPath(); for (let l = -2.5; l <= 2.5; l += 0.06) g[l > -2.5 ? 'lineTo' : 'moveTo'](X(l), Y(gr.height(at, l) - (gr.course.base(at) - gr.course.base(s)) + up)); }; path(s + 1.5, 0); g.strokeStyle = 'rgba(243,174,36,.75)'; g.lineWidth = 2; g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]);
-    path(s, 0); g.lineTo(X(2.6), p.h); g.lineTo(X(-2.6), p.h); g.closePath(); g.fillStyle = '#a2512f'; g.fill(); g.strokeStyle = '#e8b489'; g.lineWidth = 2; g.stroke(); const w = P.tyre.foot / 1000 * z;
-    for (const i of [0, 1]) { const o = t.wheels[i], h = P.R * 2 * z; g.save(); g.translate(X(o.l), Y(o.y)); g.rotate(-(P.front.ifs ? t.roll : t.roll + t.axles[0].t)); g.fillStyle = '#241f1a'; g.strokeStyle = CREAM; g.lineWidth = 1.5; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h - Math.max(0, o.pen) * z, 5); g.fill(); g.stroke(); g.restore(); }
-    g.strokeStyle = CREAM; g.lineWidth = 3; g.beginPath(); g.moveTo(X(t.wheels[0].l) + w / 2, Y(t.wheels[0].y)); g.lineTo(X(t.wheels[1].l) - w / 2, Y(t.wheels[1].y)); g.stroke(); g.restore();
   }
 }

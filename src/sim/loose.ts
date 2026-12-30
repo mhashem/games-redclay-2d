@@ -1,6 +1,6 @@
 // Loose rocks and branches lying on the obstacles. A tyre climbs over them and shoves them along.
 import { clamp, rng } from './course2d.js';
-import type { Ground } from './ground';
+import { TRACK, type Ground } from './ground';
 import { G } from './trucks';
 import type { LooseThings } from './truck';
 
@@ -24,8 +24,8 @@ export class Loose implements LooseThings {
       kind, r, len, mass: kind === 'rock' ? 4.19 * r ** 3 * 0.7 * 2600 : 3.14 * r * r * len * 650, s, l, home: s, y: 0, vs: 0, vy: 0, turn: R() * 6.28, shape: Math.floor(R() * 1000), fs: 0, fy: 0
     });
     if (trail) for (const o of c.obs) {
-      for (let i = 0; i < (ROCKS[o.kind] ?? 0); i++) put('rock', o.s + (R() * 2 - 1) * (o.half - 2), (R() * 2 - 1) * 2.9, 0.09 + 0.11 * R());
-      if ((o.kind === 'logs' || o.kind === 'ruts' || o.kind === 'side') && c.name === 'trail') for (let i = 0; i < 3; i++) put('branch', o.s - o.half - 3 + R() * 6, (R() * 2 - 1) * 1.6, 0.035 + 0.03 * R(), 1.1 + R());
+      for (let i = 0; i < (ROCKS[o.kind] ?? 0); i++) put('rock', o.s + (R() * 2 - 1) * (o.half - 2), ground.flat ? TRACK : (R() * 2 - 1) * 2.9, ground.flat ? 0.045 + 0.05 * R() : 0.09 + 0.11 * R());
+      if ((o.kind === 'logs' || o.kind === 'ruts' || o.kind === 'side') && c.name === 'trail') for (let i = 0; i < 3; i++) put('branch', o.s - o.half - 3 + R() * 6, ground.flat ? TRACK : (R() * 2 - 1) * 1.6, 0.035 + 0.03 * R(), 1.1 + R());
     }
     this.reset();
   }
@@ -41,9 +41,10 @@ export class Loose implements LooseThings {
     const across = o.len ? Math.max(0, Math.abs(l - o.l) - o.len / 2) : l - o.l, d2 = (s - o.s) ** 2 + across * across, r = o.kind === 'rock' ? o.r * 0.9 : o.r;
     return d2 < r * r ? o.y + Math.sqrt(r * r - d2) : -Infinity;
   }
-  top(s: number, l: number): number { let h = -Infinity; for (const o of this.active) h = Math.max(h, this.over(o, s, l)); return h; }
+  top(s: number, l: number): number { if (this.ground.flat) l = TRACK; let h = -Infinity; for (const o of this.active) h = Math.max(h, this.over(o, s, l)); return h; }
   /** The share of a tyre's force that the thing under it gets back. */
   push(s: number, l: number, fs: number, fy: number): void {
+    if (this.ground.flat) l = TRACK;
     let best: Thing | null = null, d = 0.45;
     for (const o of this.active) { const q = Math.hypot(o.s - s, Math.max(0, Math.abs(o.l - l) - o.len / 2)); if (q < d) { d = q; best = o; } }
     if (best) { best.fs += fs; best.fy += fy; }

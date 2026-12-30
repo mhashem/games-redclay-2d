@@ -1,10 +1,25 @@
 // The ground under the tyres: the course as given, less what tyres have pressed into it.
-import { course, clamp, type Course, type Ford } from './course2d.js';
-import { isLand, land, type LandName } from './lands';
+import { course, clamp, noise, smooth, type Course, type Ford } from './course2d.js';
+import { isLand, land, LOG, LOG_GAP, type LandName } from './lands';
+
+/** Where the tyres run on the given courses. The flat game takes this one line of them as its whole ground. */
+export const TRACK = 0.85;
+/** Obstacles of the given courses that only differ from left to right get a shape along the road instead: height added at d metres from their middle. */
+const ALONG: Record<string, (d: number, half: number) => number> = {
+  // a slope to one side becomes three long rollers
+  side: (d, half) => (1 - smooth(half - 8, half - 2, Math.abs(d))) * 0.34 * (1 - Math.cos(d * 0.62)),
+  // ruts that crossed from side to side become plain holes, which both wheels of an axle meet at once
+  ruts: (d, half) => (1 - smooth(half - 5, half - 1, Math.abs(d))) * (0.21 * Math.sin(d * 1.05) - 0.08),
+  // planks beside a hole become a deck with two boards missing
+  bridge: d => -0.42 * [-1.15, 1.15].reduce((h, q) => Math.max(h, 1 - smooth(0.24, 0.36, Math.abs(d - q))), 0),
+  // a gully along the road becomes one across it
+  gully: (d, half) => -(1 - smooth(half - 6, half - 2, Math.abs(d))) * 0.62 * [-6, 0, 6].reduce((h, q) => Math.max(h, 1 - smooth(0.2, 2.1, Math.abs(d - q))), 0)
+};
 
 export type CourseName = 'trail' | 'race' | LandName;
 
 export const CELL_S = 0.15, CELL_L = 0.12, HALF_WIDTH = 5.7, BUCKET = 2;
+const FINE = 0.04, BEFORE = 40;
 const COLS = Math.ceil(2 * HALF_WIDTH / CELL_L) + 1;
 
 /** What the truck needs to know about any surface, so tests can use simple ones. */
@@ -37,19 +52,22 @@ export class Ground implements Surface {
   /** Goes up when a print changes, so the picture knows when to redraw. */
   version = 0;
 
-  constructor(name: CourseName) {
+  /** `flat`: one line of ground for both sides of the truck, as the game uses it. */
+  constructor(name: CourseName, readonly flat = false) {
     this.course = isLand(name) ? land(name) : course(name);
     this.rows = Math.ceil(this.course.LEN / CELL_S) + 1;
     this.prints = new Float32Array(COLS * this.rows);
     // The course code looks at every rock on each call. Sorting them by place gives the same answer sooner.
     for (const k of this.course.rocks) for (let b = Math.floor((k[0] - k[2]) / BUCKET); b <= Math.floor((k[0] + k[2]) / BUCKET); b++) (this.rocks[b] ??= []).push(k);
+    if (this.flat) this.trace();
   }
 
   stone(s: number, l: number): number {
+    if (this.flat) { l = TRACK; for (const o of this.course.obs) if (Math.abs(s - o.s) < o.half && ALONG[o.kind]) return 0; }
     const near = this.rocks[Math.floor(s / BUCKET)];
     if (!near) return 0;
     let best = 0;
-    for (const [a, b, r, h] of near) { const q = ((s - a) ** 2 + (l - b) ** 2) / (r * r); if (q < 1) best = Math.max(best, h * (1 - q) ** 0.75); }
+    for (const [a, b, r, h] of near) { const q = ((s - a) ** 2 + (l - b) ** 2) / (r * r); if (q < 1) best = Math.max(best, this.flat ? h * 0.85 * (1 - q) ** 1.15 : h * (1 - q) ** 0.75); }
     return best;
   }
 
@@ -60,7 +78,30 @@ export class Ground implements Surface {
     const y = this.course.base(s); this.seenAt[this.next] = s; this.seen[this.next] = y; this.next = this.next + 1 & 63; return y;
   }
   /** The course before any truck drove on it. */
-  fresh(s: number, l: number): number { return this.base(s) + this.course.detail(s, l) + this.stone(s, l); }
+  fresh(s: number, l: number): number {
+    if (!this.flat) return this.base(s) + this.course.detail(s, l) + this.stone(s, l);
+    const at = clamp((s + BEFORE) / FINE, 0, this.line.length - 2), i = Math.floor(at), f = at - i; return this.line[i] * (1 - f) + this.line[i + 1] * f;
+  }
+  /** The flat course as one line, a point every 4 cm. Edges are worn round over some 25 cm: here both wheels of an axle meet them at once. */
+  private line = new Float64Array(2);
+  private trace(): void {
+    const n = Math.ceil((this.course.LEN + 60 + BEFORE) / FINE), raw = Float64Array.from({ length: n }, (_, i) => this.point(i * FINE - BEFORE)), w = [0.028, 0.066, 0.122, 0.180, 0.208, 0.180, 0.122, 0.066, 0.028];
+    this.line = raw.map((_, i) => w.reduce((y, k, j) => y + k * raw[clamp(i + (j - 4), 0, n - 1)], 0));
+    // No face steeper than tyres can hold on that ground: soil has gathered at the foot of every edge
+    const h = this.line, steep = (i: number) => 0.70 * this.course.grip(i * FINE - BEFORE) * FINE; for (let i = n - 2; i >= 0; i--) h[i] = Math.max(h[i], h[i + 1] - steep(i)); for (let i = 1; i < n; i++) h[i] = Math.max(h[i], h[i - 1] - steep(i) * 1.5);
+  }
+  private point(s: number): number {
+    for (const o of this.course.obs) if (Math.abs(s - o.s) < o.half && ALONG[o.kind]) return this.base(s) + ALONG[o.kind](s - o.s, o.half) + this.fine(s);
+    return this.base(s) + this.course.detail(s, TRACK) + this.stone(s, TRACK);
+  }
+  private fine(s: number): number { return 0.03 * noise(s / 1.7, 0.6) + 0.015 * noise(s / 0.62, 41.3); }
+  /** Trunks lying across the flat course, seen from their ends: place along the road and radius. */
+  logs(): [number, number][] {
+    const out: [number, number][] = []; if (this.course.name !== 'race') for (const o of this.course.obs) {
+      if (o.kind === 'logs') for (const [d, r] of [[-6, 0.13], [-1.2, 0.17], [4.2, 0.185]]) out.push([o.s + d, r]);
+      if (o.kind === 'corduroy') for (let i = -Math.floor((o.half - 1) / LOG_GAP); i * LOG_GAP <= o.half - 1; i++) out.push([o.s + i * LOG_GAP, LOG * (0.85 + 0.3 * noise(i * LOG_GAP * 3.1, 5))]);
+    } return out;
+  }
   height(s: number, l: number): number { return this.used ? this.fresh(s, l) - this.print(s, l) : this.fresh(s, l); }
   wet(s: number): number { return this.course.wet(s); }
   grip(s: number): number { return this.course.grip(s); }
@@ -72,7 +113,7 @@ export class Ground implements Surface {
   water(s: number): number { return this.ford(s)?.level ?? -Infinity; }
 
   print(s: number, l: number): number {
-    if (!this.used) return 0;
+    if (!this.used) return 0; if (this.flat) l = TRACK;
     const u = (l + HALF_WIDTH) / CELL_L, v = s / CELL_S, a = Math.floor(u), b = Math.floor(v);
     if (a < 0 || b < 0 || a >= COLS - 1 || b >= this.rows - 1) return 0;
     const f = u - a, g = v - b, q = b * COLS + a, P = this.prints;
@@ -81,6 +122,7 @@ export class Ground implements Surface {
 
   /** Move every cell under the tread towards `depth` by `share`, and squeeze up a lip of 22% beside it. */
   press(s: number, l: number, half: number, depth: number, share: number): void {
+    if (this.flat) { if (l < 0) return; l = TRACK; } // both tyres of an axle press the same rut, once
     const P = this.prints;
     const b0 = Math.max(0, Math.round((s - 0.16) / CELL_S)), b1 = Math.min(this.rows - 1, Math.round((s + 0.16) / CELL_S));
     const a0 = Math.max(0, Math.ceil((l - half - 0.2 + HALF_WIDTH) / CELL_L)), a1 = Math.min(COLS - 1, Math.floor((l + half + 0.2 + HALF_WIDTH) / CELL_L));
