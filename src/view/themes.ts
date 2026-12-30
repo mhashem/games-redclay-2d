@@ -23,7 +23,7 @@ const jungle: Theme = {
 };
 const desert: Theme = {
   id: 'desert', road: 'desert-road', verge: 'desert-verge', fill: false, layers: [['desert-range', 0.02, 7, 0.06], ['desert-hills', 0.06, 7.6, 0.10], ['desert-far', 0.16, 7, 0.02], ['desert-middle', 0.36, 6.6, 0], ['desert-near', 0.68, 5.6, 0]],
-  soil: [[1.02, 0.98, 0.92, 0], [1.75, 1.30, 0.92, 0.5], [1.04, 1.0, 0.94, 0], [1.9, 1.4, 0.9, 1], [1.4, 1.0, 0.7, 0.4], [1.95, 1.42, 1.02, 0], [1.05, 0.92, 0.74, 0], [0.62, 0.44, 0.33, 1.1]],
+  soil: [[1.02, 0.98, 0.92, 0], [1.75, 1.30, 0.92, 0.5], [1.04, 1.0, 0.94, 0], [1.9, 1.4, 0.9, 1], [1.4, 1.0, 0.7, 0.4], [3.1, 2.2, 1.5, 0], [1.05, 0.92, 0.74, 0], [0.62, 0.44, 0.33, 1.1]],
   sun: [1.62, 1.32, 0.96, 0.92], air: [0.42, 0.47, 0.54, 0], haze: [0.93, 0.80, 0.62, 0.20], mix: [0.22, 0, 0, 0], dust: 0xe9c797, clod: 0xc89a63, loose: 0xc79a72, water: [0x5c5f45, 0xa8a78a, 0x4a4228], glow: [0xffb45e, 0.05],
   tall: ['bush', 'shrub', 'stone', 'fern'], low: ['grass', 'fern', 'stone2', 'grass', 'shrub', 'grass'], many: [0.20, 0.30, 0.45], tint: [0xf2e6d2, 0xffffff, 0xe6d4b4]
 };
@@ -35,7 +35,7 @@ const snow: Theme = {
 };
 const canyon: Theme = {
   id: 'canyon', road: 'canyon-road', verge: 'canyon-verge', fill: false, layers: [['canyon-range', 0.02, 9, 0.06], ['canyon-hills', 0.06, 9, 0.08], ['canyon-far', 0.16, 8.4, 0.02], ['canyon-middle', 0.36, 9, 0], ['canyon-near', 0.68, 8.4, 0]],
-  soil: [[1.0, 0.94, 0.90, 0], [1.75, 1.02, 0.74, 0.4], [1.0, 0.96, 0.92, 0], [1.5, 1.0, 0.7, 0.8], [1.4, 0.85, 0.6, 0.3], [2.05, 1.14, 0.80, 0.2], [1.05, 0.92, 0.74, 0], [0.60, 0.33, 0.24, 1.0]],
+  soil: [[1.0, 0.94, 0.90, 0], [1.75, 1.02, 0.74, 0.4], [1.0, 0.96, 0.92, 0], [1.5, 1.0, 0.7, 0.8], [1.4, 0.85, 0.6, 0.3], [2.75, 1.42, 0.95, 0.2], [1.05, 0.92, 0.74, 0], [0.60, 0.33, 0.24, 1.0]],
   sun: [1.62, 1.30, 0.96, 0.90], air: [0.40, 0.45, 0.54, 0], haze: [0.90, 0.72, 0.60, 0.20], mix: [0.45, 0, 0, 0], dust: 0xe0a07c, clod: 0xa85a3a, loose: 0xc4714f, water: [0x5c5038, 0xa09078, 0x46301e], glow: [0xffb45e, 0.05],
   tall: ['tall', 'stone', 'bush', 'shrub', 'stone', 'tall'], low: ['grass', 'stone2', 'bush', 'grass', 'shrub', 'stone2'], many: [0.34, 0.36, 0.45], tint: [0xf0e2d6, 0xffffff, 0xe2ccba]
 };
