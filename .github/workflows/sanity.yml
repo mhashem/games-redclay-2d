@@ -3,7 +3,7 @@ name: Sanity check
 # Never on ordinary pull requests and never on a merge to main. See docs/SANITY.md.
 on:
   pull_request:
-    branches: ['release/**']
+    branches: [release, 'release/**']
     types: [opened, synchronize, reopened, edited] # edited: also when an open pull request is turned towards a release
   workflow_dispatch:
     inputs:
