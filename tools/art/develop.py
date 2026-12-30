@@ -22,7 +22,7 @@ def picture(rgb, al=None): a = np.clip(rgb, 0, 1); a = a if al is None else np.c
 meta = json.load(open('src/data/sprites.json')) # trucks that were not photographed again keep their pictures
 for f in sorted(os.listdir(RAW)):
     if not f.endswith('.json'): continue
-    info = json.load(open(f'{RAW}/{f}')); me = meta[info['id']] = {}
+    info = json.load(open(f'{RAW}/{f}')); me = meta.setdefault(info['id'], {})
     for name, o in info['out'].items():
         path = f"{RAW}/{info['id']}-{name}"; full, sky = load(path + '-all.f32', o), load(path + '-sky.f32', o); al = half(np.clip(full[..., 3:4], 0, 1)); part = np.maximum(al, 1e-3)
         a = half(np.clip(sky[..., :3], 0, 20)) / part / SKYC; b = half(np.clip(full[..., :3] - sky[..., :3], 0, 20)) / part / SUNC

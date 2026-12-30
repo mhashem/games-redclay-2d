@@ -2,20 +2,21 @@
 // from the tyre in own-trucks.json. Hard top: an all-terrain tread, stepped lugs over the shoulder, five forked spokes with a machined face
 // inside a black ring with bolts. Caged: a mud tread, long and short bars with wide gaps, six broad spokes inside a bright beadlock ring.
 //--tread
-{ const mud = !!sp.open, n2 = mud ? 30 : 38, p2 = G.TAU / n2, d2 = Ro * p2, h = Ro - Rb, side0 = w * .925;
-  // One lug on the side wall: from the tread edge down, thinner towards the rim, in two steps
-  const lug = (e, a, deep, d, out) => { chunk(out * 2, H * deep * .62, d, e * (side0 + .001), a, 0, 'rubber', Rb - H * deep * .62 + .004, e * -.10, .90); chunk(out * 1.3, H * deep, d * .80, e * (side0 + .003), a, 0, 'rubber', Rb - H * deep, e * -.05, .90); };
-  for (let i = 0; i < n2; i++) { const a = i * p2, L = i % 2; for (const e of [-1, 1]) { const b = a + (e > 0 ? p2 * .5 : 0);
+{ const mud = !!sp.open, n2 = mud ? 26 : 40, p2 = G.TAU / n2, d2 = Ro * p2, h = Ro - Rb, side0 = w * .925;
+  // Both shoulders in step and the middle of the tread a little lower, so the gaps between the lugs stay open in the outline, as they do to the eye
+  /** A lug on the side wall: a block with slanted flanks that catch the light, from the tread edge down. */
+  const lug = (e, a, deep, d, out, top) => chunk(H * deep, out, d, e * side0, a, 0, top ? 'lugtop' : 'lug', Rb + .004 - H * deep / 2, -e * HP, .74);
+  for (const e of [-1, 1]) add(G.lathe([[Rb - H * (mud ? .50 : .36), e * (w * .985 + .0008)], [Rb - H * .20, e * (w * .945 + .0025)], [Rb - .006, e * (w * .890 + .0030)]].map(q => [q[0], -q[1]]), 96), 'dust', 0, 0, 0, 0, 0, HP); // dry earth that stays between the lugs
+  for (let i = 0; i < n2; i++) { const a = i * p2, L = i % 2; for (const e of [-1, 1]) {
     if (mud) {
-      chunk(w * .46, h, d2 * .40, e * w * .24, b, e * .34, 'rubber', Rb, 0, .90); chunk(w * .30, h, d2 * .34, e * w * .52, b + p2 * .46, e * -.30, 'rubber', Rb, 0, .90);
-      chunk(w * (L ? .46 : .38), h * .98, d2 * .60, e * w * (L ? .80 : .76), b, e * .04, 'rubber', Rb - .002, e * -.03, .93); lug(e, b, L ? .40 : .25, d2 * .58, L ? .0145 : .0125);
-      chunk(.012, H * .10, d2 * .20, e * side0, b + p2 * .5, 0, 'rubber', Rb - H * .16, e * -.10, .8); // stone ejector between the bars
+      chunk(w * .46, h * .62, d2 * .44, e * w * .24, a + p2 * .1, e * .34, 'rubber', Rb, 0, .90); chunk(w * .30, h * .62, d2 * .36, e * w * .52, a + p2 * .5, e * -.30, 'rubber', Rb, 0, .90);
+      chunk(w * (L ? .46 : .38), h, d2 * .62, e * w * (L ? .80 : .76), a, e * .04, 'lug', Rb - .003, e * -.03, .88); lug(e, a, L ? .37 : .27, d2 * .62, .021); lug(e, a, L ? .21 : .16, d2 * .54, .029, true);
+      chunk(H * .10, .010, d2 * .16, e * side0, a + p2 * .5, 0, 'lug', Rb - H * .12, -e * HP, .6); // stone ejector between the bars
     } else {
-      chunk(w * .33, h, d2 * .66, e * w * .18, b, e * .50, 'rubber', Rb, 0, .94); chunk(w * .25, h, d2 * .68, e * w * .50, b + p2 * .45, e * -.38, 'rubber', Rb, 0, .94);
-      chunk(w * .36, h * .97, d2 * .40, e * w * .80, b - p2 * .20, e * .05, 'rubber', Rb - .002, e * -.03, .95); chunk(w * (L ? .40 : .34), h * .97, d2 * .36, e * w * (L ? .81 : .78), b + p2 * .22, e * .05, 'rubber', Rb - .002, e * -.03, .95);
-      lug(e, b - p2 * .20, L ? .27 : .18, d2 * .40, .0115); lug(e, b + p2 * .22, L ? .16 : .24, d2 * .34, .0100);
+      chunk(w * .33, h * .72, d2 * .74, e * w * .18, a, e * .50, 'rubber', Rb, 0, .94); chunk(w * .25, h * .72, d2 * .72, e * w * .50, a + p2 * .45, e * -.38, 'rubber', Rb, 0, .94);
+      chunk(w * (L ? .40 : .34), h, d2 * .64, e * w * (L ? .81 : .78), a, e * .05, 'lug', Rb - .003, e * -.03, .90); lug(e, a, L ? .34 : .23, d2 * .62, .016); lug(e, a + (L ? .10 : -.10) * p2, L ? .17 : .13, d2 * .40, .023, true);
     } } }
-  for (const k of mud ? [.40, .52] : [.56]) add(G.torus(r0 + H * k, .0032, 6, 96), 'rubber', side * w * .985, 0, 0, 0, HP); // fine rings that frame the lettering
+  for (const k of mud ? [.36, .48] : [.52]) add(G.torus(r0 + H * k, .0032, 6, 96), 'rubber', side * w * .985, 0, 0, 0, HP); // fine rings that frame the lettering
 }
 //--rim
 const w = Ws / 2 * .80, R = r0, f = o * w; if (sp.at) { const mud = !!sp.open, face = o > 0 ? -HP : HP;
