@@ -2,7 +2,7 @@
 
 | In the game | Source |
 | --- | --- |
-| Clash Monster, with roof and with cage: eight paints, wheels | Our own design, drawn from measurements in `tools/art/clash.js` and `clash-wheels.js` with the tools of the same 3D game. No maker's name, badge, grille, fenders or tyre lettering |
+| Clash Monster, with roof and with cage: eight paints, wheels | Our own design, drawn from measurements in `tools/art/clash.js` and `clash-wheels.js` with the tools of the same 3D game. No maker's name, badge, grille, or tyre lettering |
 | The other trucks: bodies in four paints, wheels, axles | Our own 3D models from `games-redclay`, photographed exactly from the right side in three layers (sky light, sun light, direction) by `tools/art/trucks.mjs` and developed by `tools/art/develop.py` |
 | Desert, frozen pass and canyon: mountains, dunes, mesas, skies, sand, snow, rock, boulders | Worked out from noise in `tools/art/lands.py`; spruces, bushes and grass put together from the CC0 plant scans of the jungle |
 | Clay, mud, gravel, moss, leaf litter, bark, sky | CC0 scans from [Poly Haven](https://polyhaven.com), as prepared for `games-redclay` (its `docs/ASSETS.md` names each scan) |

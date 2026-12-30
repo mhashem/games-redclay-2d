@@ -8,6 +8,7 @@ import plantData from '../data/plants.json';
 import { X, Y, type Lens } from './lens';
 import { thrown } from './mud';
 import { Rig } from './rig';
+import sprites from '../data/sprites.json';
 import { Terrain } from './terrain';
 import { picturesOf, themeOf, type Theme } from './themes';
 
@@ -79,7 +80,7 @@ export class Scene {
 
   /** Pictures of one truck; loaded when it is chosen. */
   async loadTruck(id: string, paint: number): Promise<void> {
-    const base = import.meta.env.BASE_URL + 'art/', names = [`${id}-wheel`, `${id}-wheel-sun`, `${id}-wheel-face`, `${id}-axle0`, `${id}-axle1`, `${id}-body${paint}`, `${id}-body${paint}-sun`, `${id}-body-face`]; const got = await Assets.load(names.map(n => ({ alias: n, src: `${base}${n}.webp` })));
+    const base = import.meta.env.BASE_URL + 'art/', names = [`${id}-wheel`, `${id}-wheel-sun`, `${id}-wheel-face`, `${id}-axle0`, `${id}-axle1`, `${id}-body${paint}`, `${id}-body${paint}-sun`, `${id}-body-face`, ...'well' in (sprites as Record<string, object>)[id] ? [`${id}-well`] : []]; const got = await Assets.load(names.map(n => ({ alias: n, src: `${base}${n}.webp` })));
     for (const n of names) { if (!got[n]) throw new Error(`Missing picture: ${n}`); this.art[n] = got[n]; got[n].source.autoGenerateMipmaps = true; got[n].source.style.mipmapFilter = 'linear'; got[n].source.updateMipmaps(); }
   }
 

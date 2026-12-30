@@ -23,7 +23,8 @@ h1 { font: 400 clamp(44px, 7vw, 88px)/.88 "Saira Stencil One", Impact, sans-seri
 #title #goal { font-size: 17px; } #title #keys { font-size: 15px; max-width: 32em; opacity: .92; } .touch #keys { display: none; }
 
 @media (max-height: 480px) { #title { gap: 7px; padding: 8px 26px; } h1 { font-size: 32px; max-width: none; } #title p { font-size: 15px; max-width: 26em; } #title #goal { font-size: 15px; } #title #keys { display: none; } #tname { font-size: 23px; } #pick button { height: 44px; } .cta { min-height: 46px; padding: 6px 28px; font-size: 21px; } .seg button { padding: 4px 12px; } #specs dd { font-size: 17px; } }
-@media (max-height: 480px) and (orientation: landscape) { #paints { position: absolute; right: 26px; bottom: 8px; } } /* under the truck */
+@media (orientation: landscape) { #paints { position: absolute; right: clamp(16px, 4vw, 48px); bottom: 24px; padding: 2px 6px; border-radius: 26px; background: rgba(12, 30, 18, .72); } } /* on the soil under the truck */
+@media (orientation: landscape) and (max-height: 480px) { #paints { bottom: 6px; } }
 @media (orientation: portrait) { #title { background: linear-gradient(0deg, rgba(12, 30, 18, .96) 42%, rgba(12, 30, 18, .55) 60%, transparent 76%); } }
 
 /* Driving. The middle of the screen belongs to the truck: pedals, levers and switches stand in the two lower corners, the

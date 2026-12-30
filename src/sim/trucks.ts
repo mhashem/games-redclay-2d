@@ -6,7 +6,13 @@ import housings from '../data/housings.json';
 
 export type Range = '2H' | '4H' | '4L';
 export interface AxleData { ifs?: boolean; m: number; I: number; base: number; spring: number; bump: number; rebound: number; up: number; down: number; stop: number; sway: number; shaft: number; blow: number }
-export interface TyreData { size: string; foot: number; od: number; rim: number; road: number; trail: number; floor: number; asphalt: number; bead?: boolean }
+export interface TyreData { size: string; foot: number; od: number; rim: number; road: number; trail: number; floor: number; asphalt: number; bead?: boolean;
+  /** Size class in inches, where makers round the real diameter. */ inch?: number;
+  /** What the tread is good at, against an ordinary tyre: 1 is the same grip. */ tread?: Tread }
+export interface Tread { dirt: number; mud: number; rock: number; snow: number; ice: number }
+/** Springs, dampers and arms as they are seen. Each pair is front, rear. Coil and shock: [ahead of the axle, above the wheel centre] below, [ahead of the axle, height from the zero of `cg`] above.
+ * Arms: [above the wheel centre, how far towards the middle of the truck, height] of the end on the frame. */
+export interface Rods { coilover?: boolean; coil: number[][]; shock: number[][]; lower: number[][]; upper: number[][] }
 export interface TruckData {
   id: string; basedOn?: string; name: string; kind?: string;
   mass: number; sprung: number; I: number[]; Lf: number; Lr: number; cg: number; axleY: number; track: number; R: number; tilt: number; cda: number;
@@ -18,7 +24,7 @@ export interface TruckData {
   swayOff: boolean; atrac: boolean; gradeHold?: boolean; portal?: number; brakes: number[];
   half: number[]; paints?: string[]; medals2D?: number[]; hull?: number[][];
   /** Tail lamps, in the axes of the hull, where they are not at the very end of the picture. */
-  lamps?: number[];
+  lamps?: number[]; rods?: Rods;
 }
 /** The round housing in the middle of a live axle: metres right of the middle, radius, above the wheel centre. */
 export interface Housing { x: number; r: number; up: number }

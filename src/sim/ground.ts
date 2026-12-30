@@ -28,7 +28,7 @@ export interface Surface {
   height(s: number, l: number): number;
   stone(s: number, l: number): number;
   wet(s: number): number;
-  grip(s: number): number;
+  grip(s: number): number; cold?(s: number): number;
   /** How loose the soil is, and how much of it is bare rock, where that does not follow from the grip. */
   loose?(s: number): number;
   hard?(s: number): number;
@@ -105,6 +105,8 @@ export class Ground implements Surface {
   height(s: number, l: number): number { return this.used ? this.fresh(s, l) - this.print(s, l) : this.fresh(s, l); }
   wet(s: number): number { return this.course.wet(s); }
   grip(s: number): number { return this.course.grip(s); }
+  /** 1 on packed snow, 2 on ice, for the tread of the tyres. */
+  cold(s: number): number { return this.course.name !== 'snow' ? 0 : this.course.grip(s) < 0.4 ? 2 : 1; }
   loose(s: number): number { return this.course.loose?.(s) ?? 1 - this.course.grip(s); }
   soft(s: number): number { return this.course.soft?.(s) ?? 0; }
   hard(s: number): number { return this.course.hard?.(s) ?? 0; }

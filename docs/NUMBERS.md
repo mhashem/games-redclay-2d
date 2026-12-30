@@ -13,24 +13,18 @@ Truck numbers live in `src/data/trucks.json` and `src/data/own-trucks.json`; `do
 **Mud** (how much sticks, dries and washes off): our own estimates, for the picture only.
 
 ## Clash Monster (`src/data/own-trucks.json`)
-Measured after the four-door Wrangler Rubicon with the 2.0 turbo and the automatic, once with its hard top on the standard 33-inch tyres, once without roof on the factory 35-inch package. `tests/clash.test.ts` holds the data, the standing truck and the picture to the published numbers.
+Both are measured after the four-door Wrangler Rubicon with the 2.0 turbo and the automatic. **Hard top:** the factory's own version on 35-inch tyres. **Caged:** the same car as people build it for rocks: no roof, roll cage, strong axles, coil-overs on long arms, 40-inch mud tyres. `tests/clash.test.ts` holds data, standing truck and picture to the published numbers.
 
-**Published by the maker** ([data sheet 2026](https://s3.amazonaws.com/chryslermedia.iconicweb.com/mediasite/specs/2026_JP_Wrangler_SPl4u58u77eeicb0t51n2lc8s5fg.pdf)):
-| | Hard top | Caged |
-| --- | --- | --- |
-| Wheelbase | 3,008 mm | 3,008 mm |
-| Length with the spare, width | 4,785 and 1,877 mm | 4,890 and 2,014 mm |
-| Height | 1,868 mm | 1,918 mm with the hard top; without it the cage ends 2 to 3 cm lower (estimated) |
-| Overhang front, rear | 742, 1,036 mm | 742, 1,140 mm (from the length) |
-| Track | 1,636 mm | 1,699 mm |
-| Ground clearance | 274 mm | 328 mm |
-| Approach, breakover, departure | 43.9, 22.6, 37 degrees | 47.4, 26.7, 40.4 degrees |
-| Tyre | LT285/70R17 | LT315/70R17 |
-| Axle ratio, crawl ratio | 4.10, 77.2 to 1 | 4.56, 85.9 to 1 |
+**Published by the maker** ([data sheet 2026](https://s3.amazonaws.com/chryslermedia.iconicweb.com/mediasite/specs/2026_JP_Wrangler_SPl4u58u77eeicb0t51n2lc8s5fg.pdf)), hard top: wheelbase 3,008 mm, length with the spare 4,890, width 2,014, height 1,918, front overhang 742, track 1,699, ground clearance 328 mm; approach, breakover and departure 47.4, 26.7 and 40.4 degrees; tyre LT315/70R17; axles 4.56, crawl ratio 85.9 to 1. For both: 270 hp at 5,250 rpm, 400 Nm at 3,000 rpm; gears 4.71, 3.13, 2.10, 1.67, 1.28, 1.00, 0.84, 0.67, reverse 3.30; low range 4.0 to 1; 2H, 4H, 4L; lockers rear and front; a sway bar that disconnects. The standard truck on 33-inch tyres weighs 2,105 kg, 53% of it in front.
 
-Both: 270 hp at 5,250 rpm, 400 Nm at 3,000 rpm; gears 4.71, 3.13, 2.10, 1.67, 1.28, 1.00, 0.84, 0.67, reverse 3.30; low range 4.0 to 1; 2H, 4H, 4L; lockers rear and front; sway bar that disconnects; hill descent; 2,105 kg, 53% in front, to which a driver of 75 kg is added.
+**Published by others**
+- Tyres: 315/70R17 34.4 in and 62 lb, "35-inch" by class ([list](https://www.tiresize.com/tires/BFGoodrich/All-Terrain-TA-KO2-315-70R17.htm)); 40x13.50R17 39.5 in and 90 lb ([list](https://tiresize.com/tires/BFGoodrich/Mud-Terrain-TA-KM3-40X13.50R17.htm)).
+- Caged, the pattern: 60-class axles, 40-inch tyres on 17-inch beadlocks, 2.5-inch dampers with reservoirs, three arms and a track bar ([a well-known build](https://www.jk-forum.com/articles/monster-machines-genright-terremoto/)). Travel 11.5 to 12 in with 3 to 4.5 in of lift ([coil-over kit](https://www.quadratec.com/p/evo-manufacturing/enforcer-pro-nv2514-coil-over-lift-kits-jeep-wrangler-jl)): ours has 30 cm and 10 cm. Axle ratio 5.13, "5.13 or 5.38" for 40s ([owners](https://www.jeepgladiatorforum.com/forum/threads/dana-60s-for-40-inch-tires-questions.26143/latest)).
+- Pressures of 10 to 15 psi on rock, 6 to 8 with beadlocks ([guide](https://metalcloak.com/blog/airing-down-101)).
+- Road test of the standard truck: 60 mph in 8.0 s, quarter mile in 16.2 s at 83.2 mph ([list of road tests](https://www.0-60specs.com/jeep/wrangler-0-60-times)). Ours, put back on standard wheels and axles: 7.8 s, 16.2 s at 86 mph.
 
-**Published by others:** tyre diameter 32.8 and 34.4 in, weight 50 and 62 lb ([285](https://tiresize.com/tires/BFGoodrich/All-Terrain-TA-KO2-285-70R17.htm), [315](https://www.tiresize.com/tires/BFGoodrich/All-Terrain-TA-KO2-315-70R17.htm)); 0 to 60 mph in 8.0 s and the quarter mile in 16.2 s at 83.2 mph ([list of road tests](https://www.0-60specs.com/jeep/wrangler-0-60-times)). Ours: 7.8 s, 16.2 s at 86 mph.
-**Measured by a spring maker:** springs 123 to 128 lb/in in front and 172 to 176 at the rear, with the 2-inch lift 131 to 133 and 180 to 182 ([forum post](https://www.jlwranglerforums.com/forum/threads/spring-rates.16491/post-1005446)).
-**Estimated:** damping, travel, height of the balance point, resistance to turning, weight of the axles and of the caged version, air drag, what axles can take, grip and pressures of the tyres, brakes (176 ft from 70 mph), torque between the two published points, torque held back at the start (`launch`, set so that the road test fits), engine inertia.
+**Measured by a spring maker**, hard top: 131 to 133 lb/in in front, 180 to 182 at the rear, for the springs with a lift ([forum post](https://www.jlwranglerforums.com/forum/threads/spring-rates.16491/post-1005446)).
+
+**Estimated:** weight of both versions (standard truck, plus tyres, lift, axles, cage, bumpers, less roof and half doors, plus a driver of 75 kg: 2,220 and 2,470 kg, 52% in front with the driver); travel of the hard top; rates of the coil-overs (28,000 and 26,000 N/m); damping; height of the balance point (0.77 and 0.84 m); resistance to turning; weight and strength of the axles; track, width, length and height of the caged one (its cage ends at 1.99 m); air drag; brakes; torque between the two published points and at the start (`launch`, set so that the road test fits); engine inertia; grip on asphalt.
+**Tread** (`tyre.tread`), estimated: against an ordinary tyre the all-terrain tread has 97% of the grip in mud and 105% on packed snow; the mud tread 112% in mud, 106% on rock, 93% on snow, 85% on ice. The direction follows tyre tests, the size is ours.
 **Not as in the real one:** 4L engages below 8.6 km/h as in the other trucks; the real one asks for 3 to 5 km/h. The full-time 4WD Auto mode is left out, because the lever has 2H, 4H and 4L.

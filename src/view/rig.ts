@@ -6,6 +6,7 @@ import type { TruckSpec } from '../sim/trucks';
 import sprites from '../data/sprites.json';
 import { X, Y, type Lens } from './lens';
 import { COLS, Mud, ROWS, SECTORS } from './mud';
+import { rods, type Point } from './rods';
 import type { Theme } from './themes';
 
 type Box = [number, number, number, number];
@@ -72,16 +73,34 @@ export class Rig {
     for (const a of [0, 1]) { const q = this.boxes[`axle${a}`]; if (!q) continue; const s = this.axles[a] = new Sprite(art[`${id}-axle${a}`]); s.position.set(q[0], -q[1]); s.width = q[2]; s.height = q[3]; }
     this.light = lamp(look); const T = (s: string) => art[`${id}-body${s}`].source;
     this.skin = new Mesh({ geometry: new MeshGeometry({ positions: new Float32Array([b[0], -b[1], b[0] + b[2], -b[1], b[0] + b[2], -b[1] + b[3], b[0], -b[1] + b[3]]), uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) }), shader: Shader.from({ gl: { vertex: VERT, fragment: FRAG(false) }, resources: { light: this.light, uSky: T(`${paint}`), uSunny: T(`${paint}-sun`), uFace: T('-face'), uMud: this.map, uClay: art.clay.source, uGrit: art.grit.source } }) });
-    const liner = this.liner = new Sprite(wells(art[`${id}-body${paint}`], b, sp)); liner.position.set(b[0], -b[1]); liner.width = b[2]; liner.height = b[3];
+    const w = this.boxes.well, q = w ?? b, liner = this.liner = new Sprite(w ? art[`${id}-well`] : wells(art[`${id}-body${paint}`], b, sp)); liner.position.set(q[0], -q[1]); liner.width = q[2]; liner.height = q[3];
+    if (w) { const k = look.air.slice(0, 3).map((v, i) => v + 0.28 * look.sun[i]), l = k.map(v => Math.round(v / Math.max(...k) * 255)); this.springs.tint = liner.tint = l[0] << 16 | l[1] << 8 | l[2]; } // they lie in the shade: light of the sky, and a little of the sun from the ground
     this.body.addChild(liner, ...this.axles.filter(a => a !== null), this.springs, this.skin, this.glow);
   }
   /** Gives back what a new rig does not reuse. */
   destroy(): void {
-    this.liner.texture.destroy(true); // drawn for this truck alone
+    if (!this.boxes.well) this.liner.texture.destroy(true); // drawn for this truck alone
     for (const m of [this.skin, ...this.tyres.map(t => t.mesh)]) { const { geometry, shader } = m; m.removeFromParent(); m.destroy(); geometry.destroy(true); shader?.destroy(); }
     for (const o of [this.wheels, this.body]) o.destroy({ children: true }); this.map.destroy();
   }
 
+  /** Coil, damper and arms of one axle, just as long and as steep as the simulation has them. */
+  private arms(a: number, d: number): void {
+    const g = this.springs, r = rods(this.sp, a, d), over = !!this.sp.rods!.coilover;
+    /** A round bar lit from above: dark edge, colour, a bright line on the side of the light. */
+    const bar = (p: Point, q: Point, w: number, dark: number, mid: number, light: number) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = -(q[1] - p[1]) / l, ny = (q[0] - p[0]) / l, k = (ny > 0 || ny === 0 && nx > 0 ? 1 : -1) * w * 0.24; for (const [o, width, color] of [[0, w, dark], [k * 0.3, w * 0.72, mid], [k, w * 0.20, light]]) g.moveTo(p[0] + nx * o, -(p[1] + ny * o)).lineTo(q[0] + nx * o, -(q[1] + ny * o)).stroke({ width, color, cap: 'round' }); };
+    const disc = (p: Point, R: number, color: number) => { g.poly(Array.from({ length: 36 }, (_, i) => i % 2 ? -p[1] + R * Math.sin((i - 1) * Math.PI / 18) : p[0] + R * Math.cos(i * Math.PI / 18))).fill(color); }, eye = (p: Point, R: number) => { disc(p, R, 0x1a1a1a); disc(p, R * 0.72, 0x6d6f70); disc(p, R * 0.34, 0x222222); }, at = (p: Point, q: Point, k: number): Point => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+    for (const [p, q] of [r.upper, r.lower]) { bar(p, q, over ? 0.062 : 0.052, 0x141414, over ? 0x5d6163 : 0x2f3031, over ? 0xb9bfc2 : 0x707375); eye(p, 0.045); eye(q, 0.042); }
+    // Damper: a body that hangs from the frame, a bright rod that slides in it
+    const damper = (p: Point, q: Point, w: number, dark: number, mid: number, light: number) => { bar(p, at(p, q, 0.62), w * 0.40, 0x55595c, 0xc9ced1, 0xffffff); bar(at(p, q, 0.42), q, w, dark, mid, light); eye(p, w * 0.42); };
+    if (!over) damper(...r.shock, 0.060, 0x4a3206, 0xb9801a, 0xf0c668); else { bar(...r.shock, 0.066, 0x10233d, 0x2b5f9e, 0x8fb9e6); for (const k of [0.16, 0.84]) bar(at(...r.shock, k - 0.02), at(...r.shock, k + 0.02), 0.076, 0x16181a, 0x4b5054, 0x9aa1a5); } // or the reservoir of the coil-over
+    // Coil: the far half of every turn first, then the damper inside it, then the near half
+    const [p, q] = r.coil, l = Math.hypot(q[0] - p[0], q[1] - p[1]), ux = (q[0] - p[0]) / l, uy = (q[1] - p[1]) / l, R = over ? 0.062 : 0.070, n = over ? 10 : 8, on = (k: number, side: number): Point => [p[0] + ux * l * k - uy * R * side, p[1] + uy * l * k + ux * R * side];
+    for (let i = 0; i < n; i++) { const A = on((i + 0.5) / n, 1), B = on((i + 1) / n, -1); g.moveTo(A[0], -A[1]).lineTo(B[0], -B[1]).stroke({ width: 0.026, color: 0x0f0f10 }); }
+    if (over) { bar(p, at(p, q, 0.5), 0.028, 0x55595c, 0xc9ced1, 0xffffff); bar(at(p, q, 0.36), q, 0.066, 0x2a2c2e, 0x8b9094, 0xe2e6e8); }
+    const wire = over ? [0x17181a, 0x55595d, 0xd2d7da] : [0x101011, 0x3a3d40, 0xa4aaae]; for (let i = 0; i < n; i++) { const A = on(i / n, -1), B = on((i + 0.5) / n, 1); bar(A, B, 0.030, wire[0], wire[1], wire[2]); }
+    for (const k of [0, 1]) bar(on(k, -1.25), on(k, 1.25), 0.026, 0x141414, 0x44474a, 0x8c9195); // plates the coil sits between
+  }
   /** A place on the screen's world as the bodywork sees it: metres ahead of and above the balance point. */
   local(t: Truck, s: number, y: number): [number, number] { const c = Math.cos(t.pitch), q = Math.sin(t.pitch), a = s - t.s, b = y - t.y; return [a * c + b * q, -a * q + b * c]; }
 
@@ -98,7 +117,8 @@ export class Rig {
     lit(this.light, t.pitch); if (this.mud.changed) { this.map.update(); this.mud.changed = false; }
     this.body.position.set(X(c, t.s + ds), Y(c, t.y + dy)); this.body.rotation = -t.pitch; this.body.scale.set(z); this.springs.clear();
     for (const a of [0, 1]) {
-      const A = t.axles[a], xa = a ? -P.LrS : P.LfS, spr = this.axles[a]; if (spr) { spr.y = -this.boxes[`axle${a}`][1] - A.d; spr.tint = 0xb8b0a4; }
+      const A = t.axles[a], xa = a ? -P.LrS : P.LfS, spr = this.axles[a]; if (spr) { spr.y = -this.boxes[`axle${a}`][1] - A.d; spr.tint = P.rods ? this.liner.tint : 0xb8b0a4; }
+      if (P.rods) { this.arms(a, A.d); continue; }
       // Coil and damper, as long as the simulation has them
       const foot = P.axleY - P.cgS + A.d + (P.portal ?? 0), top = P.axleY - P.cgS + P.R * 0.98, x = xa + (a ? 0.10 : -0.08), n = 7, w = 0.062;
       this.springs.moveTo(x + 0.13, -foot + 0.06).lineTo(x + 0.05, -top).stroke({ width: 0.055, color: 0x1c1a18 }).moveTo(x + 0.10, -(foot + (top - foot) * 0.45)).lineTo(x + 0.05, -top).stroke({ width: 0.026, color: 0x8f8a7e });
@@ -106,7 +126,7 @@ export class Rig {
     }
     this.glow.clear(); const [lx, ly] = P.lamps ? [P.lamps[0] + P.back, P.lamps[1] - P.cgS] : [this.boxes.body0[0] + 0.12, P.axleY - P.cgS + 0.78];
     if (t.dir > 0 && t.stop > 0.05) for (const [r, al] of [[0.30, 0.10], [0.17, 0.22], [0.07, 0.8]]) this.glow.circle(lx, -ly, r).fill({ color: 0xff2a12, alpha: al });
-    if (t.dir < 0) for (const [r, al] of [[0.24, 0.10], [0.06, 0.8]]) this.glow.circle(lx + 0.01, -ly + 0.12, r).fill({ color: 0xfff3da, alpha: al });
+    if (t.dir < 0) for (const [r, al] of [[0.24, 0.10], [0.06, 0.8]]) this.glow.circle(lx + 0.01, -ly + 0.14, r).fill({ color: 0xfff3da, alpha: al });
   }
 }
 /** Which spots of the mud map are bodywork, read once from the picture's own outline. */
