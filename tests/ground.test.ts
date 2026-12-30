@@ -62,3 +62,9 @@ describe('the ground', () => {
     for (const [s, l] of [[-5, 0], [1290, 0], [500, 20]]) expect(g.print(s, l)).toBe(0);
   });
 });
+
+test('every trunk the player sees lies where the tyres feel a bump: three on the trail, a whole road of them in the snow, none in the race', () => {
+  const trail = new Ground('trail', true), snow = new Ground('snow', true); expect(trail.logs()).toHaveLength(3); expect(snow.logs().length).toBeGreaterThan(20); expect(new Ground('race', true).logs()).toEqual([]);
+  for (const g of [trail, snow]) for (const [s, r] of g.logs()) expect(g.height(s, 0), `trunk at ${s}`).toBeGreaterThan((g.height(s - 0.33, 0) + g.height(s + 0.33, 0)) / 2 + r * 0.1);
+});
+

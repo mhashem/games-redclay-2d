@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import type { Game } from '../../src/sim/game';
 import type { Mud } from '../../src/view/mud';
 import { player } from '../player';
+import { COVER, note, start, stop } from './lines';
 
 interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string }[]; view: string; app: { render: () => void }; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; boxes: Record<string, number[]> }; lens: { zoom: number } }
 declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
@@ -28,6 +29,7 @@ const picture = async (p: Page, file: string) => { await p.waitForTimeout(600); 
 const autodrive = async (p: Page) => { await p.evaluate(`(() => { const g = window.redclay.game, m = { gas: 0, still: 0, back: 0 }, player = ${player.toString()}; if (g.trail) while (g.truck.psi > g.sp.tyre.trail) g.stepTyres(); let n = 0;
   while (g.phase !== 'done' && n++ < 120 * 900) { g.step(player(g, m)); g.events.splice(0, g.events.length, ...g.events.filter(e => e.type === 'done')); } })()`); };
 
+if (COVER) { test.beforeEach(({ page }) => start(page)); test.afterEach(({ page }) => stop(page)); }
 let errors: string[] = [];
 test.beforeEach(async ({ page }) => { errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); });
 const open = async (page: Page, save?: object) => { if (save) await page.addInitScript(o => { if (!localStorage.getItem('red-clay-run-2d')) localStorage.setItem('red-clay-run-2d', JSON.stringify(o)); }, save); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await drawing(page, false); };
@@ -125,12 +127,19 @@ test('a land that fails to load after the player chose another one does not dist
   test.skip(info.project.name !== 'in-app-phone'); await page.route('**/art/desert-near.webp', async r => { await new Promise(f => setTimeout(f, 1500)); await r.abort(); }); await open(page, { course: 'trail', truck: 0 }); await page.click('[data-c=desert]'); await page.click('[data-c=trail]'); await expect(page.locator('#go')).toBeEnabled(); await page.click('#go'); await page.waitForTimeout(2200); const a = (await state(page)).time; await expect.poll(async () => (await state(page)).time).toBeGreaterThan(a + 0.5); expect((await state(page)).course).toBe('trail');
 });
 
+test('the game tells a player what happened: a snapped axle, a checkpoint with the gap to the best run, sound off and on', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 0, 'race:ridge': { time: 190, stars: 0, tows: 0, medal: 2, splits: [30, 70, 110, 150, 190] } }); await page.click('#go'); await page.click('#mute'); await expect(page.locator('#mute')).toHaveAttribute('aria-pressed', 'false'); await page.click('#mute'); await expect(page.locator('#mute')).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => { const g = window.redclay.game, o = g.ground.course.obs.find(o => o.kind === 'side')!; g.passed = g.ground.course.obs.indexOf(o); for (let run = 0; run < 12 && !g.truck.broken.includes(true); run++) { g.truck.place(o.s - o.half - 14 - run); for (let i = 0; i < 120 * 15 && g.truck.s < o.s + o.half - 3 && !g.truck.broken.includes(true); i++) g.step({ gas: 1, brake: 0, hand: false }); } g.events.splice(0, g.events.length, ...g.events.filter(e => e.type === 'break').slice(0, 1)); });
+  await expect(page.locator('#toast')).toHaveText(/The (front|rear) axle snapped: too (hard a hit|much gas)/); await expect(page.locator('#verdict')).toHaveText('Snapped'); await page.click('#rescue'); await expect(page.locator('#toast')).toHaveText(/^Winched back\. \w/); await until(page, g => !g.truck.broken.includes(true));
+  await page.click('#pause'); await page.click('#phome'); await page.click('[data-c=race]'); await expect(page.locator('#go')).toHaveText('Drive'); await page.waitForFunction(() => window.redclay.game.course === 'race'); await page.click('#go'); await until(page, g => g.phase === 'drive'); await page.evaluate(() => { const g = window.redclay.game; g.time = 33; g.truck.place(502); }); await expect(page.locator('#toast')).toHaveText(/^\+3\.\d s$/); await page.evaluate(() => { const g = window.redclay.game; g.time = 65; g.truck.place(979); }); await expect(page.locator('#toast')).toHaveText(/^−[45]\.\d s$/); expect(errors).toEqual([]);
+});
+
 test('leaving the page pauses the drive', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone'); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await expect(page.locator('#phead')).toHaveText('Paused');
 });
 
 test('a player whose connection drops sees a message and a retry button that works', async ({ page }, info) => {
-  test.skip(!['small-phone', 'laptop'].includes(info.project.name)); let down = true; await page.route('**/art/near.webp', r => down ? r.abort() : r.continue()); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Retry', { timeout: 60_000 }); await expect(page.locator('#goal')).toContainText('did not load'); down = false; await page.click('#go'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 });
+  test.skip(!['small-phone', 'laptop'].includes(info.project.name)); let down = true; await page.route('**/art/near.webp', r => down ? r.abort() : r.continue()); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Retry', { timeout: 60_000 }); await expect(page.locator('#goal')).toContainText('did not load'); await note(page); down = false; await page.click('#go'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 });
 });
 
 test('the game works when the browser blocks storage', async ({ page }, info) => {

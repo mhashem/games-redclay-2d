@@ -11,7 +11,10 @@
     "test": "vitest run",
     "ci": "npm run check && npm test && npm run build",
     "test:ui": "playwright test",
-    "art": "python3 tools/art/jungle.py ../games-redclay/web/img public/art"
+    "art": "python3 tools/art/jungle.py ../games-redclay/web/img public/art",
+    "cover": "vitest run --exclude 'tests/finish-*' --exclude '**/node_modules/**' --testTimeout 120000 --coverage.enabled",
+    "cover:ui": "vite build --sourcemap && COVER=1 playwright test --project=laptop --project=phone && node tools/lines.mjs",
+    "sanity": "vite build && playwright test -c playwright.sanity.config.ts"
   },
   "engines": {
     "node": ">=22"
@@ -19,7 +22,9 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "esbuild": "^0.28.2",
+    "monocart-coverage-reports": "^3.3.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

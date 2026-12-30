@@ -100,3 +100,10 @@ The first and the last correction work in the game only (`planar`); with the fir
 A snapped axle leaves the drive to the other one in 4H and 4L.
 
 **What stays simplified:** the feelers of a tyre read an even slope up to a degree too flat, so trucks climb up to two degrees steeper than the law on slippery ground; this comes from the specified contact and all its targets rest on it. One axle never turns left against right, so there is no binding in bends on dry road in 4H. Engine drag follows one formula for all engines. The size of grip on clay, mud, sand and snow is estimated.
+
+## After fifteen whole games (30 December)
+Fifteen games with different trucks, lands, screens and ways of driving showed these faults, now corrected:
+- **The winch came too late** for a truck that rolls to and fro in a hole: up to 85 seconds. Twelve seconds of pedal without getting a metre further are now enough.
+- **The winch gave no advice.** Five of the fifteen players hung at the same place for the rest of the game, though each obstacle can be passed. After a winch the game now says what to change, and something else each time in a row: range, tyres, run-up or more gas.
+- **After a winch the truck was off the screen** for a moment. The camera now goes there at once.
+- **Bare rock ended in a wall, ice in a blue line down to the bottom, and the bridge in thin stripes.** Rock and ice now run out in a wedge.

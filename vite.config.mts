@@ -17,5 +17,7 @@ export default defineConfig({
   base: './',
   plugins: [untouched()],
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
-  test: { include: ['tests/**/*.test.ts'], testTimeout: 180_000, reporters: ['default'] }
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 180_000, reporters: ['default'],
+    // `npm run cover`: every line of the simulation and of the mud has to run in a test. The drawing is measured in the browser, `npm run cover:ui`
+    coverage: { provider: 'v8', include: ['src/sim/**/*.ts', 'src/view/mud.ts'], exclude: ['**/*.d.ts'], reporter: ['text'], reportsDirectory: 'coverage/sim', thresholds: { lines: 100, statements: 98 } } }
 });

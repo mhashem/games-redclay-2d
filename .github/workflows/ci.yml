@@ -22,6 +22,19 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+  lines:
+    name: Every line runs in a test
+    needs: sim
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run cover
+      - run: npm run cover:ui
   ui:
     name: Play in a browser (${{ matrix.screen }})
     needs: sim

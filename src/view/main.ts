@@ -73,7 +73,7 @@ function hear(e: GameEvent): void {
     case 'break': sound.snap(); scene.hit(0.1); hud.toast(`The ${e.axle ? 'rear' : 'front'} axle snapped: ${e.why === 'blow' ? 'too hard a hit' : 'too much gas'}`, true); break;
     case 'cleared': sound.passed(); hud.toast(e.cost > 0.005 ? `${e.name} cleared, it cost ${Math.ceil(e.cost * 100)}% of an axle` : `${e.name} cleared`, e.cost > 0.005); break;
     case 'checkpoint': sound.passed(); hud.toast(e.gap === null ? `Checkpoint ${game.passed}: ${clock(game.time)}` : `${e.gap < 0 ? '−' : '+'}${Math.abs(e.gap).toFixed(1)} s`, e.gap !== null && e.gap > 0); break;
-    case 'towed': sound.clunk(); hud.toast(game.trail ? 'Winched back, axles repaired' : 'Back on the road'); break; case 'done': sound.finish(); doneIn = 1.4; break;
+    case 'towed': sound.clunk(); hud.toast(game.trail ? `Winched back. ${e.tip}` : 'Back on the road', false, 3.4); break; case 'done': sound.finish(); doneIn = 1.4; break;
   }
 }
 /** Milliseconds: physics for 1/60 s of game time, and laying out one picture. */

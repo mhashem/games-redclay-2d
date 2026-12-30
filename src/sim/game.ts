@@ -9,7 +9,7 @@ export type { CourseName };
 export type Phase = 'count' | 'drive' | 'done';
 export interface Pedals { gas: number; brake: number; hand: boolean }
 export interface Best { time: number; stars: number; tows: number; medal: number; splits: number[] }
-export type GameEvent = TruckEvent | { type: 'count'; left: number } | { type: 'go' } | { type: 'cleared'; name: string; cost: number } | { type: 'checkpoint'; gap: number | null } | { type: 'done' } | { type: 'towed' } | { type: 'say'; text: string; bad?: boolean };
+export type GameEvent = TruckEvent | { type: 'count'; left: number } | { type: 'go' } | { type: 'cleared'; name: string; cost: number } | { type: 'checkpoint'; gap: number | null } | { type: 'done' } | { type: 'towed'; tip: string } | { type: 'say'; text: string; bad?: boolean };
 
 export const NAMES: Record<string, [string, string]> = {
   climb: ['Loose climb', 'Steady gas, do not let the tyres dig'], ruts: ['Deep ruts', 'Crawl through, one axle at a time'], logs: ['Fallen trunks', 'One axle at a time'],
@@ -20,6 +20,10 @@ export const NAMES: Record<string, [string, string]> = {
   stairs: ['Rock stairs', 'Creep up, one step at a time'], gully: ['Three gullies', 'Down slowly, up with steady gas'], slab: ['Slickrock slab', 'Low range, steady gas'], washout: ['Washout', 'The road has sunk, creep in'], potholes: ['Potholes', 'Slow, let the springs work']
 };
 export const CHECKPOINTS = [501, 978, 1454, 1931];
+/** Obstacles that a slow truck cannot pass however well it grips. */
+const MOMENTUM = new Set(['climb', 'bog', 'dune', 'sand', 'drift', 'slab', 'drop']);
+/** Seconds of pedal without getting a metre further, for a truck that rolls to and fro in a hole. */
+export const BARREN = 12;
 export const STUCK_AFTER = 2.2, STUCK_BELOW = 0.12, PULL_BACK = 9;
 const RANK: Record<Range, number> = { '2H': 0, '4H': 1, '4L': 2 };
 
@@ -35,6 +39,10 @@ export class Game {
   locks = 0; crawl = 0; manual = false;
   events: GameEvent[] = [];
   private before = [1, 1]; private moving = 0; private anchor = -99; private idle = 0; private readonly psiSteps: number[];
+  /** Furthest place reached, and seconds of pedal since the truck last got a metre further. */
+  private furthest = -99; private barren = 0;
+  /** Which obstacle the last winch was for, and how often in a row. */
+  private towedAt = -1; private towedTimes = 0;
 
   constructor(readonly course: CourseName, readonly sp: TruckSpec, readonly best: Best | null = null, ground?: Ground) {
     this.ground = ground ?? new Ground(course, true); this.ground.heal();
@@ -92,13 +100,21 @@ export class Game {
   /** What the obstacle under the truck has cost so far: the most either axle lost. */
   private charge(): number { const t = this.truck, lost = Math.max(0, ...t.health.map((h, a) => this.before[a] - h)); this.before = [...t.health]; return this.costs[this.passed] = (this.costs[this.passed] ?? 0) + lost; }
 
+  /** What a friend beside the road would say after a winch: another piece of advice each time in a row, as far as it applies. */
+  private tip(): string {
+    const o = this.trail ? this.ground.course.obs[this.passed] : undefined; if (!o) return ''; const t = this.truck, asked = t.nextRange ?? t.range, need = o.need as Range, tips: string[] = [];
+    this.towedTimes = this.towedAt === this.passed ? this.towedTimes + 1 : 0; this.towedAt = this.passed;
+    if (RANK[asked] < RANK[need]) tips.push(`Try ${need}`); if (t.psi > this.sp.tyre.trail + 0.5) tips.push('Let air out of the tyres');
+    tips.push(MOMENTUM.has(o.kind) ? 'Take a run-up and stay on the gas' : 'Push harder over the edge', 'Back up, then go faster'); return tips[this.towedTimes % tips.length];
+  }
+
   /** Winch on the trail, back on the road in the race. */
   rescue(): void {
     if (this.phase !== 'drive' || !this.help) return;
     const t = this.truck, c = this.ground.course; let to = Math.max(c.START, t.s - PULL_BACK);
     if (this.trail) { const o = c.obs[this.passed]; if (o && t.s > o.s - o.half - PULL_BACK) to = Math.max(c.START, o.s - o.half - PULL_BACK); this.charge(); t.repair(); this.before = [1, 1]; this.tows++; }
     else to = Math.max(c.START, t.s - 4);
-    t.place(to); t.events.length = 0; this.stuck = this.idle = 0; this.help = false; this.crawl = 0; this.loose.wake(to); this.events.push({ type: 'towed' });
+    t.place(to); t.events.length = 0; this.stuck = this.idle = this.barren = 0; this.furthest = to; this.help = false; this.crawl = 0; this.loose.wake(to); this.events.push({ type: 'towed', tip: this.tip() });
   }
 
   // ---------- One step of 1/120 s ----------
@@ -117,8 +133,9 @@ export class Game {
     this.stuck = pressing && Math.abs(t.v) < STUCK_BELOW && t.changing <= 0 || tipped && still ? this.stuck + dt : 0;
     // A truck that shakes in place against a log or a wall is stuck too, though it never stands still: 5 s of pedal within 30 cm
     if (Math.abs(t.s - this.anchor) > 0.3 || t.changing > 0) { this.anchor = t.s; this.idle = 0; } else if (pressing) this.idle += dt;
+    if (t.s > this.furthest + 1) { this.furthest = t.s; this.barren = 0; } else if (pressing) this.barren += dt;
     this.moving = Math.abs(t.v) > 0.3 && !tipped ? this.moving + dt : 0;
-    this.help = snapped || (this.help ? (this.moving < 0.5 || this.idle > 1) && Math.abs(t.v) < 3 : this.stuck >= STUCK_AFTER || this.idle >= 5);
+    this.help = snapped || (this.help ? (this.moving < 0.5 || this.idle > 1 || this.barren >= BARREN) && Math.abs(t.v) < 3 : this.stuck >= STUCK_AFTER || this.idle >= 5 || this.barren >= BARREN && Math.abs(t.v) < 1);
 
     const c = this.ground.course, rear = t.s - this.sp.LrS;
     if (this.trail) {
