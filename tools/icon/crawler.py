@@ -137,10 +137,26 @@ door(-1); door(1)
 slab([(.90, -.52, 1.36), (1.84, -.38, 1.29), (1.84, .38, 1.29), (.90, .52, 1.36)], .018, YELLOW, .01); slab([(.90, -.16, 1.382), (1.84, -.12, 1.312), (1.84, .12, 1.312), (.90, .16, 1.382)], .006, BLUE, 0); slab([(1.35, -.448, 1.348), (1.84, -.378, 1.312), (1.84, -.13, 1.312), (1.35, -.14, 1.348)], .006, WHITE, 0)
 slab([(-1.14, -.62, 1.62), (-1.14, -.62, 1.34), (-.80, -.62, 1.34), (-.80, -.62, 1.62)], .012, WHITE); words('4L', (-.97, -.634, 1.48), .27, BLACK, (math.pi / 2, 0, 0), 'st.ttf')
 
+# A full-face helmet: shell, chin bar, a visor that wraps round the front, and a stripe; `yaw` turns the head
+def helmet(at, r, yaw):
+    M = Matrix.Translation(at) @ Matrix.Rotation(yaw, 4, 'Z')
+    def shell(grow, m, keep, nu=96, nv=64):
+        v, f = [], []; form = lambda a, e: Vector((r * grow * math.cos(a) * math.cos(e) * (1.10 + .13 * max(0, math.cos(a)) * max(0, min(1, (-e - .05) * 2.2))), r * grow * math.sin(a) * math.cos(e) * .90, r * grow * math.sin(e) * (1.0 if e > 0 else 1.12)))
+        for j in range(nv + 1):
+            for i in range(nu): v.append(M @ form(2 * math.pi * i / nu, -1.05 + (math.pi / 2 + 1.05) * j / nv))
+        for j in range(nv):
+            for i in range(nu):
+                a = (2 * math.pi * (i + .5) / nu + math.pi) % (2 * math.pi) - math.pi; e = -1.05 + (math.pi / 2 + 1.05) * (j + .5) / nv
+                if keep(a, e): f.append((j * nu + i, j * nu + (i + 1) % nu, (j + 1) * nu + (i + 1) % nu, (j + 1) * nu + i))
+        mesh('helmet', v, f, m, True)
+    window = lambda a, e, g=0: abs(a) < 1.42 + g and -.20 - g < e < .40 + g - .10 * abs(a)
+    shell(1.0, WHITE, lambda a, e: True); shell(1.012, BLACK, lambda a, e: window(a, e, .07)); shell(1.022, VISOR, window)
+    shell(1.010, BLUE, lambda a, e: not window(a, e, .07) and .55 < e < .80); shell(1.010, YELLOW, lambda a, e: not window(a, e, .07) and .86 < e < .98); shell(1.010, BLACK, lambda a, e: abs(a) < .5 and -.62 < e < -.45)
+
 # ---------- Inside: seats, driver, engine, fans ----------
 for y in (-.26, .26):
     box((-.30, y, 1.02), (.46, .42, .14), BLACK, bev=.04); box((-.50, y, 1.34), (.13, .42, .62), BLACK, (0, -.18, 0), .05); box((-.56, y, 1.70), (.11, .26, .20), BLACK, (0, -.18, 0), .04)
-D = -.26; ball((-.33, D, 1.36), .20, NAVY, (.85, 1, 1.35)); ball((-.27, D, 1.75), .152, WHITE, (1.10, .92, 1.0)); ball((-.175, D - .012, 1.765), .112, VISOR, (.80, 1.22, .58)); ball((-.165, D, 1.66), .080, WHITE, (1.05, 1.25, .75)); rod((-.40, D - .10, 1.70), (-.22, D - .142, 1.665), .012, RED); tube([(-.30, D - .17, 1.52), (-.06, D - .20, 1.32), (.20, D - .06, 1.44)], .052, NAVY); tube([(-.24, D - .14, 1.56), (-.40, D - .10, 1.20)], .022, RED); ball((.20, D - .06, 1.44), .06, BLACK)
+D = -.26; ball((-.33, D, 1.36), .20, NAVY, (.85, 1, 1.35)); helmet((-.27, D, 1.75), .155, math.radians(-24)); tube([(-.30, D - .17, 1.52), (-.06, D - .20, 1.32), (.20, D - .06, 1.44)], .052, NAVY); tube([(-.24, D - .14, 1.56), (-.40, D - .10, 1.20)], .022, RED); ball((.20, D - .06, 1.44), .06, BLACK)
 o = lathe([(.150, -.012), (.168, 0), (.150, .012), (.135, 0), (.150, -.012)], BLACK, 40); o.matrix_world = Matrix.Translation((.24, D, 1.44)) @ Matrix.Rotation(math.radians(68), 4, 'Z') @ Matrix.Rotation(math.radians(20), 4, 'X')
 box((.66, 0, 1.22), (.32, 1.0, .26), BLACK, bev=.04); box((-1.12, 0, 1.16), (.58, .50, .46), BLACK, bev=.05); box((-1.12, 0, 1.42), (.48, .34, .10), STEEL, bev=.03)
 for k in (-1, 1): box((-1.12, k * .22, 1.34), (.52, .14, .10), RED, (k * .5, 0, 0), .03)
@@ -192,4 +208,6 @@ def sun(az, el, power, col, soft): d = bpy.data.lights.new('s', 'SUN'); d.energy
 sun(math.radians(58), math.radians(26), 6.0, (1, .70, .40), 1.2); sun(math.radians(-62), math.radians(38), 3.0, (1, .90, .78), 8)
 cam = bpy.data.cameras.new('c'); cam.lens = 85; cam.sensor_width = 36; o = bpy.data.objects.new('c', cam); C.objects.link(o); at = Vector((-.20, 0, 1.08)); away = Vector((-math.sin(math.radians(29)), -math.cos(math.radians(29)), math.tan(math.radians(7)))).normalized(); o.location = at + away * 12.75; o.rotation_euler = away.to_track_quat('Z', 'Y').to_euler(); S.camera = o; cam.dof.use_dof = True; cam.dof.focus_distance = 12.0; cam.dof.aperture_fstop = 1.6
 S.render.engine = 'CYCLES'; S.cycles.device = 'CPU'; S.cycles.samples = SAMPLES; S.cycles.use_denoising = True; S.cycles.max_bounces = 6; S.cycles.transparent_max_bounces = 24; S.render.threads_mode = 'AUTO'
-S.render.resolution_x = S.render.resolution_y = SIZE; S.view_settings.view_transform = 'AgX'; S.view_settings.look = 'AgX - High Contrast'; S.view_settings.exposure = .45; S.render.filepath = os.path.abspath(OUT); bpy.ops.render.render(write_still=True)
+S.render.resolution_x = S.render.resolution_y = SIZE; S.view_settings.view_transform = 'AgX'; S.view_settings.look = 'AgX - High Contrast'; S.view_settings.exposure = .45; S.render.filepath = os.path.abspath(OUT); 
+if len(sys.argv) > 4: S.render.use_border = True; S.render.border_min_x, S.render.border_min_y, S.render.border_max_x, S.render.border_max_y = map(float, sys.argv[4:8])  # only a part of the picture, from the lower left
+bpy.ops.render.render(write_still=True)
