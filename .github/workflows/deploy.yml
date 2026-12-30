@@ -1,0 +1,41 @@
+name: Deploy
+# main: a free draft on every push. release or release/...: the live site, 15 Netlify credits each time. See docs/DEPLOY.md.
+on:
+  push:
+    branches: [main, release, 'release/**']
+permissions:
+  contents: read
+concurrency:
+  # A newer draft replaces an older one. Live deploys wait for each other and are never cut off halfway.
+  group: deploy-${{ github.ref_name == 'main' && 'draft' || 'live' }}
+  cancel-in-progress: ${{ github.ref_name == 'main' }}
+jobs:
+  netlify:
+    name: Netlify (${{ github.ref_name == 'main' && 'draft' || 'live' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NETLIFY_CLI: netlify@27.33.0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Build the draft
+        if: github.ref_name == 'main'
+        run: npm run build
+      - name: Check, test and build the release
+        if: github.ref_name != 'main'
+        run: npm run ci
+      - name: Deploy a draft
+        if: github.ref_name == 'main'
+        run: npx --yes "$NETLIFY_CLI" deploy --no-build --dir=dist --alias=draft --message "main $GITHUB_SHA"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+      - name: Deploy the live site
+        if: github.ref_name != 'main'
+        run: npx --yes "$NETLIFY_CLI" deploy --no-build --dir=dist --prod --message "$GITHUB_REF_NAME $GITHUB_SHA"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
