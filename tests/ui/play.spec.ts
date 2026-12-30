@@ -106,8 +106,9 @@ test('a player who saved a game before Clash Monster came keeps truck and colour
   expect(errors).toEqual([]);
 });
 
-test('a damaged save does no harm: colours that do not exist become the first one', async ({ page }, info) => {
-  test.skip(info.project.name !== 'laptop'); await open(page, { course: 'trail', truck: 4, paints: [0, -1, 'red', null, 77] }); await expect(page.locator('#paints [aria-pressed=true]')).toHaveAttribute('aria-label', 'Paint 1'); await page.evaluate(() => localStorage.setItem('red-clay-run-2d', JSON.stringify({ course: 'trail', truck: 5, paints: 7 }))); await page.reload(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await expect(page.locator('#tname')).toHaveText('Clash Monster Caged'); await expect(page.locator('#paints [aria-pressed=true]')).toHaveAttribute('aria-label', 'Paint 1'); expect(errors).toEqual([]);
+test('a damaged save does no harm: a colour or a truck that does not exist becomes the first one', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop'); await open(page, { course: 'trail', truck: 4, paints: [0, -1, 'red', null, 77] }); await expect(page.locator('#paints [aria-pressed=true]')).toHaveAttribute('aria-label', 'Paint 1'); await page.evaluate(() => localStorage.setItem('red-clay-run-2d', JSON.stringify({ course: 'trail', truck: 5, paints: 7 }))); await page.reload(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await expect(page.locator('#tname')).toHaveText('Clash Monster Caged'); await expect(page.locator('#paints [aria-pressed=true]')).toHaveAttribute('aria-label', 'Paint 1');
+  for (const truck of ['x', -1, 99, 1.5, null]) { await page.evaluate(truck => localStorage.setItem('red-clay-run-2d', JSON.stringify({ course: 'trail', truck })), truck); await page.reload(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await expect(page.locator('#tname')).toHaveText('Ridge 2.4T'); } expect(errors).toEqual([]);
 });
 
 test('what a player picks is what they get: each colour of Clash Monster is that of its picture, and the body that hits is the body that is drawn', async ({ page }, info) => {

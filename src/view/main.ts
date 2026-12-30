@@ -13,7 +13,8 @@ import { Sound } from './sound';
 import { bestOf, keep, read, write } from './store';
 
 const $ = (id: string) => document.getElementById(id)!, VIEWS: View[] = ['side', 'close'];
-let game: Game, scene: Scene, hud: Hud, course: CourseName = read<CourseName>('course', 'trail'), pick = read('truck', 0) % TRUCKS.length, screen: 'title' | 'play' | 'pause' | 'done' = 'title', ready = false, broken = false, owed = 0, last = 0, doneIn = 0, loading = 0;
+let game: Game, scene: Scene, hud: Hud, course: CourseName = read<CourseName>('course', 'trail'), pick = read('truck', 0), screen: 'title' | 'play' | 'pause' | 'done' = 'title', ready = false, broken = false, owed = 0, last = 0, doneIn = 0, loading = 0;
+if (!TRUCKS[pick]) pick = 0; // a damaged save
 const saved = read<unknown>('paints', []), paints = TRUCKS.map((P, i) => { const c: unknown = Array.isArray(saved) ? saved[i] : 0; return P.paints?.[c as number] ? c as number : 0; }), sound = new Sound(), grounds: Partial<Record<CourseName, Ground>> = {}; if (!read('sound', true)) { sound.toggle(); $('mute').setAttribute('aria-pressed', 'false'); $('waves').style.display = 'none'; }
 
 const controls = new Controls({

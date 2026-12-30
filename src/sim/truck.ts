@@ -267,7 +267,7 @@ export class Truck {
   private skin(s: number, l: number): Skin {
     const g = this.ground, T = this.sp.tyre, low = Math.max(0, 35 / this.psi - 1);
     if (g.pad) return { mu: g.pad(s, l) * T.asphalt, roll: 0.013 + 0.007 * low, wet: 0, soft: 0, loose: 0, rock: 0, water: false, pad: true };
-    const soft = clamp(1 - this.psi / 35, -0.2, 0.85), level = g.water(s), water = level > -Infinity && g.height(s, l) < level, rock = Math.max(clamp(g.stone(s, l) * 40, 0, 1), g.hard?.(s) ?? 0), wet = water ? 0 : g.wet(s), grip = rock ? 1 : g.grip(s), K = T.tread, cold = g.cold?.(s) ?? 0;
+    const soft = clamp(1 - this.psi / 35, -0.2, 0.85), level = g.water(s), water = level > -Infinity && g.height(s, l) < level, rock = Math.max(clamp(g.stone(s, l) * 40, 0, 1), g.hard?.(s) ?? 0), wet = water ? 0 : g.wet(s), grip = rock ? 1 : g.grip(s), K = T.tread, cold = K && g.cold?.(s) || 0;
     const tread = !K || water ? 1 : lerp(cold > 1 ? K.ice : cold ? K.snow : lerp(K.dirt, K.mud, wet), K.rock, rock);
     return {
       mu: (water ? 0.60 : lerp(lerp(0.80, 0.45, wet), 0.88, rock)) * grip * tread * (1 + 0.18 * soft),
