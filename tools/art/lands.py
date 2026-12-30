@@ -21,24 +21,29 @@ def ridged(h, w, wave, octaves, seed, **k):
     return out / total
 
 SUN = np.array([.62, .50, .60]); SUN = SUN / np.linalg.norm(SUN) # right, up, towards the viewer
-def paint(h, albedo, W, H, metres, depth, tilt, sun, sky, haze, thick, foot=.0, crease=1.0, wall=None):
+def paint(h, albedo, W, H, metres, depth, tilt, sun, sky, haze, thick, foot=.0, crease=1.0, wall=None, even=0):
     """A height field seen from the side. h[z, x] in metres, z from far to near; metres: width of the picture; tilt: how much farther ground lies higher."""
     nz, w = h.shape; h = h * smooth(0, .22, np.linspace(1, 0, nz))[:, None] # runs out level towards the viewer, so no bare front edge shows
     px = W / metres; dx = metres / w; dz = depth / nz
     gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * dx); gz = np.gradient(h, dz, axis=0); n = np.stack([-gx, np.ones_like(h), -gz], 2); n /= np.linalg.norm(n, axis=2, keepdims=True)
     lit = np.clip(n @ SUN, 0, 1); dark = np.zeros_like(h); t = SUN[1] / SUN[0]
     for k in range(1, 90): dark = np.maximum(dark, np.roll(h, -k, 1) - k * dx * t * 1.05 - h)
-    lit *= 1 - smooth(.0, .6 * dx * 6, dark) * .92
+    shut = smooth(.0, .6 * dx * 6, dark) # the shadow's edge is soft, not a staircase
+    for _ in range(3): shut = (np.roll(shut, 1, 1) + 2 * shut + np.roll(shut, -1, 1)) / 4; pad = np.pad(shut, ((3, 3), (0, 0)), 'edge'); shut = sum(pad[i:i + nz] for i in range(7)) / 7
+    lit *= 1 - shut * .92
     hollow = np.clip(1 - crease * (np.asarray(sum(np.roll(h, s, 1) for s in (-6, -3, 3, 6))) / 4 - h) / (dx * 5), .45, 1.12)
     light = (np.array(sun) * lit[..., None] + np.array(sky) * (.55 + .45 * n[..., 1:2]) * hollow[..., None]); c = albedo * light; grain = 1 + .10 * noise(H, W, .02, .9, 3)[..., None] + .10 * noise(H, W, .12, 1.4, 4, ax=2.5)[..., None]
+    
+    if even: # sand: no streaks down a steep face, but wind ripples that run with it
+        q = np.exp(-(np.fft.rfftfreq(w) * even) ** 2 * 8)[None, :, None]; c = np.fft.irfft(np.fft.rfft(c, axis=1) * q, w, axis=1)
     img = np.zeros((H, W, 4), np.float32); rows = np.arange(H)[:, None]; xs = (np.arange(W) * w / W).astype(int)
     for z in range(nz):
         far = 1 - z / (nz - 1); y = H - (h[z, xs] + foot + far * depth * tilt) * px; m = np.clip(rows - y[None] + 1, 0, 1); k = thick[0] + (thick[1] - thick[0]) * far
-        if wall is None: col = (c[z, xs] * (1 - k) + np.array(haze) * k)[None]
+        if wall is None: col = c[z, xs][None] * (grain if even else 1) * (1 - k) + np.array(haze) * k
         else: # a cliff shows its layers at the height where they lie
             up = (H - rows) / px - foot - far * depth * tilt; at = np.clip(((up + wall[2][z, xs][None]) / wall[1]), 0, len(wall[0]) - 1.01); i = at.astype(int); f = (at - i)[..., None]; col = (wall[0][i] * (1 - f) + wall[0][i + 1] * f) * grain * light[z, xs][None] * (1 - k) + np.array(haze) * k
-        img[..., :3] = img[..., :3] * (1 - m[..., None]) + col * m[..., None]; img[..., 3] = np.maximum(img[..., 3], m)
-    return img
+        img[..., :3] = img[..., :3] * (1 - m[..., None]) + col * m[..., None]; img[..., 3] = img[..., 3] * (1 - m) + m
+    img[..., :3] /= np.maximum(img[..., 3:4], 1e-3); return img # colour without the empty sky mixed in, or edges turn dark
 def film(a): # the same soft shoulder as the ground's shader
     c = np.clip(a[..., :3], 0, None); c = c / (c * .32 + .84); return Image.fromarray((np.clip(np.concatenate([c ** .94, a[..., 3:4]], 2), 0, 1) * 255 + .5).astype(np.uint8), 'RGBA')
 
@@ -61,11 +66,11 @@ def put(canvas, im, x, foot, w, angle=0, g=1.0):
     q = im.transpose(Image.FLIP_LEFT_RIGHT) if rnd.random() < .5 else im; q = q.resize((max(2, int(w)), max(2, int(w * q.height / q.width))), Image.LANCZOS); q = q.rotate(angle, expand=True, resample=Image.BICUBIC) if angle else q
     wrap(canvas, gain(q, g), int(x - q.width / 2), int(foot - q.height))
 def trim(im): return im.crop(im.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox())
-def bush(color, names, n=26, keep=.3, snow=0):
-    c = Image.new('RGBA', (640, 460))
-    for k in range(n):
-        q = (k + 1) / n; a = rnd.uniform(0, 6.28); d = 170 * np.sqrt(q); x, y = 320 + np.cos(a) * d, 260 + np.sin(a) * d * .55; s = rnd.uniform(120, 200); sun = .5 + .5 * np.clip((np.cos(a) * .55 - np.sin(a) * 1.0) * np.sqrt(q), -1, 1)
-        l = dye(tile[names[k % len(names)]], color, keep); l = l.resize((int(s), int(s))).rotate(rnd.uniform(-70, 70), expand=True); c.alpha_composite(gain(l, .45 + .75 * sun * q + .1), (int(x - l.width / 2), int(y - l.height / 2)))
+def bush(color, names, keep=.3, snow=0):
+    """Three whole shrubs, two behind and one in front, as they were scanned."""
+    c = Image.new('RGBA', (900, 640))
+    for name, x, s, g in ((names[0], 270, 430, .60), (names[-1], 600, 400, .72), (names[0], 440, 520, 1.0)):
+        l = trim(dye(tile[name], color, keep)); l = l.resize((s, int(s * l.height / l.width)), Image.LANCZOS); l = l.transpose(Image.FLIP_LEFT_RIGHT) if x > 500 else l; c.alpha_composite(gain(l, g), (int(x - s / 2), 620 - l.height))
     return trim(frost(c, snow) if snow else c)
 def frost(im, k):
     """Snow on whatever faces up: the upper edges of the picture's own shape."""
@@ -81,31 +86,21 @@ def boulder(color, seed, flat=.72, snow=0.0, strata=0.0):
     if snow: m = smooth(.35, .62, n[..., 1] + .12 * noise(S, S, .1, 1.4, seed + 4) - (1 - snow) * .5)[..., None]; c = c * (1 - m) + np.array([.88, .93, 1.0]) * (.62 + .42 * lit[..., None]) * m
     al = np.clip((1 - q) * 40, 0, 1) * np.clip((flat * .62 - y * flat) * 60, 0, 1); return trim(film(np.concatenate([c, al[..., None]], 2)))
 def pine(seed, H=900, snow=.6):
-    """A spruce: a dark trunk and rings of drooping branches made of small needle strokes, with snow lying on each."""
-    r = np.random.default_rng(seed); W = int(H * .56); S = np.zeros((H, W, 4), np.float32); top = H * .03; foot = H * .97; cx = W / 2; tiers = 30
-    ys = np.arange(H); w = np.clip((ys - top) / (foot - top), 0, 1) * H * .012 + 1
-    for y in range(int(top), H - 4): x0, x1 = int(cx - w[y]), int(cx + w[y]) + 1; S[y, x0:x1, :3] = np.linspace(.05, .16, x1 - x0)[:, None] * np.array([1.1, .9, .75]); S[y, x0:x1, 3] = 1
-    def stroke(xs, yy, col, a, th):
-        for o in range(th):
-            X, Y = np.clip(xs.astype(int), 0, W - 1), np.clip((yy + o).astype(int), 0, H - 1); S[Y, X, :3] = S[Y, X, :3] * (1 - a) + col * a; S[Y, X, 3] = np.maximum(S[Y, X, 3], a)
-    for t in range(tiers):
-        q = (t + .6) / tiers; y0 = top + (foot - top) * .93 * q ** 1.05; reach = H * .245 * q ** .82 * r.uniform(.70, 1.15)
-        for depth in range(5): # from the back of the ring to the front
-            for side in (-1, 1):
-                for b in range(3):
-                    L = reach * r.uniform(.45, 1.0) * (1 - .12 * depth * r.random()); n = max(6, int(L)); u = np.linspace(0, 1, n); droop = L * (.12 + .42 * r.random()); bx = cx + side * u * L; by = y0 + r.normal() * H * .011 + depth * H * .004 + droop * u ** 1.3 - L * .10 * np.sin(u * 3.1)
-                    sun = (.55 + .45 * side) * (.55 + .12 * depth); base = np.array([.050, .085, .070]) * (.55 + 1.5 * sun)
-                    for k in range(7): j = r.uniform(-1, 1, n); stroke(bx + j * 2, by + np.abs(r.normal(0, 1, n)) * (H * .012) * (1 - .55 * u), base * r.uniform(.7, 1.35), .75, 2)
-                    if r.random() < snow: m = r.random(n) < .86; stroke(bx[m], (by - r.uniform(0, 3))[m], np.array([.80, .87, .98]) * (.55 + .5 * sun), .85, max(2, int(H * .0045)))
-    im = Image.fromarray((np.clip(S, 0, 1) * 255).astype(np.uint8), 'RGBA'); return trim(im.filter(ImageFilter.GaussianBlur(.6)))
-def cactus(seed, arms):
-    H, W = 760, 420; r = np.random.default_rng(seed); S = np.zeros((H, W, 4), np.float32); yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    def limb(path, rad):
-        for (x0, y0), (x1, y1) in zip(path, path[1:]):
-            L = np.hypot(x1 - x0, y1 - y0); tx, ty = (x1 - x0) / L, (y1 - y0) / L; u = np.clip((xx - x0) * tx + (yy - y0) * ty, 0, L); dx, dy = xx - x0 - u * tx, yy - y0 - u * ty; d = np.hypot(dx, dy); off = (dx * -ty + dy * tx) / rad * (1 if ty < 0 else -1); m = np.clip((rad - d) / 1.5, 0, 1)[..., None]
-            nx = np.clip(off * (1 if abs(ty) > .5 else .3), -1, 1); lit = np.clip(nx * SUN[0] + np.sqrt(np.clip(1 - nx * nx, 0, 1)) * SUN[2] + .12, 0, 1); rib = .70 + .30 * np.cos(np.arcsin(np.clip(nx, -1, 1)) * 11); c = np.array([.40, .43, .27]) * (lit * rib * 1.35 + .28)[..., None] * (1 + .10 * noise(H, W, .05, 1, seed)[..., None]); S[..., :3] = S[..., :3] * (1 - m) + c * m; S[..., 3:4] = np.maximum(S[..., 3:4], m)
-    for side, y, up in arms: limb([(210, y), (210 + side * 92, y - 14)], 24); limb([(210 + side * 92, y - 14), (210 + side * 96, y - up)], 25)
-    limb([(210, 756), (212, 60)], 36); return trim(Image.fromarray((np.clip(S, 0, 1) * 255).astype(np.uint8), 'RGBA'))
+    """A spruce: boughs of needles (a palm leaf, narrow and dark green) in rings round a trunk, hanging outwards, with snow on top of each."""
+    r = np.random.default_rng(seed); W = int(H * .62); S = Image.new('RGBA', (W, H)); cx = W / 2; top, foot = H * .02, H * .97; leaf = trim(tile['palm']); bough = {}
+    for side in (0, 1): # needles on the shaded and on the sunny side
+        b = dye(leaf, (.105, .150, .120) if side else (.060, .092, .090), .0, 1.0).resize((int(H * .15), int(H * .34)), Image.LANCZOS); bough[side] = b
+    stem = np.zeros((H, W, 4), np.float32); w = np.clip((np.arange(H) - top) / (foot - top), 0, 1)[:, None] * H * .012 + 1; u = (np.arange(W)[None] - cx) / w; stem[..., :3] = (.09 + .06 * np.clip(u, -1, 1))[..., None] * np.array([1.25, .95, .75]); stem[..., 3] = np.clip((1 - np.abs(u)) * w, 0, 1) * (np.arange(H)[:, None] > top); S.alpha_composite(Image.fromarray((np.clip(stem, 0, 1) * 255).astype(np.uint8), 'RGBA'))
+    tiers = 27
+    for k in range(tiers):
+        q = (k + .4) / tiers; y0 = top + (foot - top) * .90 * q ** 1.08; reach = H * .30 * (q ** .80 * .94 + .035) * r.uniform(.86, 1.10)
+        for i in range(9): # from the sides to the front of the ring
+            out = [-1, 1, -.88, .9, -.62, .66, -.34, .36, r.uniform(-.2, .2)][i] * r.uniform(.88, 1.08); L = reach * r.uniform(.86, 1.08); turn = 98 * out + r.normal() * 5; side = int(out > r.uniform(-.25, .25)); size = L * (.70 + .30 * abs(out)); b = bough[side].resize((max(3, int(size * .50)), max(4, int(size))), Image.LANCZOS)
+            b = b.transpose(Image.FLIP_TOP_BOTTOM).rotate(turn * .80, expand=True, resample=Image.BICUBIC); a = np.radians(turn * .80); x, y = cx + np.sin(a) * size * .47, y0 + np.cos(a) * size * .44 + size * .10
+            b = gain(b, (.62 + .10 * i * .6 + .35 * side) * r.uniform(.85, 1.15)); b = frost(b, snow * r.uniform(.75, 1.05)) if r.random() < .30 + snow else b; X, Y = int(x - b.width / 2), int(y - b.height / 2)
+            if X < 0 or Y < 0: b = b.crop((max(0, -X), max(0, -Y), b.width, b.height)); X, Y = max(0, X), max(0, Y)
+            S.alpha_composite(b, (X, Y))
+    return trim(S)
 
 def sky(top, low, glow, clouds, seed, name, cover=.0):
     W, H = 1536, 600; t = np.linspace(0, 1, H)[:, None, None]; a = np.array(top) * (1 - t ** .8) + np.array(low) * t ** .8; a = np.repeat(a, W, 1); X = np.linspace(0, 1, W)[None, :, None]; g = np.exp(-(((X - .78) / .32) ** 2)) * np.clip(t * 1.2 - .1, 0, 1); a = a * (1 - .5 * g) + np.array(glow) * .5 * g
@@ -129,21 +124,19 @@ def desert():
         crest = .68; f = np.where(p < crest, smooth(0, 1, p / crest) ** 1.25, 1 - smooth(0, 1, (p - crest) / (1 - crest))); big = .55 + .45 * np.clip(noise(nz, w, .5, 3, seed + 2, ay=.5) + .3, -.6, 1); return amp * f * big
     def sand(h, seed, tone=(.80, .56, .35)): n = noise(*h.shape, .05, 1.0, seed); rip = np.sin(np.linspace(0, 1, h.shape[1], endpoint=False)[None] * 2 * np.pi * 260 + 9 * noise(*h.shape, .15, 2.4, seed + 1)) * .035; return np.array(tone) * (1 + .05 * n + rip)[..., None]
     h = ridged(220, 2048, .15, 6, 3, ay=.8) * 300 * (.35 + .65 * smooth(0, .8, np.linspace(1, 0, 220))[:, None]); r = np.array([.52, .36, .27]) * (1 + .15 * noise(220, 2048, .1, 1.4, 8))[..., None]; save(film(paint(h, r, 2048, 420, 2600, 1500, .05, SUNC, SKYC, HAZE, (.48, .74))), 'desert-range', 78)
-    h = dunes(240, 2048, 5, 62, 11); save(film(paint(h, sand(h, 21), 2048, 420, 760, 520, .10, SUNC, SKYC, HAZE, (.26, .52))), 'desert-hills', 80)
-    h = dunes(240, 2048, 4, 24, 31); im = film(paint(h, sand(h, 41, (.82, .54, .32)), 2048, 420, 260, 170, .11, SUNC, SKYC, HAZE, (.10, .30))); save(im, 'desert-far', 80)
-    h = dunes(220, 2048, 3, 6.4, 51); im = film(paint(h, sand(h, 61, (.82, .52, .30)), 2048, 420, 84, 46, .11, SUNC, SKYC, HAZE, (.03, .14)))
-    dry, sage = dye(tile['grass'], (.72, .56, .30), .15), bush((.47, .43, .28), ['sml1', 'sml2'], 24, .04); cac = [cactus(3, [(-1, 430, 240), (1, 330, 190)]), cactus(4, [(1, 420, 260)]), cactus(5, [])]; stones = [boulder((.60, .42, .28), s, .66, 0, .5) for s in (11, 12, 13)]
+    h = dunes(240, 2048, 5, 62, 11); save(film(paint(h, sand(h, 21), 2048, 420, 760, 520, .10, SUNC, SKYC, HAZE, (.26, .52), even=26)), 'desert-hills', 80)
+    h = dunes(240, 2048, 4, 24, 31); im = film(paint(h, sand(h, 41, (.82, .54, .32)), 2048, 420, 260, 170, .11, SUNC, SKYC, HAZE, (.10, .30), even=26)); save(im, 'desert-far', 80)
+    h = dunes(220, 2048, 3, 6.4, 51); im = film(paint(h, sand(h, 61, (.82, .52, .30)), 2048, 420, 84, 46, .11, SUNC, SKYC, HAZE, (.03, .14), even=26))
+    dry, sage = dye(tile['grass'], (.72, .56, .30), .15), bush((.47, .43, .28), ['sml1', 'sml2'], .04); stones = [boulder((.60, .42, .28), s, .66, 0, .5) for s in (11, 12, 13)]
     top = [int(np.argmax(np.asarray(im)[:, x, 3] > 128)) for x in range(2048)]
     for i in range(46): x = rnd.uniform(0, 2048); y = rnd.uniform(top[int(x)] + 30, 412); k = .45 + .75 * (y - 150) / 260; p = [dry, sage, dry, stones[i % 3]][i % 4]; put(im, p, x, y + 4, (30 if p is dry else 46) * k * rnd.uniform(.8, 1.4), 0, .86)
-    for x, k, j in ((250, 1, 0), (905, .8, 1), (1420, 1, 1), (1800, .75, 0)): put(im, cac[j], x, top[x] + 70 * k, 46 * k, 0, .92)
     save(im, 'desert-middle', 80)
-    h = dunes(200, 2048, 3, 2.6, 71, .35); im = film(paint(h, sand(h, 81, (.80, .50, .28)), 2048, 460, 34, 15, .10, SUNC, SKYC, HAZE, (.0, .05))); top = [int(np.argmax(np.asarray(im)[:, x, 3] > 128)) for x in range(2048)]
+    h = dunes(200, 2048, 3, 2.6, 71, .35); im = film(paint(h, sand(h, 81, (.80, .50, .28)), 2048, 460, 34, 15, .10, SUNC, SKYC, HAZE, (.0, .05), even=26)); top = [int(np.argmax(np.asarray(im)[:, x, 3] > 128)) for x in range(2048)]
     for i in range(70): x = rnd.uniform(0, 2048); y = rnd.uniform(top[int(x)] + 16, 456); k = .5 + .9 * (y - 230) / 230; p = [dry, dry, sage, stones[i % 3], dry][i % 5]; put(im, p, x, y + 6, (64 if p is dry else 120) * k * rnd.uniform(.7, 1.3), 0, .9)
-    for x, k in ((420, 1.0), (1530, .62)): put(im, cac[int(x > 1000)], x, top[x] + 110, 112 * k, 0, .95)
     save(im, 'desert-near', 80); sky((.36, .56, .78), (.95, .83, .66), (1, .90, .68), .55, 5, 'desert', -.35)
     n = noise(512, 512, .06, .8, 2); x = np.linspace(0, 1, 512, endpoint=False)[None]; rip = np.sin(2 * np.pi * (x * 14 + .5 * noise(512, 512, .5, 2.6, 4) )) ; a = np.array([.74, .53, .34]) * (1 + .07 * n + .085 * rip + .07 * noise(512, 512, .5, 2.2, 6))[..., None]; ground(a, 'desert-road')
     a = np.array([.76, .55, .35]) * (1 + .06 * noise(512, 512, .05, .7, 12) + .15 * rip + .08 * noise(512, 512, .5, 2, 16))[..., None]; ground(a, 'desert-verge')
-    atlas([('grass', trim(dry), .6, 210), ('fern', trim(dye(tile['grass'], (.60, .50, .28), .15)), .85, 210), ('bush', sage, 1.5, 300), ('shrub', bush((.52, .43, .26), ['sml1', 'pac1'], 18, .04), 1.1, 260), ('tall', cac[0], 4.2, 620), ('tall2', cac[1], 3.4, 520), ('stone', stones[0], 1.1, 230), ('stone2', stones[1], .7, 200)], 'desert')
+    atlas([('grass', trim(dry), .6, 210), ('fern', trim(dye(tile['grass'], (.60, .50, .28), .15)), .85, 210), ('bush', sage, 1.5, 300), ('shrub', bush((.52, .43, .26), ['sml2', 'sml1'], .04), 1.1, 260), ('stone', stones[0], 1.1, 230), ('stone2', stones[1], .7, 200)], 'desert')
 
 def snow():
     HAZE = (.80, .87, .95); SUNC, SKYC = (1.34, 1.18, 1.00), (.46, .56, .74)
@@ -167,7 +160,7 @@ def snow():
     save(im, 'snow-near', 78); sky((.42, .58, .80), (.86, .90, .95), (1, .93, .82), .8, 15, 'snow', .15)
     n = .05 * noise(512, 512, .4, 2.2, 2) + .025 * noise(512, 512, .04, .6, 3); sp = (np.random.default_rng(4).random((512, 512)) > .996) * .12; ground(np.array([.86, .90, .96]) * (1 + n)[..., None] * .93 + sp[..., None], 'snow-road'); n = .06 * noise(512, 512, .5, 2.4, 12) + .02 * noise(512, 512, .04, .6, 13); ground(np.array([.88, .92, .98]) * (1 + n)[..., None] * .95, 'snow-verge')
     dead = frost(trim(dye(tile['grass'], (.50, .40, .26), .1)), .35)
-    atlas([('tall', trees[0], 7.5, 760), ('tall2', trees[2], 5.2, 640), ('small', bare, 2.6, 420), ('grass', dead, .55, 200), ('bush', bush((.20, .25, .20), ['sml1', 'isl1'], 22, .15, .75), 1.3, 280), ('shrub', bush((.30, .24, .18), ['sml2'], 14, .1, .6), 1.0, 240), ('stone', st[0], 1.3, 240), ('stone2', st[1], .8, 200)], 'snow')
+    atlas([('tall', trees[0], 7.5, 760), ('tall2', trees[2], 5.2, 640), ('small', bare, 2.6, 420), ('grass', dead, .55, 200), ('bush', bush((.20, .25, .20), ['sml1', 'isl1'], .15, .75), 1.3, 280), ('shrub', bush((.30, .24, .18), ['sml2'], .1, .6), 1.0, 240), ('stone', st[0], 1.3, 240), ('stone2', st[1], .8, 200)], 'snow')
 
 def canyon():
     HAZE = (.90, .72, .60); SUNC, SKYC = (1.66, 1.30, .94), (.34, .40, .54); TOP = 900
@@ -182,7 +175,7 @@ def canyon():
     h = mesas(260, 2048, .30, [(.05, 66, .10), (.32, 92, .07), (.60, 40, .05)], 7, .05); save(cliff(h, 2048, 440, 1500, 1100, .05, 26, 9, (.36, .62)), 'canyon-range', 80)
     h = mesas(260, 2048, .26, [(-.05, 24, .10), (.22, 32, .06), (.50, 16, .05)], 27, .06); save(cliff(h, 2048, 440, 560, 380, .07, 9, 9, (.18, .40)), 'canyon-hills', 82)
     h = mesas(260, 2048, .30, [(-.15, 7.5, .10), (.12, 9, .06), (.42, 6, .05)], 47, .07); save(cliff(h, 2048, 440, 200, 120, .09, 3.2, 9, (.07, .22)), 'canyon-far', 82)
-    jun, sage, dry = bush((.25, .28, .17), ['isl1', 'isl2', 'sml1'], 34, .08), bush((.44, .44, .32), ['sml1', 'sml2'], 22, .1), dye(tile['grass'], (.70, .56, .32), .15); st = [boulder((.66, .33, .20), s, .70, 0, .8) for s in (51, 52, 53)]
+    jun, sage, dry = bush((.25, .28, .17), ['isl1', 'isl2', 'sml1'], .08), bush((.44, .44, .32), ['sml1', 'sml2'], .1), dye(tile['grass'], (.70, .56, .32), .15); st = [boulder((.66, .33, .20), s, .70, 0, .8) for s in (51, 52, 53)]
     def bench(H, metres, depth, steps, seed, step, haze, count, size):
         h = mesas(220, 2048, .34, steps, seed, .06); im = cliff(h, 2048, H, metres, depth, .10, step, 9, (haze * .3, haze)); top = [int(np.argmax(np.asarray(im)[:, x, 3] > 128)) for x in range(2048)]; px = 2048 / metres
         for i in range(count):
@@ -191,7 +184,7 @@ def canyon():
     save(bench(460, 86, 44, [(-.10, 3.6, .08), (.18, 4.6, .05), (.48, 3.4, .04)], 67, 1.1, .12, 60, 1.0), 'canyon-middle', 82)
     save(bench(520, 40, 14, [(.05, 1.5, .07), (.34, 2.0, .05), (.66, 1.5, .04)], 87, .55, .03, 54, .9), 'canyon-near', 82); sky((.30, .52, .80), (.88, .86, .82), (1, .92, .78), .7, 25, 'canyon', -.25)
     a = np.array([.70, .40, .27]) * (1 + .10 * noise(512, 512, .05, .8, 2) + .10 * noise(512, 512, .5, 2, 3))[..., None]; ground(a, 'canyon-road'); q = np.linspace(0, 1, 512, endpoint=False)[:, None]; a = np.array([.68, .36, .23]) * (1 + .09 * np.sin(2 * np.pi * (q * 9 + .8 * noise(512, 512, .6, 2.6, 5))) + .08 * noise(512, 512, .06, 1, 7) + .08 * noise(512, 512, .5, 2, 8))[..., None]; ground(a, 'canyon-verge')
-    atlas([('tall', jun, 2.8, 420), ('bush', sage, 1.2, 280), ('shrub', bush((.36, .36, .22), ['pac1', 'sml1'], 16, .08), 1.1, 250), ('grass', trim(dry), .55, 200), ('stone', st[0], 1.6, 280), ('stone2', st[1], .9, 220)], 'canyon')
+    atlas([('tall', jun, 2.8, 420), ('bush', sage, 1.2, 280), ('shrub', bush((.36, .36, .22), ['sml2', 'sml1'], .08), 1.1, 250), ('grass', trim(dry), .55, 200), ('stone', st[0], 1.6, 280), ('stone2', st[1], .9, 220)], 'canyon')
 
 for f in (desert, snow, canyon):
     if ONLY in (None, f.__name__): f(); print(f.__name__, 'done')

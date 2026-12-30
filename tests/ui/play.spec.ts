@@ -1,11 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import type { Game } from '../../src/sim/game';
+import type { Mud } from '../../src/view/mud';
+import { player } from '../player';
 
-declare global { interface Window { redclay: { game: Game; screen: string; scene: { draw: unknown; still?: unknown; rig: { over: { visible: boolean; getBounds(): { width: number; height: number } }; body: { visible: boolean } }; lens: { zoom: number } }; cost: { sim: number; draw: number; frames: number } }; driver: (...a: unknown[]) => { gas: number; brake: number; reverse: number; line: number; range: '4H' | '4L'; locks: number } } }
+interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string }[]; view: string; app: { render: () => void }; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; boxes: Record<string, number[]> }; lens: { zoom: number } }
+declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
 
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
-const state = (p: Page) => p.evaluate(() => { const g = window.redclay.game, t = g.truck; return { id: g.sp.id, course: g.course, screen: window.redclay.screen, phase: g.phase, s: t.s, v: t.v, line: t.line, range: t.range, low: t.low, locks: g.locks, psi: t.psi, crawl: g.crawl, manual: g.manual, gear: t.gear, time: g.time, stars: g.stars, medal: g.medal, tows: g.tows, passed: g.passed }; });
+const state = (p: Page) => p.evaluate(() => { const g = window.redclay.game, t = g.truck; return { id: g.sp.id, course: g.course, screen: window.redclay.screen, phase: g.phase, s: t.s, v: t.v, roll: t.roll, range: t.range, low: t.low, locks: g.locks, psi: t.psi, crawl: g.crawl, manual: g.manual, gear: t.gear, time: g.time, stars: g.stars, medal: g.medal, tows: g.tows, passed: g.passed }; });
 const until = async (p: Page, f: (g: Game) => boolean, timeout = 40_000) => { await p.waitForFunction(`(${f.toString()})(window.redclay.game)`, null, { timeout }); };
 /** Every button big enough, every word readable, nothing outside the screen or on top of something else. */
 const layout = (p: Page) => p.evaluate(() => {
@@ -13,7 +16,7 @@ const layout = (p: Page) => p.evaluate(() => {
   const buttons = [...document.querySelectorAll('button')].filter(seen), rects = (list: Element[]) => list.map(e => ({ e, r: e.getBoundingClientRect() }));
   for (const { e, r } of rects(buttons)) { if (r.width < 43.5 || r.height < 43.5) bad.push(`${name(e)} is ${r.width.toFixed(0)}x${r.height.toFixed(0)}`); if (!e.closest('#title,#panel') && (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)) bad.push(`${name(e)} is off the screen`); }
   for (const e of document.querySelectorAll('body *')) if (seen(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13) bad.push(`${name(e)} has small text`);
-  const boxes = rects([...buttons, ...[...document.querySelectorAll('#clock,#strip,#sign,#dash,#toast,#slice,#axle,#speed,#rear')].filter(seen)].filter(e => !e.closest('#panel') && !e.closest('#title')));
+  const boxes = rects([...buttons, ...[...document.querySelectorAll('#clock,#strip,#sign,#dash,#toast,.dial')].filter(seen)].filter(e => !e.closest('#panel') && !e.closest('#title')));
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j]; if (a.e.contains(b.e) || b.e.contains(a.e)) continue; if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1) bad.push(`${name(a.e)} lies over ${name(b.e)}`); }
   if (document.documentElement.scrollWidth > innerWidth + 1) bad.push('the page scrolls sideways'); return bad;
 });
@@ -21,13 +24,9 @@ const layout = (p: Page) => p.evaluate(() => {
 const drawing = (p: Page, on: boolean) => p.evaluate(on => { const s = window.redclay.scene; s.still ??= s.draw; s.draw = on ? s.still : () => { }; }, on);
 /** Is there a real picture on the canvas: many colours, not black. */
 const picture = async (p: Page, file: string) => { await p.waitForTimeout(600); await p.evaluate(() => { const s = window.redclay.scene as { draw: unknown; still?: unknown; drawn?: number }, real = s.still as (...a: unknown[]) => void; s.drawn = 0; s.draw = (...a: unknown[]) => { if (s.drawn! < 4) { real.apply(s, a); s.drawn!++; } }; }); await p.waitForFunction(() => (window.redclay.scene as { drawn?: number }).drawn === 4, null, { timeout: 60_000 }); const shot = await p.screenshot({ path: `${OUT}/${file}.png` }); return p.evaluate(async url => { const i = new Image(); i.src = url; await i.decode(); const c = document.createElement('canvas'); c.width = 64; c.height = 36; const g = c.getContext('2d')!; g.drawImage(i, 0, 0, 64, 36); const d = g.getImageData(0, 0, 64, 36).data, set = new Set<number>(); let green = 0, red = 0; for (let k = 0; k < d.length; k += 4) { set.add((d[k] >> 4) << 8 | (d[k + 1] >> 4) << 4 | d[k + 2] >> 4); if (d[k + 1] > d[k] + 8 && d[k + 1] > d[k + 2] + 8) green++; if (d[k] > d[k + 1] + 22) red++; } return { colours: set.size, green: green / 2304, red: red / 2304 }; }, 'data:image/png;base64,' + shot.toString('base64')).finally(() => drawing(p, false)); };
-/** The careful test driver takes over and drives to the end, faster than the clock. */
-const autodrive = async (p: Page) => {
-  await p.addScriptTag({ path: 'tests/driver2d.js' }); await p.evaluate(() => {
-    const g = window.redclay.game, m = {}, t = g.truck; if (g.trail) t.psi = g.sp.tyre.trail; let n = 0;
-    while (g.phase !== 'done' && n++ < 120 * 900) { const c = g.trail ? { ...g.ground.course, name: 'trail' } : g.ground.course, d = window.driver({ s: t.s, v: t.v, low: t.low, strain: Math.max(...t.strain), slip: t.slip }, g.sp, c, m, 1); if (g.phase === 'drive') { if (d.range !== (t.nextRange ?? t.range)) t.setRange(d.range); g.locks = Math.min(d.locks, g.lockSteps()); } g.step({ gas: d.reverse ? 0 : d.gas, brake: d.reverse || d.brake, hand: false }); g.events.splice(0, g.events.length, ...g.events.filter(e => e.type === 'done')); }
-  });
-};
+/** A careful player takes over, with the same gas, brake and range lever as anyone, and drives to the end, faster than the clock. */
+const autodrive = async (p: Page) => { await p.evaluate(`(() => { const g = window.redclay.game, m = { gas: 0, still: 0, back: 0 }, player = ${player.toString()}; if (g.trail) while (g.truck.psi > g.sp.tyre.trail) g.stepTyres(); let n = 0;
+  while (g.phase !== 'done' && n++ < 120 * 900) { g.step(player(g, m)); g.events.splice(0, g.events.length, ...g.events.filter(e => e.type === 'done')); } })()`); };
 
 let errors: string[] = [];
 test.beforeEach(async ({ page }) => { errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); });
@@ -40,7 +39,7 @@ test('a player starts, drives, uses every control, pauses, resumes and finishes 
   await tap('#go'); await expect(page.locator('#hud')).toBeVisible(); expect((await state(page)).phase).toBe('drive'); await page.waitForTimeout(500); expect(await layout(page)).toEqual([]);
 
   await test.step('lets air out of the tyres standing still', async () => { const was = (await state(page)).psi; await press('KeyT', '#psi'); await expect.poll(async () => (await state(page)).psi).toBeLessThan(was); await expect(page.locator('#psiv')).toHaveText('21'); });
-  await test.step('selects 4L, locks the axles', async () => { await press('Digit3', '#modes [data-m="4L"]'); await until(page, g => g.truck.low); await expect(page.locator('#modes [data-m="4L"]')).toHaveAttribute('aria-pressed', 'true'); await press('KeyL', '#lock'); await expect(page.locator('#lockv')).toHaveText('Rear'); await press('KeyL', '#lock'); await expect(page.locator('#lockv')).toHaveText('Both'); });
+  await test.step('selects 4L; there is no switch for axle locks in a 2D game', async () => { await press('Digit3', '#modes [data-m="4L"]'); await until(page, g => g.truck.low); await expect(page.locator('#modes [data-m="4L"]')).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('#lock')).toBeHidden(); });
   await test.step('crawls without a pedal, the brake ends it', async () => { await press('KeyX', '#crawl'); await until(page, g => g.crawl === 1 && g.truck.v > 0.3); if (isMobile) await page.tap('#pb'); else await page.keyboard.press('ArrowDown', { delay: 400 }); await until(page, g => g.crawl === 0); });
   await test.step('goes back to 4H and drives with a half pressed pedal', async () => {
     await until(page, g => Math.abs(g.truck.v) < 1.5); await press('Digit2', '#modes [data-m="4H"]'); await until(page, g => !g.truck.low && g.truck.range === '4H'); const from = await state(page);
@@ -53,7 +52,7 @@ test('a player starts, drives, uses every control, pauses, resumes and finishes 
   });
   await test.step('4L is refused at speed, and the game says why', async () => { await page.evaluate(() => { window.redclay.game.truck.vs = 8; window.redclay.game.truck.v = 8; for (const w of window.redclay.game.truck.wheels) w.om = 8 / window.redclay.game.sp.R; }); await press('Digit3', '#modes [data-m="4L"]'); await expect(page.locator('#toast')).toContainText('Slow down'); });
   await test.step('changes gear by hand and back to automatic', async () => { await press('KeyG', '#auto'); await expect(page.locator('#gmode')).toHaveText('hand'); await press('KeyE', '#gup'); await press('KeyG', '#auto'); await expect(page.locator('#gmode')).toHaveText('auto'); });
-  await test.step('looks at the wheels and at the road under the bumper', async () => { await press('KeyC', '#cam'); await expect(page.locator('#toast')).toHaveText('Wheel view'); await press('KeyC', '#cam'); await expect(page.locator('#slice')).toBeVisible(); await page.waitForTimeout(300); expect(await layout(page)).toEqual([]); await press('KeyC', '#cam'); await expect(page.locator('#slice')).toBeHidden(); });
+  await test.step('looks from close by and from further away', async () => { await press('KeyC', '#cam'); await expect(page.locator('#toast')).toHaveText('Close view'); await page.waitForTimeout(300); expect(await layout(page)).toEqual([]); await press('KeyC', '#cam'); await expect(page.locator('#toast')).toHaveText('Wide view'); });
   await test.step('pauses: the clock stops; resumes: it runs on', async () => { await press('KeyP', '#pause'); await expect(page.locator('#phead')).toHaveText('Paused'); expect(await layout(page)).toEqual([]); const a = (await state(page)).time; await page.waitForTimeout(500); expect((await state(page)).time).toBe(a); if (isMobile) await page.tap('#pgo'); else await page.keyboard.press('KeyP'); await until(page, g => g.phase === 'drive'); await expect.poll(async () => (await state(page)).time).toBeGreaterThan(a); });
   const drive = await picture(page, `${info.project.name}-drive`); expect(drive.colours).toBeGreaterThan(60); expect(drive.red).toBeGreaterThan(0.05); const cost = await page.evaluate(() => window.redclay.cost); console.log(info.project.name, 'physics', cost.sim.toFixed(2), 'ms for 1/60 s of game, laying out the picture', cost.draw.toFixed(2), 'ms (software drawing)'); expect(cost.sim).toBeLessThan(3);
 
@@ -69,11 +68,11 @@ test('a careful player finishes the trail in the browser with three stars', asyn
   test.skip(!['phone', 'desktop'].includes(info.project.name), 'once by touch size, once on a desktop'); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); await drawing(page, false); await autodrive(page); await expect(page.locator('#phead')).toHaveText('Clean run'); expect(await state(page)).toMatchObject({ stars: 3, tows: 0, passed: 11 }); expect(await page.locator('#ptime svg.on').count()).toBe(3); await page.screenshot({ path: `${OUT}/${info.project.name}-stars.png` }); expect(await layout(page)).toEqual([]); expect(errors).toEqual([]);
 });
 
-test('a player changes range, locks and view with one hand while the other thumb holds the gas', async ({ page, isMobile }, info) => {
+test('a player changes range, gears and view with one hand while the other thumb holds the gas', async ({ page, isMobile }, info) => {
   test.skip(!isMobile || info.project.name === 'tablet'); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); const cdp = await page.context().newCDPSession(page), mid = async (s: string, up = 0.5) => { const b = (await page.locator(s).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height * (1 - up) }; };
   const gas = { ...await mid('#pg', 0.3), id: 1 }; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [gas] }); await until(page, g => g.truck.gas > 0.2);
   const second = async (s: string) => { const p = { ...await mid(s), id: 2 }; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [gas, p] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [p] }); }; // lifts the second finger only
-  await second('#lock'); await expect(page.locator('#lockv')).toHaveText('Rear'); await second('#auto'); await expect(page.locator('#gmode')).toHaveText('hand'); await second('#modes [data-m="2H"]'); await until(page, g => g.truck.range === '2H'); await second('#cam'); await expect(page.locator('#toast')).toHaveText('Wheel view'); expect((await page.evaluate(() => window.redclay.game.truck.gas))).toBeGreaterThan(0.2);
+  await second('#crawl'); await expect(page.locator('#toast')).toContainText('Crawl control'); await second('#auto'); await expect(page.locator('#gmode')).toHaveText('hand'); await second('#modes [data-m="2H"]'); await until(page, g => g.truck.range === '2H'); await second('#cam'); await expect(page.locator('#toast')).toHaveText('Close view'); expect((await page.evaluate(() => window.redclay.game.truck.gas))).toBeGreaterThan(0.2);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await until(page, g => g.truck.gas < 0.05); await page.tap('#auto'); await expect(page.locator('#gmode')).toHaveText('auto');
 });
 
@@ -81,7 +80,7 @@ test('a player pulls the levers: the range lever to 4L, the gear lever up', asyn
   test.skip(!['in-app-phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); const mid = async (s: string) => { const b = (await page.locator(s).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
   const [x, y] = await mid('#modes [data-m="4H"]'), [, low] = await mid('#modes [data-m="4L"]'); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, (y + low) / 2); await page.mouse.move(x, low); await page.mouse.up(); await until(page, g => g.truck.range === '4L');
   const [gx, gy] = await mid('#auto'); await page.mouse.move(gx, gy); await page.mouse.down(); await page.mouse.move(gx, gy - 12); await page.evaluate(() => { const g = window.redclay.game as Game & { asked: number[] }, was = g.askGear.bind(g); g.asked = []; g.askGear = w => { g.asked.push(w); was(w); }; });
-  await page.mouse.move(gx, gy - 30); await page.mouse.up(); await expect(page.locator('#gmode')).toHaveText('hand'); const asked = () => page.evaluate(() => (window.redclay.game as Game & { asked: number[] }).asked); expect(await asked()).toEqual([1]); await page.click('#lock'); await expect(page.locator('#lockv')).toHaveText('Rear');
+  await page.mouse.move(gx, gy - 30); await page.mouse.up(); await expect(page.locator('#gmode')).toHaveText('hand'); const asked = () => page.evaluate(() => (window.redclay.game as Game & { asked: number[] }).asked); expect(await asked()).toEqual([1]); await page.click('#psi'); await expect(page.locator('#psiv')).toHaveText('28');
   await page.mouse.move(gx, gy); await page.mouse.down(); await page.mouse.move(gx, gy + 30); await page.mouse.move(gx, gy + 3); await page.mouse.up(); expect(await asked(), 'a pull taken back changes nothing').toEqual([1]);
   await page.mouse.move(gx, gy); await page.mouse.down(); await page.mouse.move(gx, gy + 40); await page.mouse.up(); expect(await asked()).toEqual([1, -1]);
 });
@@ -91,12 +90,21 @@ test('the middle of the screen belongs to the truck: no control or gauge covers 
   const over = await page.evaluate(() => { const w = innerWidth, h = innerHeight, a = { l: w * 0.26, r: w * 0.67, t: h * 0.30, b: h * 0.66 }; return [...document.querySelectorAll('#hud button, #dash, #sign, #mid, #clock')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.left < a.r && r.right > a.l && r.top < a.b && r.bottom > a.t; }).map(e => e.id || e.textContent); }); expect(over).toEqual([]);
 });
 
-test('a truck that rolls over is never drawn flat, at any angle', async ({ page }, info) => {
-  test.skip(!['phone', 'laptop'].includes(info.project.name)); for (const truck of [0, 1, 2, 3]) {
-    await page.goto('/'); await page.evaluate(k => localStorage.setItem('red-clay-run-2d', JSON.stringify({ course: 'trail', truck: k })), truck); await page.reload(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await drawing(page, false); await page.click('#go');
-    const thin = await page.evaluate(() => { const g = window.redclay.game, s = window.redclay.scene, t = g.truck, bad: string[] = []; g.step = () => { }; t.place(60); const y = t.y; for (let deg = -180; deg <= 180; deg += 10) for (const pitch of [deg % 20 ? 0 : 0.3]) { t.roll = deg * Math.PI / 180; t.pitch = pitch; t.y = y + 1; (s.still as (dt: number) => void).call(s, 0.3); const lying = s.rig.over.visible, tall = (lying ? s.rig.over : s.rig.body as unknown as typeof s.rig.over).getBounds().height / s.lens.zoom; if (Math.abs(deg) > 35 !== lying && Math.abs(Math.abs(deg) - 30) > 6) bad.push(`${deg}: wrong picture`); if (tall < 1.3) bad.push(`${deg}: ${tall.toFixed(2)} m high`); } return bad; }); expect(thin).toEqual([]);
-  }
-  await page.evaluate(() => { const t = window.redclay.game.truck; t.roll = 1.57; t.pitch = 0; }); await drawing(page, true); await page.waitForTimeout(700); await page.screenshot({ path: `${OUT}/${info.project.name}-rolled.png` }); await drawing(page, false); expect(errors).toEqual([]);
+test('a real 2D truck: two wheels, no sideways lean, and the bodywork turns with the nose only', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 1 }); await page.click('#go');
+  const seen = await page.evaluate(() => { const g = window.redclay.game, s = window.redclay.scene, t = g.truck, paint = s.app.render; s.app.render = () => { }; g.truck.place(g.ground.course.obs[1].s - 16); const bad: string[] = []; let nose = 0; for (let i = 0; i < 240; i++) { for (let k = 0; k < 6; k++) g.step({ gas: 1, brake: 0, hand: false }); (s.still as (dt: number) => void).call(s, 0.05); if (t.roll !== 0) bad.push(`leans at ${t.s}`); if (Math.abs(s.rig.body.rotation + t.pitch) > 1e-9) bad.push(`drawn askew at ${t.s}`); nose = Math.max(nose, Math.abs(t.pitch)); } s.app.render = paint; return { bad, nose, wheels: s.rig.wheels.children.length - 1 }; });
+  expect(seen.bad).toEqual([]); expect(seen.wheels).toBe(2); expect(seen.nose).toBeGreaterThan(0.1); expect(await page.locator('#rear, #slice').count()).toBe(0); expect(errors).toEqual([]);
+});
+
+test('a player drives through the bog and gets a muddy truck; the ford washes only what the water reaches', async ({ page }, info) => {
+  test.skip(!['in-app-phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 1, paints: [0, 0, 0, 0] }); await page.click('#go');
+  const r = await page.evaluate(() => {
+    const g = window.redclay.game, s = window.redclay.scene, t = g.truck, paint = s.app.render, still = s.still as (dt: number) => void; g.step = g.step.bind(g); const go = (n: number, gas: number) => { for (let i = 0; i < n; i++) { for (let k = 0; k < 4; k++) g.step({ gas, brake: 0, hand: false }); still.call(s, 1 / 30); } }; s.app.render = () => { };
+    const sum = () => ({ body: s.rig.mud.amount(-9, 9), low: s.rig.mud.amount(-9, 9, -9, under), high: s.rig.mud.amount(-9, 9, under + 0.15, 9), tyres: Math.max(...s.rig.mud.tread.map(q => Math.max(...q.mud))) }); let under = -0.35;
+    const bog = g.ground.course.obs.find(o => o.kind === 'bog')!, ford = g.ground.course.fords[0]; t.place(bog.s - bog.half - 4); go(10, 0); const clean = sum(), before = s.thrown; let air = 0; for (let i = 0; i < 40; i++) { go(5, 0.7); air = Math.max(air, s.bits.filter(b => b.on && b.kind === 'mud').length); } const muddy = sum(), clods = s.thrown - before; s.view = 'close'; still.call(s, 0.5); s.app.render = paint; still.call(s, 0.01); s.app.render = () => { };
+    t.place(ford.s - 6); t.setRange('4L'); go(150, 0); let drops = 0; for (let i = 0; i < 52; i++) { go(5, 0.35); drops = Math.max(drops, s.bits.filter(b => b.on && b.kind === 'drop').length); } const washed = sum(); return { clods, air, drops, clean, muddy, washed, at: t.s, ford: ford.s };
+  });
+  console.log(JSON.stringify(r)); expect(r.clods).toBeGreaterThan(20); expect(r.air, 'clods in the air at once').toBeGreaterThan(12); expect(r.drops).toBeGreaterThan(8); expect(r.clean.body).toBe(0); expect(r.muddy.tyres).toBeGreaterThan(0.5); expect(r.muddy.body).toBeGreaterThan(0.02); expect(r.muddy.low).toBeGreaterThan(r.muddy.high); expect(r.washed.tyres).toBeLessThan(0.2); expect(r.washed.low).toBeLessThan(r.muddy.low * 0.6); expect(r.washed.high).toBeGreaterThan(r.muddy.high * 0.5); expect(errors).toEqual([]);
 });
 
 test('a player crosses each new land in the browser', async ({ page }, info) => {

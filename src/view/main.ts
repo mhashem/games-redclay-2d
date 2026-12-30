@@ -12,25 +12,25 @@ import { Scene, type View } from './scene';
 import { Sound } from './sound';
 import { bestOf, keep, read, write } from './store';
 
-const $ = (id: string) => document.getElementById(id)!, VIEWS: View[] = ['side', 'wheels', 'bumper'];
+const $ = (id: string) => document.getElementById(id)!, VIEWS: View[] = ['side', 'close'];
 let game: Game, scene: Scene, hud: Hud, course: CourseName = read<CourseName>('course', 'trail'), pick = read('truck', 0) % TRUCKS.length, screen: 'title' | 'play' | 'pause' | 'done' = 'title', ready = false, broken = false, owed = 0, last = 0, doneIn = 0, loading = 0;
 const paints: number[] = read('paints', [0, 0, 0, 0]), sound = new Sound(), grounds: Partial<Record<CourseName, Ground>> = {}; if (!read('sound', true)) { sound.toggle(); $('mute').setAttribute('aria-pressed', 'false'); $('waves').style.display = 'none'; }
 
 const controls = new Controls({
-  range: r => { if (!game.setRange(r)) sound.refuse(); }, locks: () => { game.stepLocks(); sound.clunk(); }, tyres: () => { const was = game.truck.psi; if (game.stepTyres()) sound.air(game.truck.psi < was); else sound.refuse(); }, crawl: () => { game.stepCrawl(); sound.gear(); },
-  gear: w => game.askGear(w), auto: () => { game.setManual(!game.manual); sound.gear(); }, view: () => { scene.view = VIEWS[(VIEWS.indexOf(scene.view) + 1) % 3]; layout(); hud.toast({ side: 'Side view', wheels: 'Wheel view', bumper: 'Bumper view' }[scene.view]); },
+  range: r => { if (!game.setRange(r)) sound.refuse(); }, locks: () => { if (!game.lockSteps()) return; game.stepLocks(); sound.clunk(); }, tyres: () => { const was = game.truck.psi; if (game.stepTyres()) sound.air(game.truck.psi < was); else sound.refuse(); }, crawl: () => { game.stepCrawl(); sound.gear(); },
+  gear: w => game.askGear(w), auto: () => { game.setManual(!game.manual); sound.gear(); }, view: () => { scene.view = VIEWS[(VIEWS.indexOf(scene.view) + 1) % 2]; layout(); hud.toast({ side: 'Wide view', close: 'Close view' }[scene.view]); },
   winch: () => game.rescue(), pause: () => screen === 'play' ? pause() : screen === 'pause' ? resume() : undefined, first: () => sound.start(),
   sound: () => { const on = sound.toggle(); write('sound', on); $('mute').setAttribute('aria-pressed', String(on)); $('waves').style.display = on ? '' : 'none'; }
 }, () => screen === 'play');
 
 const PITCH: Record<CourseName, string> = {
-  trail: 'Eleven jungle obstacles. No clock: pick the range, lock the axles, let air out and crawl. Rush it and an axle breaks.', race: '2.4 km of red dirt against the clock: jumps, mud, ruts and two streams.',
-  desert: 'Ten obstacles in the dunes: soft sand, whoops, rock shelves and two big climbs. Low pressure and momentum.', snow: 'Ten obstacles over a frozen pass: ice, drifts, a log road, two planks and a cold stream. Little grip, gentle feet.', canyon: 'Ten obstacles on red rock: stairs, a V-gully, a steep slab and a washed-out road. Slow and exact.'
+  trail: 'Eleven jungle obstacles. No clock: pick the range, let air out of the tyres and crawl. Rush it and an axle breaks.', race: '2.4 km of red dirt against the clock: jumps, mud, ruts and two streams.',
+  desert: 'Ten obstacles in the dunes: soft sand, whoops, rock shelves and two big climbs. Low pressure and momentum.', snow: 'Ten obstacles over a frozen pass: ice, drifts, a log road, a broken bridge and a cold stream. Little grip, gentle feet.', canyon: 'Ten obstacles on red rock: stairs, three gullies, a steep slab and a washed-out road. Slow and exact.'
 };
 function newGame(): void { const P = TRUCKS[pick]; game = new Game(course, P, bestOf(course, P.id), grounds[course]); grounds[course] = game.ground; scene.setGame(game, paints[pick]); sound.place(course); owed = 0; }
 /** Tell the scene how much of the screen the gauges cover, so the truck stays in the clear. */
 function layout(): void {
-  const H = innerHeight, slice = $('slice'); slice.hidden = scene?.view !== 'bumper'; hud?.resize(); if (!scene) return; const box = (id: string) => $(id).getBoundingClientRect(), upright = innerWidth < H && innerWidth <= 700;
+  const H = innerHeight; hud?.resize(); if (!scene) return; const box = (id: string) => $(id).getBoundingClientRect(), upright = innerWidth < H && innerWidth <= 700;
   scene.cover = screen === 'title' ? innerWidth > H ? [0.06, 0] : [0.56, 0] : [box('dash').height ? (H - box('dash').top) / H * (upright ? 1 : 0.85) : 0.2, upright ? 0.17 : 0.12];
 }
 
@@ -52,7 +52,7 @@ const flip = (d: number) => { pick = (pick + d + TRUCKS.length) % TRUCKS.length;
 function begin(): void {
   loading++; // a truck still on its way must not replace the one that drives off
   if (screen !== 'title' || game.time > 0 || game.phase === 'done') newGame(); $('title').hidden = true; $('panel').hidden = true; $('hud').hidden = false; $('toast').hidden = true; $('big').textContent = ''; screen = 'play'; scene.showcase = false; scene.view = 'side'; doneIn = 0; last = 0; controls.release(); (document.activeElement as HTMLElement | null)?.blur();
-  layout(); hud.update(game, scene.view, 0, true); layout(); if (game.trail) hud.toast('Softer tyres grip better: tap Tyres before you go'); else { hud.big('3', 1); sound.count(false); }
+  layout(); hud.update(game, 0, true); layout(); if (game.trail) hud.toast('Softer tyres grip better: tap Tyres before you go'); else { hud.big('3', 1); sound.count(false); }
 }
 function pause(): void { if (screen !== 'play' || game.phase === 'done') return; screen = 'pause'; controls.release(); sound.silence(); card('Paused', clock(game.time), game.trail ? `${game.passed} of ${game.ground.course.obs.length} obstacles, ${game.tows} tow${game.tows === 1 ? '' : 's'}` : `${Math.round(game.progress * 100)}% of the course`, [], 'Keep driving'); }
 function resume(): void { $('panel').hidden = true; screen = 'play'; last = 0; owed = 0; controls.release(); }
@@ -69,7 +69,7 @@ function hear(e: GameEvent): void {
   switch (e.type) {
     case 'say': hud.toast(e.text, e.bad); break; case 'count': hud.big(String(e.left), 1); sound.count(false); break; case 'go': hud.big('Go', 0.6); sound.count(true); break;
     case 'up': case 'down': sound.gear(); break; case 'refuse': sound.refuse(); hud.toast('Too fast for that gear', true); break; case 'range': sound.clunk(); break;
-    case 'splash': sound.splash(); scene.splash(Math.abs(game.truck.v)); break; case 'hit': sound.hit(e.v); scene.hit(e.v * 0.012); break; case 'land': sound.land(); scene.hit(0.05); break;
+    case 'splash': sound.splash(); break; case 'hit': sound.hit(e.v); scene.hit(e.v * 0.012); break; case 'land': sound.land(); scene.hit(0.05); break;
     case 'break': sound.snap(); scene.hit(0.1); hud.toast(`The ${e.axle ? 'rear' : 'front'} axle snapped: ${e.why === 'blow' ? 'too hard a hit' : 'too much gas'}`, true); break;
     case 'cleared': sound.passed(); hud.toast(e.cost > 0.005 ? `${e.name} cleared, it cost ${Math.ceil(e.cost * 100)}% of an axle` : `${e.name} cleared`, e.cost > 0.005); break;
     case 'checkpoint': sound.passed(); hud.toast(e.gap === null ? `Checkpoint ${game.passed}: ${clock(game.time)}` : `${e.gap < 0 ? '−' : '+'}${Math.abs(e.gap).toFixed(1)} s`, e.gap !== null && e.gap > 0); break;
@@ -85,7 +85,7 @@ function tick(seconds: number): void { owed = Math.min(owed + seconds, 0.12); le
 
 function frame(now: number): void {
   requestAnimationFrame(frame); if (!game || !ready) return; const dt = last ? Math.min((now - last) / 1000, 0.1) : 0; last = now; 
-  if (screen === 'play' || screen === 'done') { tick(dt); hud.update(game, scene.view, dt); if (doneIn && (doneIn -= dt) <= 0) { doneIn = 0; finished(); } } const b = performance.now();
+  if (screen === 'play' || screen === 'done') { tick(dt); hud.update(game, dt); if (doneIn && (doneIn -= dt) <= 0) { doneIn = 0; finished(); } } const b = performance.now();
   sound.update(game.truck, screen === 'play' || screen === 'done', dt); scene.draw(screen === 'pause' ? 0 : dt, screen === 'play' ? owed : 0); const c = performance.now(); cost.draw += (c - b - cost.draw) * 0.05; cost.frames++;
 }
 

@@ -23,7 +23,8 @@ export const isLand = (name: string): name is LandName => name in LANDS;
 
 // What each obstacle adds to the long shape of the road, metres
 const RISE: Record<string, number> = { ledge: 2.4, stairs: 1.4, boulders: 3.0, crest: 1.2, corduroy: 0.8 };
-const LEDGES = [[-3.6, 0.40], [2.4, 0.46]], STAIR = 0.17, STAIRS = [-5.6, -4.0, -2.4, -0.8, 0.8, 2.4, 4.0], LOG = 0.17, LOG_GAP = 0.66;
+const LEDGES = [[-3.6, 0.40], [2.4, 0.46]], STAIR = 0.17, STAIRS = [-5.6, -4.0, -2.4, -0.8, 0.8, 2.4, 4.0];
+export const LOG = 0.17, LOG_GAP = 0.66;
 const PLANK = 0.85, PLANK_WIDE = 0.36, GAP = 2.6; // middle and half width of the two planks, half length of the gap under them
 
 export function land(name: LandName): Course {
@@ -38,7 +39,7 @@ export function land(name: LandName): Course {
       if (o.kind === 'climb') y += 7.2 * smooth(-32, 2, d) * (1 - smooth(14, 72, d));
       else if (o.kind === 'dune') y += 7.4 * smooth(-34, 6, d) * (1 - smooth(9, 40, d)); // a long back to the wind, a steep face behind
       else if (o.kind === 'drop') y += (canyon ? 8.8 : 7.8) * smooth(-44, -6, d) * (1 - smooth(0, 33, d));
-      else if (o.kind === 'slab') y += 5.6 * smooth(-10, 7, d) * (1 - smooth(16, 60, d));
+      else if (o.kind === 'slab') y += 4.4 * smooth(-13, 9, d) * (1 - smooth(16, 60, d));
       const rise = RISE[o.kind]; if (rise) y += rise * smooth(-o.half - 6, o.half + 3, d) * (1 - smooth(o.half + 8, o.half + 42, d));
     }
     return y;

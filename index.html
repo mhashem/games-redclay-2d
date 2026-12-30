@@ -16,7 +16,7 @@
   <div class="line"><dl id="specs"></dl><div id="paints" role="group" aria-label="Paint"></div></div>
   <p id="goal"></p>
   <button class="cta" id="go" disabled>Loading</button>
-  <p id="keys">Up and down, or W and S, drive, Shift is full gas, Space the handbrake. 1, 2, 3 pick 2H, 4H, 4L. L locks, T tyres, X crawl control. Q and E change gear, G automatic or manual, C view, R winch, P pause, M sound.</p>
+  <p id="keys">Up and down, or W and S, drive, Shift is full gas, Space the handbrake. 1, 2, 3 pick 2H, 4H, 4L. L centre lock, T tyres, X crawl control. Q and E change gear, G automatic or manual, C view, R winch, P pause, M sound.</p>
 </main>
 
 <section id="hud" hidden>
@@ -29,11 +29,11 @@
   </div>
   <div id="tools"><button id="cam" aria-label="Change view"><svg viewBox="0 0 24 24" class="ln"><path d="M3 7h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><button id="mute" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" class="ln"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path id="waves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
   <div id="big" aria-live="assertive"></div>
-  <canvas id="slice" aria-label="The road under the front axle" hidden></canvas>
   <div id="dash">
-    <div id="axle" aria-label="Axle strain"><canvas id="axledial"></canvas><b id="hf">100%</b><b id="hr">100%</b><b id="verdict"></b></div>
-    <div id="speed"><b id="kmh">0.0</b><small id="unit">km/h</small><canvas id="revs" aria-label="Engine speed"></canvas></div>
-    <div id="rear" aria-label="Both axles from behind"><canvas id="rearview"></canvas><span class="sm" id="lean">0°</span></div>
+    <b id="verdict"></b>
+    <div class="dial" aria-label="Front axle: strain and health"><canvas id="frontdial"></canvas><b id="hf">100%</b></div>
+    <div class="dial main" aria-label="Speed and engine speed"><canvas id="revs"></canvas><b id="kmh">0.0</b><small id="unit">km/h</small></div>
+    <div class="dial" aria-label="Rear axle: strain and health"><canvas id="reardial"></canvas><b id="hr">100%</b></div>
   </div>
   <div id="aids" role="group" aria-label="Off-road aids"><button id="lock" class="two"><small>Locks</small><span id="lockv">Open</span></button><button id="psi" class="two"><small>Tyres</small><span id="psiv">35</span></button><button id="crawl" class="two"><small>Crawl</small><span id="crawlv">Off</span></button></div>
   <div id="levers">

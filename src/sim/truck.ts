@@ -410,6 +410,7 @@ export class Truck {
       if (Math.abs(next) > P.tilt && next * A.w > 0) { const kick = (A.w - (clamp(A.t, -P.tilt, P.tilt) - A.t) / dt) / (1 / I + 1 / P.Iroll); this.wr += kick / P.Iroll; for (const q of this.axles) q.w -= kick / P.Iroll; A.w -= kick / I; }
     }
     for (const A of this.axles) A.t = clamp(A.t + A.w * dt, -P.tilt, P.tilt);
+    if (this.planar) { this.roll = this.wr = 0; for (const A of this.axles) A.t = A.w = 0; }
 
     // Too steep across the road for the grip: the whole truck slides downhill
     if (this.slide || Math.abs(push) > hold) {
@@ -425,6 +426,11 @@ export class Truck {
    * and that swing has weight. Returns the frame's roll acceleration and corrects those of the axles.
    * The sideways force it takes can never pass the grip; with the wheels in the air there is none.
    */
+  /**
+   * The game itself is flat: left and right wheels meet the same ground, so nothing can lean or roll over sideways. Nose and tail can
+   * still go right over. The tests of the specification drive the same truck with this off, on ground that differs from side to side.
+   */
+  planar = false;
   private hang(roll0: number, tilt: number[], cr: number, hold: number): number {
     const P = this.sp, share = [P.Lr / (P.Lf + P.Lr), P.Lf / (P.Lf + P.Lr)], c = [0, 0]; let arm = 0;
     for (let a = 0; a < 2; a++) { arm += share[a] * (P.cgS - P.axleY - this.axles[a].d) * cr; if ((a ? P.rear : P.front).ifs) arm += share[a] * P.R * cr; else c[a] = share[a] * P.R * cr; }

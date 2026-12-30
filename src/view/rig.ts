@@ -1,120 +1,122 @@
-// The truck on screen: photographs of our own models (tools/art), hung on the simulation at the same scale.
-// Wheels stand where the simulation has them and go flat by exactly `pen`; axles and springs move with the suspension.
-import { Container, Graphics, Mesh, MeshGeometry, Rectangle, Shader, Sprite, Texture, UniformGroup } from 'pixi.js';
+// The truck on screen, exactly from the side: two wheels and the bodywork, photographed clean from our own models (tools/art). The light is
+// put together here, from the sun and sky of each land, and the mud lies where the simulation and the splashes put it.
+import { BufferImageSource, Container, Graphics, Mesh, MeshGeometry, Shader, Sprite, UniformGroup, Texture } from 'pixi.js';
 import type { Truck } from '../sim/truck';
 import type { TruckSpec } from '../sim/trucks';
 import sprites from '../data/sprites.json';
-import rolls from '../data/rolls.json';
-import { UP, X, Y, type Lens } from './lens';
+import { X, Y, type Lens } from './lens';
+import { COLS, Mud, ROWS, SECTORS } from './mud';
+import type { Theme } from './themes';
 
 type Box = [number, number, number, number];
 const RINGS = [0, 0.3, 0.5, 0.62, 0.72, 0.81, 0.89, 0.95, 1], SPOKES = 56;
 
+const VERT = `#version 300 es
+in vec2 aPosition; in vec2 aUV; out vec2 vUV; out vec2 vAt; uniform mat3 uProjectionMatrix; uniform mat3 uWorldTransformMatrix; uniform mat3 uTransformMatrix;
+void main() { vUV = aUV; vAt = aPosition; mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix; gl_Position = vec4((m * vec3(aPosition, 1.)).xy, 0., 1.); }`;
+// uLamp: where the sun stands as seen by this part (it turns with the truck, and with the wheel), and the shade of the trees
+const FRAG = (wheel: boolean) => `#version 300 es
+precision highp float; in vec2 vUV; in vec2 vAt; out vec4 color; uniform sampler2D uSky, uSunny, uFace, uClay, uGrit; uniform vec4 uLamp, uSun, uAir, uClod;
+${wheel ? `uniform vec4 uRing[${SECTORS / 2}];` : 'uniform sampler2D uMud;'}
+vec3 film(vec3 x) { x *= 1.0856; x = vec3(dot(x, vec3(.59719, .35458, .04823)), dot(x, vec3(.076, .90834, .01566)), dot(x, vec3(.0284, .13383, .83777))); x = (x * (x + .0245786) - .000090537) / (x * (.983729 * x + .4329510) + .238081);
+  return clamp(vec3(dot(x, vec3(1.60475, -.53108, -.07367)), dot(x, vec3(-.10208, 1.10813, -.00605)), dot(x, vec3(-.00327, -.07276, 1.07602))), 0., 1.); }
+void main() {
+  vec4 a = texture(uSky, vUV); if (a.a < .004) { color = vec4(0.); return; } vec3 n = normalize(texture(uFace, vUV).xyz * 2. - 1.); const vec3 L0 = vec3(.396, .693, .594);
+  float was = max(dot(n, L0), 0.), now = max(dot(n, uLamp.xyz), 0.), turn = clamp((now + .10) / (was + .10), 0., 1.7);
+  vec3 sky = pow(a.rgb / a.a, vec3(2.2)) * 1.6 * uAir.rgb, sun = pow(texture(uSunny, vUV).rgb, vec3(2.2)) * 4. * uSun.rgb * uLamp.w, c = sky + sun * turn;
+  float g1 = texture(uGrit, vAt * 2.1).r, g2 = texture(uGrit, vAt * .7 + .4).g, g3 = texture(uClay, vAt * 3.7).r;
+${wheel ? `  vec2 r = vUV * 2. - 1.; float far = length(r), at = fract(atan(-r.y, r.x) / 6.28318) * ${SECTORS}. - .5; int i = int(mod(floor(at), ${SECTORS}.)), j = int(mod(floor(at) + 1., ${SECTORS}.)); vec4 vi = uRing[i / 2], vj = uRing[j / 2];
+  vec2 mw = mix(i % 2 == 0 ? vi.xy : vi.zw, j % 2 == 0 ? vj.xy : vj.zw, fract(at)); float much = mw.x * mix(.55, 1.15, smoothstep(.35, .85, far)), damp = mw.y;` : `  vec4 mw = texture(uMud, vUV); float much = mw.r, damp = mw.g;`}
+  // clods with ragged edges and some thickness; a thin film of dust lies round them
+  float grain = g1 * .55 + g2 * .30 + g3 * .25, k = smoothstep(1. - much * 1.15, 1.16 - much * 1.05, grain + .12) * step(.02, much); k = max(k, (1. - exp(-much * 3.2)) * .72 * clamp(.35 + 1.1 * grain, 0., 1.)); vec2 lip = clamp(vec2(dFdx(k), -dFdy(k)) * .8, -.5, .5); vec3 m = normalize(n - vec3(lip, 0.));
+  vec3 dirt = uClod.rgb * (.55 + .95 * g3) * mix(1.25, .60, damp); vec3 lit = dirt * (uAir.rgb * .62 * (.62 + .38 * m.y) + uSun.rgb * 1.75 * max(dot(m, uLamp.xyz), 0.) * uLamp.w) + uSun.rgb * .20 * damp * pow(max(dot(normalize(uLamp.xyz + vec3(0., 0., 1.)), m), 0.), 24.) * uLamp.w;
+  c = mix(c, lit, k); c = film(c); float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, .92); color = vec4(pow(c, vec3(1. / 2.2)) * a.a, a.a);
+}`;
+
 class Tyre {
-  readonly mesh: Mesh<MeshGeometry>; private readonly pos: Float32Array; private readonly uv: Float32Array;
-  constructor(texture: Texture, far: boolean) {
+  readonly mesh: Mesh<MeshGeometry, Shader>; private readonly pos: Float32Array; private readonly uv: Float32Array; readonly light: UniformGroup;
+  constructor(id: string, art: Record<string, Texture>, look: Theme) {
     const n = RINGS.length * (SPOKES + 1), idx: number[] = []; this.pos = new Float32Array(n * 2); this.uv = new Float32Array(n * 2);
     for (let r = 0; r < RINGS.length - 1; r++) for (let a = 0; a < SPOKES; a++) { const k = r * (SPOKES + 1) + a; idx.push(k, k + 1, k + SPOKES + 1, k + 1, k + SPOKES + 2, k + SPOKES + 1); }
-    this.mesh = new Mesh({ geometry: new MeshGeometry({ positions: this.pos, uvs: this.uv, indices: new Uint32Array(idx) }), texture }); if (far) this.mesh.tint = 0x6a625a;
+    this.light = lamp(look, { uRing: { value: new Float32Array(SECTORS * 2), type: 'vec4<f32>', size: SECTORS / 2 } }); const T = (s: string) => art[`${id}-wheel${s}`].source;
+    this.mesh = new Mesh({ geometry: new MeshGeometry({ positions: this.pos, uvs: this.uv, indices: new Uint32Array(idx) }), shader: Shader.from({ gl: { vertex: VERT, fragment: FRAG(true) }, resources: { light: this.light, uSky: T(''), uSunny: T('-sun'), uFace: T('-face'), uClay: art.clay.source, uGrit: art.grit.source } }) });
   }
   /** Standing on ground that slopes by `slope`, pressed `pen` metres flat, turned by `spin`. */
-  pose(R: number, rim: number, pen: number, slope: number, spin: number, zoom: number): void {
+  pose(R: number, rim: number, pen: number, slope: number, spin: number): void {
     const len = Math.sqrt(1 + slope * slope), nx = -slope / len, ny = 1 / len, tx = ny, ty = -nx, floor = -(R - pen); let k = 0;
     for (const q of RINGS) for (let a = 0; a <= SPOKES; a++, k += 2) {
       const w = a / SPOKES * 2 * Math.PI, r = q * R; let x = Math.cos(w) * r, y = Math.sin(w) * r;
       this.uv[k] = 0.5 + 0.5 * q * Math.cos(w + spin); this.uv[k + 1] = 0.5 - 0.5 * q * Math.sin(w + spin);
       if (pen > 0 && r > rim) { // the side wall gives way evenly between the rim and the flat spot, and bulges
-        const soft = (r - rim) / (R - rim), d = x * nx + y * ny;
-        const deep = Math.max(0, floor - d * R / r) * soft; if (deep > 0) { const along = x * tx + y * ty; x += nx * deep + tx * Math.sign(along) * deep * 0.5; y += ny * deep + ty * Math.sign(along) * deep * 0.5; }
+        const soft = (r - rim) / (R - rim), d = x * nx + y * ny, deep = Math.max(0, floor - d * R / r) * soft; if (deep > 0) { const along = x * tx + y * ty; x += nx * deep + tx * Math.sign(along) * deep * 0.5; y += ny * deep + ty * Math.sign(along) * deep * 0.5; }
       }
-      this.pos[k] = x * zoom; this.pos[k + 1] = -y * UP * zoom;
+      this.pos[k] = x; this.pos[k + 1] = -y;
     }
     this.mesh.geometry.getBuffer('aPosition').update(); this.mesh.geometry.getBuffer('aUV').update();
   }
 }
-
-// Clay that builds up on the body: thick at the sills, thin higher up
-const DIRT_V = `#version 300 es
-in vec2 aPosition; in vec2 aUV; out vec2 vUV; out vec2 vAt; uniform mat3 uProjectionMatrix; uniform mat3 uWorldTransformMatrix; uniform mat3 uTransformMatrix;
-void main() { vUV = aUV; vAt = aPosition; mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix; gl_Position = vec4((m * vec3(aPosition, 1.)).xy, 0., 1.); }`;
-const DIRT_F = `#version 300 es
-precision mediump float; in vec2 vUV; in vec2 vAt; out vec4 color; uniform sampler2D uBody, uClay, uGrit; uniform vec4 uDirt;
-void main() {
-  float a = texture(uBody, vUV).a; float grain = texture(uGrit, vAt * .9).r * .6 + texture(uGrit, vAt * .21).g * .5 + texture(uClay, vAt * 2.7).r * .25;
-  float high = smoothstep(uDirt.y - .1, uDirt.y + 1.15, -vAt.y), want = uDirt.x * (1.25 - high * 1.15);
-  float k = smoothstep(1.02 - want, 1.22 - want, grain) * .93 + uDirt.x * .22 * (1. - high);
-  vec3 c = mix(vec3(.60, .36, .23), texture(uClay, vAt * .7).rgb * vec3(1.25, .88, .72), .5) * mix(1., .50, uDirt.z) * mix(1.05, .8, high);
-  k = clamp(k, 0., .95) * a; color = vec4(c * k, k);
-}`;
-
-/** Pictures of the whole truck lying over, every 15 degrees: place on the sheet, then left, top, width and height in metres. */
-type Pose = [number, number, number, number, number, number, number, number];
-const TIPPED = 0.52, BACK_UP = 0.44; // radians: from here on, and back again, the truck is shown lying over
-
-/** The way a pitched truck lies on the picture, all the way round. */
-const slant = (pitch: number): number => -Math.atan2(Math.sin(pitch) * UP, Math.cos(pitch));
+const vec = (v: number[]) => ({ value: new Float32Array(v), type: 'vec4<f32>' as const }), tint = (c: number, k: number) => [c >> 16 & 255, c >> 8 & 255, c & 255].map(v => (v / 255) ** 2.2 * k);
+const lamp = (look: Theme, more = {}): UniformGroup => new UniformGroup({ uLamp: vec([0.396, 0.693, 0.594, 1]), uSun: vec([...look.sun.slice(0, 3).map(v => v / 1.34), 0]), uAir: vec([...look.air.slice(0, 3).map(v => v / 0.47), 0]), uClod: vec([...tint(look.clod, look.id === 'jungle' ? 3.2 : 1), 0]), ...more });
+/** The sun of every land stands high on the right, a little in front. */
+const SUN = [0.396, 0.693, 0.594];
 
 export class Rig {
-  readonly far = new Container(); readonly body = new Container(); readonly near = new Container();
-  private readonly tyres: Tyre[]; private readonly hubs = new Graphics(); private readonly springs = new Graphics(); private readonly axles: (Sprite | null)[] = [null, null];
-  private readonly skin: Sprite; private readonly dirt: Mesh<MeshGeometry, Shader>; private readonly dirtU: UniformGroup; private readonly glow = new Graphics(); private readonly boxes: Record<string, Box>;
-  private readonly over = new Sprite(); private readonly poses: { angle: number; box: Pose; texture: Texture }[]; private lying = false; private fade = 0;
-  /** How dirty the body is, 0 to 1, and how wet. */
-  grime = 0.12; wet = 0;
+  readonly body = new Container(); readonly wheels = new Container(); readonly mud: Mud;
+  private readonly tyres: Tyre[]; private readonly drums = new Graphics(); private readonly springs = new Graphics(); private readonly axles: (Sprite | null)[] = [null, null];
+  private readonly skin: Mesh<MeshGeometry, Shader>; private readonly light: UniformGroup; private readonly map: BufferImageSource; private readonly glow = new Graphics(); private readonly liner: Sprite; private readonly boxes: Record<string, Box>; private shade = 1;
 
-  constructor(readonly sp: TruckSpec, paint: number, art: Record<string, Texture>) {
-    const id = sp.id; this.boxes = (sprites as unknown as Record<string, Record<string, Box>>)[id];
-    this.tyres = [0, 1, 2, 3].map(i => new Tyre(art[`${id}-wheel`], i % 2 === 0));
-    this.far.addChild(this.tyres[0].mesh, this.tyres[2].mesh); this.near.addChild(this.hubs, this.tyres[1].mesh, this.tyres[3].mesh);
-    const place = (s: Sprite, b: Box) => { s.position.set(b[0], -b[1]); s.width = b[2]; s.height = b[3]; return s; };
-    for (const a of [0, 1]) if (this.boxes[`axle${a}`]) this.axles[a] = place(new Sprite(art[`${id}-axle${a}`]), this.boxes[`axle${a}`]);
-    const skin = art[`${id}-body${paint}`], b = this.boxes.body0; this.skin = place(new Sprite(skin), b);
-    this.dirtU = new UniformGroup({ uDirt: { value: new Float32Array([0, sp.axleY - sp.cgS, 0, 0]), type: 'vec4<f32>' } });
-    this.dirt = new Mesh({ geometry: new MeshGeometry({ positions: new Float32Array([b[0], -b[1], b[0] + b[2], -b[1], b[0] + b[2], -b[1] + b[3], b[0], -b[1] + b[3]]), uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) }), shader: Shader.from({ gl: { vertex: DIRT_V, fragment: DIRT_F }, resources: { dirt: this.dirtU, uBody: skin.source, uClay: art.clay.source, uGrit: art.grit.source } }) });
-    this.poses = Object.entries((rolls as unknown as Record<string, Record<string, Pose>>)[id]).map(([deg, box]) => ({ angle: +deg * Math.PI / 180, box, texture: new Texture({ source: art[`${id}-roll${paint}`].source, frame: new Rectangle(box[0], box[1], box[2], box[3]) }) }));
-    this.over.visible = false; this.near.addChild(this.over);
-    this.body.addChild(...this.axles.filter(a => a !== null), this.springs, this.skin, this.dirt, this.glow);
+  constructor(readonly sp: TruckSpec, paint: number, art: Record<string, Texture>, look: Theme) {
+    const id = sp.id; this.boxes = (sprites as unknown as Record<string, Record<string, Box>>)[id]; const b = this.boxes.body0;
+    this.mud = new Mud(b, outline(art[`${id}-body${paint}`])); this.map = new BufferImageSource({ resource: this.mud.data, width: COLS, height: ROWS, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha' }); this.map.style.scaleMode = 'linear';
+    this.tyres = [0, 1].map(() => new Tyre(id, art, look)); this.wheels.addChild(this.drums, ...this.tyres.map(t => t.mesh));
+    for (const a of [0, 1]) { const q = this.boxes[`axle${a}`]; if (!q) continue; const s = this.axles[a] = new Sprite(art[`${id}-axle${a}`]); s.position.set(q[0], -q[1]); s.width = q[2]; s.height = q[3]; }
+    this.light = lamp(look); const T = (s: string) => art[`${id}-body${s}`].source;
+    this.skin = new Mesh({ geometry: new MeshGeometry({ positions: new Float32Array([b[0], -b[1], b[0] + b[2], -b[1], b[0] + b[2], -b[1] + b[3], b[0], -b[1] + b[3]]), uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) }), shader: Shader.from({ gl: { vertex: VERT, fragment: FRAG(false) }, resources: { light: this.light, uSky: T(`${paint}`), uSunny: T(`${paint}-sun`), uFace: T('-face'), uMud: this.map, uClay: art.clay.source, uGrit: art.grit.source } }) });
+    const liner = this.liner = new Sprite(wells(art[`${id}-body${paint}`], b, sp)); liner.position.set(b[0], -b[1]); liner.width = b[2]; liner.height = b[3];
+    this.body.addChild(liner, ...this.axles.filter(a => a !== null), this.springs, this.skin, this.glow);
   }
-
   /** Gives back what a new rig does not reuse. */
-  destroy(): void { for (const p of this.poses) p.texture.destroy(); for (const o of [this.far, this.near, this.body]) o.destroy({ children: true }); }
-
-  /**
-   * A truck that lies over shows its real roof, side or underside: the nearest of the 21 pictures, stretched a few per cent
-   * so its outline changes smoothly between two of them. A flat side view squeezed thin is never shown.
-   */
-  private lies(t: Truck, c: Lens, ds: number, dy: number, dt: number): boolean {
-    const lean = Math.abs(t.roll); this.lying = lean > (this.lying ? BACK_UP : TIPPED);
-    this.fade = Math.min(1, Math.max(0, this.fade + (this.lying ? dt : -dt) / 0.12)); const on = this.fade > 0, only = this.fade >= 1; this.over.visible = on; this.over.alpha = this.fade; // one picture melts into the other
-    this.body.visible = this.hubs.visible = !only; for (const T of this.tyres) T.mesh.visible = !only; if (!on) return false;
-    const a = (t.roll + 2 * Math.PI) % (2 * Math.PI), list = this.poses; let i = 0; for (let k = 1; k < list.length; k++) if (Math.abs(list[k].angle - a) < Math.abs(list[i].angle - a)) i = k;
-    const p = list[i], q = list[a > p.angle ? i + 1 : i - 1] ?? p, k = q === p ? 0 : (a - p.angle) / (q.angle - p.angle), z = c.zoom, mix = (n: number) => p.box[n] + (q.box[n] - p.box[n]) * k, top = mix(5), tall = mix(7), O = this.over;
-    O.tint = 0xffffff - (Math.round(this.grime * 40) << 16 | Math.round(this.grime * 78) << 8 | Math.round(this.grime * 104)); O.texture = p.texture; O.pivot.set(0); O.anchor.set(-p.box[4] / p.box[6], top / tall); O.position.set(X(c, t.s + ds), Y(c, t.y + dy, t.line)); O.rotation = slant(t.pitch); O.scale.set(p.box[6] * z / p.box[2], tall * z / p.box[3]); return only;
+  destroy(): void {
+    this.liner.texture.destroy(true); // drawn for this truck alone
+    for (const m of [this.skin, ...this.tyres.map(t => t.mesh)]) { const { geometry, shader } = m; m.removeFromParent(); m.destroy(); geometry.destroy(true); shader?.destroy(); }
+    for (const o of [this.wheels, this.body]) o.destroy({ children: true }); this.map.destroy();
   }
 
-  pose(t: Truck, c: Lens, ds: number, dy: number, dt: number): void {
-    const P = this.sp, z = c.zoom, rim = P.tyre.rim / 2000;
-    t.wheels.forEach((o, i) => { const T = this.tyres[i]; T.mesh.position.set(X(c, o.s + ds), Y(c, o.y + dy, o.l)); T.pose(P.R, rim, o.on ? Math.min(o.pen, P.R - rim) : 0, o.slope, o.spin, z); });
-    if (this.lies(t, c, ds, dy, dt)) return;
-    // Brake drums behind the spokes
-    this.hubs.clear(); for (const i of [1, 3]) { const m = this.tyres[i].mesh.position; this.hubs.ellipse(m.x, m.y, rim * 0.92 * z, rim * 0.92 * UP * z).fill(0x17130f).ellipse(m.x, m.y, rim * 0.62 * z, rim * 0.62 * UP * z).fill(0x3b332c); }
-    // The body leans towards or away from the viewer: its near side rises or drops
-    const B = this.body, lift = Math.sin(t.roll) * 0.55; B.position.set(X(c, t.s + ds), Y(c, t.y + dy + lift * Math.cos(t.pitch), t.line)); B.rotation = slant(t.pitch); B.scale.set(z, z * Math.cos(t.roll));
-    this.springs.clear();
-    for (const a of [0, 1]) {
-      const A = t.axles[a], S = a ? P.rear : P.front, xa = a ? -P.LrS : P.LfS, near = A.d + S.base * A.t, spr = this.axles[a];
-      if (spr) spr.y = -this.boxes[`axle${a}`][1] - (S.ifs ? A.d + P.track * A.t : A.d + 0.25 * A.t) * UP;
-      // Coil and damper on the near side, as long as the simulation has them
-      const foot = (P.axleY - P.cgS + near + (P.portal ?? 0)) * UP - S.base * 0.139, top = (P.axleY - P.cgS + P.R * 0.98) * UP - S.base * 0.139, x = xa + (a ? 0.10 : -0.08), n = 7, w = 0.062;
-      this.springs.moveTo(x + 0.13, -foot + 0.06).lineTo(x + 0.05, -top).stroke({ width: 0.055, color: 0x2b2a28 }).moveTo(x + 0.10, -(foot + (top - foot) * 0.45)).lineTo(x + 0.05, -top).stroke({ width: 0.026, color: 0xb9b4a6 });
-      for (let i = 0; i < n; i++) { const y0 = foot + (top - foot) * i / n, y1 = foot + (top - foot) * (i + 0.55) / n; this.springs.moveTo(x - w, -y0).lineTo(x + w, -y1).stroke({ width: 0.022, color: P.id === 'ridge' ? 0x3c3a36 : 0x9c2c1c }); }
+  /** A place on the screen's world as the bodywork sees it: metres ahead of and above the balance point. */
+  local(t: Truck, s: number, y: number): [number, number] { const c = Math.cos(t.pitch), q = Math.sin(t.pitch), a = s - t.s, b = y - t.y; return [a * c + b * q, -a * q + b * c]; }
+
+  pose(t: Truck, c: Lens, ds: number, dy: number, dt: number, shade: number, water: number): void {
+    const P = this.sp, z = c.zoom, rim = P.tyre.rim / 2000; this.shade += (shade - this.shade) * Math.min(1, dt * 5);
+    // Mud comes from the ground and goes in the water; both only where they touch
+    if (dt > 0) { this.mud.settle(dt, Math.random); if (water > -1e6) { const q = Math.sin(t.pitch), k = Math.cos(t.pitch); this.mud.wash((x, y) => water - (t.y + x * q + y * k), t.v, dt); } }
+    this.drums.clear(); const lit = (u: UniformGroup, a: number) => { (u.uniforms.uLamp as Float32Array).set([SUN[0] * Math.cos(a) + SUN[1] * Math.sin(a), -SUN[0] * Math.sin(a) + SUN[1] * Math.cos(a), SUN[2], this.shade]); u.update(); };
+    for (const i of [0, 1]) {
+      const o = t.wheels[i * 2 + 1], T = this.tyres[i], x = X(c, o.s + ds), y = Y(c, o.y + dy); T.mesh.position.set(x, y); T.mesh.scale.set(z); T.pose(P.R, rim, o.on ? Math.min(o.pen, P.R - rim) : 0, o.slope, o.spin);
+      this.drums.circle(x, y, rim * 0.92 * z).fill(0x0d0b0a).circle(x, y, rim * 0.58 * z).fill(0x2b2723);
+      if (dt > 0) this.mud.roll(i, o.spin, P.R, o.on ? o.wet : 0, water > -1e6 ? water - (o.y - P.R) : -1, o.om * P.R, dt); const ring = T.light.uniforms.uRing as Float32Array, m = this.mud.tread[i]; for (let k = 0; k < SECTORS; k++) { ring[k * 2] = m.mud[k]; ring[k * 2 + 1] = m.wet[k]; } lit(T.light, -o.spin);
     }
-    // Mud cakes on while driving through it, dust settles slowly, streams rinse it
-    const v = Math.abs(t.v), mud = Math.max(...t.wheels.map(w => w.wet)), wash = t.wading > 0.2 ? 1 : 0;
-    this.grime = Math.min(1, Math.max(0.1, this.grime + dt * v * (wash ? -0.012 : mud > 0.4 ? 0.012 : 0.0006))); this.wet = Math.min(1, Math.max(0, this.wet + dt * (wash || mud > 0.4 ? 0.8 : -0.03)));
-    (this.dirtU.uniforms.uDirt as Float32Array)[0] = this.grime; (this.dirtU.uniforms.uDirt as Float32Array)[2] = this.wet; this.dirtU.update();
-    this.glow.clear(); const b = this.boxes.body0, ty = -(P.axleY - P.cgS + 0.78) * UP;
+    lit(this.light, t.pitch); if (this.mud.changed) { this.map.update(); this.mud.changed = false; }
+    this.body.position.set(X(c, t.s + ds), Y(c, t.y + dy)); this.body.rotation = -t.pitch; this.body.scale.set(z); this.springs.clear();
+    for (const a of [0, 1]) {
+      const A = t.axles[a], xa = a ? -P.LrS : P.LfS, spr = this.axles[a]; if (spr) { spr.y = -this.boxes[`axle${a}`][1] - A.d; spr.tint = 0xb8b0a4; }
+      // Coil and damper, as long as the simulation has them
+      const foot = P.axleY - P.cgS + A.d + (P.portal ?? 0), top = P.axleY - P.cgS + P.R * 0.98, x = xa + (a ? 0.10 : -0.08), n = 7, w = 0.062;
+      this.springs.moveTo(x + 0.13, -foot + 0.06).lineTo(x + 0.05, -top).stroke({ width: 0.055, color: 0x1c1a18 }).moveTo(x + 0.10, -(foot + (top - foot) * 0.45)).lineTo(x + 0.05, -top).stroke({ width: 0.026, color: 0x8f8a7e });
+      for (let i = 0; i < n; i++) { const y0 = foot + (top - foot) * i / n, y1 = foot + (top - foot) * (i + 0.55) / n; this.springs.moveTo(x - w, -y0).lineTo(x + w, -y1).stroke({ width: 0.022, color: P.id === 'ridge' ? 0x2c2a27 : 0x6e2217 }); }
+    }
+    this.glow.clear(); const b = this.boxes.body0, ty = -(P.axleY - P.cgS + 0.78);
     if (t.dir > 0 && t.stop > 0.05) for (const [r, al] of [[0.30, 0.10], [0.17, 0.22], [0.07, 0.8]]) this.glow.circle(b[0] + 0.12, ty, r).fill({ color: 0xff2a12, alpha: al });
     if (t.dir < 0) for (const [r, al] of [[0.24, 0.10], [0.06, 0.8]]) this.glow.circle(b[0] + 0.13, ty + 0.14, r).fill({ color: 0xfff3da, alpha: al });
   }
+}
+/** Which spots of the mud map are bodywork, read once from the picture's own outline. */
+function outline(t: Texture): (col: number, row: number) => boolean {
+  const c = document.createElement('canvas'); c.width = COLS; c.height = ROWS; const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(t.source.resource as CanvasImageSource, 0, 0, COLS, ROWS); const d = g.getImageData(0, 0, COLS, ROWS).data; return (col, row) => d[(row * COLS + col) * 4 + 3] > 120;
+}
+/** The dark inside of the wheel arches: every gap between the bodywork above a wheel and the height of the sills. Without it you would look right through the truck. */
+function wells(t: Texture, b: Box, P: TruckSpec): Texture {
+  const W = 640, H = Math.round(W * b[3] / b[2]), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(t.source.resource as CanvasImageSource, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H), a = (x: number, y: number) => d.data[(y * W + x) * 4 + 3], col = (m: number) => Math.round((m - b[0]) / b[2] * W), mid = col((P.LfS - P.LrS) / 2), arch = Math.round((b[1] - (P.axleY - P.cgS + P.R * 1.75)) / b[3] * H); let sill = H - 1; while (sill > 0 && a(mid, sill) < 128) sill--;
+  const out = g.createImageData(W, H); for (const at of [P.LfS, -P.LrS]) for (let x = Math.max(0, col(at - P.R * 1.4)); x <= Math.min(W - 1, col(at + P.R * 1.4)); x++) { if (a(x, arch) < 128) continue; for (let q = arch; q <= sill; q++) { const k = (q * W + x) * 4, v = 1 - (q - arch) / (sill - arch + 1); out.data[k] = 20 - 8 * v; out.data[k + 1] = 18 - 7 * v; out.data[k + 2] = 17 - 7 * v; out.data[k + 3] = 255; } }
+  g.putImageData(out, 0, 0); return Texture.from(c);
 }
