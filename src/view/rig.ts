@@ -63,7 +63,7 @@ const SUN = [0.396, 0.693, 0.594];
 export class Rig {
   readonly body = new Container(); readonly wheels = new Container(); readonly mud: Mud;
   private readonly tyres: Tyre[]; private readonly drums = new Graphics(); private readonly springs = new Graphics(); private readonly axles: (Sprite | null)[] = [null, null];
-  private readonly skin: Mesh<MeshGeometry, Shader>; private readonly light: UniformGroup; private readonly map: BufferImageSource; private readonly glow = new Graphics(); private readonly boxes: Record<string, Box>; private shade = 1;
+  private readonly skin: Mesh<MeshGeometry, Shader>; private readonly light: UniformGroup; private readonly map: BufferImageSource; private readonly glow = new Graphics(); private readonly liner: Sprite; private readonly boxes: Record<string, Box>; private shade = 1;
 
   constructor(readonly sp: TruckSpec, paint: number, art: Record<string, Texture>, look: Theme) {
     const id = sp.id; this.boxes = (sprites as unknown as Record<string, Record<string, Box>>)[id]; const b = this.boxes.body0;
@@ -72,11 +72,15 @@ export class Rig {
     for (const a of [0, 1]) { const q = this.boxes[`axle${a}`]; if (!q) continue; const s = this.axles[a] = new Sprite(art[`${id}-axle${a}`]); s.position.set(q[0], -q[1]); s.width = q[2]; s.height = q[3]; }
     this.light = lamp(look); const T = (s: string) => art[`${id}-body${s}`].source;
     this.skin = new Mesh({ geometry: new MeshGeometry({ positions: new Float32Array([b[0], -b[1], b[0] + b[2], -b[1], b[0] + b[2], -b[1] + b[3], b[0], -b[1] + b[3]]), uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) }), shader: Shader.from({ gl: { vertex: VERT, fragment: FRAG(false) }, resources: { light: this.light, uSky: T(`${paint}`), uSunny: T(`${paint}-sun`), uFace: T('-face'), uMud: this.map, uClay: art.clay.source, uGrit: art.grit.source } }) });
-    const liner = new Sprite(wells(art[`${id}-body${paint}`], b, sp)); liner.position.set(b[0], -b[1]); liner.width = b[2]; liner.height = b[3];
+    const liner = this.liner = new Sprite(wells(art[`${id}-body${paint}`], b, sp)); liner.position.set(b[0], -b[1]); liner.width = b[2]; liner.height = b[3];
     this.body.addChild(liner, ...this.axles.filter(a => a !== null), this.springs, this.skin, this.glow);
   }
   /** Gives back what a new rig does not reuse. */
-  destroy(): void { for (const o of [this.wheels, this.body]) o.destroy({ children: true }); this.map.destroy(); }
+  destroy(): void {
+    this.liner.texture.destroy(true); // drawn for this truck alone
+    for (const m of [this.skin, ...this.tyres.map(t => t.mesh)]) { const { geometry, shader } = m; m.removeFromParent(); m.destroy(); geometry.destroy(true); shader?.destroy(); }
+    for (const o of [this.wheels, this.body]) o.destroy({ children: true }); this.map.destroy();
+  }
 
   /** A place on the screen's world as the bodywork sees it: metres ahead of and above the balance point. */
   local(t: Truck, s: number, y: number): [number, number] { const c = Math.cos(t.pitch), q = Math.sin(t.pitch), a = s - t.s, b = y - t.y; return [a * c + b * q, -a * q + b * c]; }

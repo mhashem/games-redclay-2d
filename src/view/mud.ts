@@ -67,6 +67,6 @@ export class Mud {
  */
 export function thrown(along: number, into: number, slope: number, chance: () => number): { vs: number; vy: number } {
   const steep = Math.atan2(into, Math.abs(along) + 0.3), ahead = chance() < 0.86 - 0.40 * Math.min(1, steep / 1.2) ? 1 : -1;
-  const up = 0.52 + 0.75 * steep + (chance() - 0.5) * 0.8, power = (0.45 * Math.abs(along) + 1.15 * into) * (0.45 + 0.75 * chance()), turn = Math.atan(slope), dir = Math.sign(along || 1) * ahead;
+  const up = 0.62 + 0.72 * steep + (chance() - 0.5) * 0.8, power = (0.58 * Math.abs(along) + 1.15 * into) * (0.45 + 0.75 * chance()), turn = Math.atan(slope), dir = Math.sign(along || 1) * ahead;
   const x = Math.cos(up) * dir * power + along * 0.35, y = Math.sin(up) * power; return { vs: x * Math.cos(turn) - y * Math.sin(turn), vy: x * Math.sin(turn) + y * Math.cos(turn) };
 }

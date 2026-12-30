@@ -4,7 +4,7 @@ import type { Game } from '../../src/sim/game';
 import type { Mud } from '../../src/view/mud';
 import { player } from '../player';
 
-interface Scene { draw: unknown; still?: unknown; view: string; app: { render: () => void }; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; boxes: Record<string, number[]> }; lens: { zoom: number } }
+interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string }[]; view: string; app: { render: () => void }; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; boxes: Record<string, number[]> }; lens: { zoom: number } }
 declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
 
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
@@ -101,10 +101,10 @@ test('a player drives through the bog and gets a muddy truck; the ford washes on
   const r = await page.evaluate(() => {
     const g = window.redclay.game, s = window.redclay.scene, t = g.truck, paint = s.app.render, still = s.still as (dt: number) => void; g.step = g.step.bind(g); const go = (n: number, gas: number) => { for (let i = 0; i < n; i++) { for (let k = 0; k < 4; k++) g.step({ gas, brake: 0, hand: false }); still.call(s, 1 / 30); } }; s.app.render = () => { };
     const sum = () => ({ body: s.rig.mud.amount(-9, 9), low: s.rig.mud.amount(-9, 9, -9, under), high: s.rig.mud.amount(-9, 9, under + 0.15, 9), tyres: Math.max(...s.rig.mud.tread.map(q => Math.max(...q.mud))) }); let under = -0.35;
-    const bog = g.ground.course.obs.find(o => o.kind === 'bog')!, ford = g.ground.course.fords[0]; t.place(bog.s - bog.half - 4); go(10, 0); const clean = sum(); go(200, 0.7); const muddy = sum(); s.view = 'close'; still.call(s, 0.5); s.app.render = paint; still.call(s, 0.01); s.app.render = () => { };
-    t.place(ford.s - 6); t.setRange('4L'); go(150, 0); go(260, 0.35); const washed = sum(); return { clean, muddy, washed, at: t.s, ford: ford.s };
+    const bog = g.ground.course.obs.find(o => o.kind === 'bog')!, ford = g.ground.course.fords[0]; t.place(bog.s - bog.half - 4); go(10, 0); const clean = sum(), before = s.thrown; let air = 0; for (let i = 0; i < 40; i++) { go(5, 0.7); air = Math.max(air, s.bits.filter(b => b.on && b.kind === 'mud').length); } const muddy = sum(), clods = s.thrown - before; s.view = 'close'; still.call(s, 0.5); s.app.render = paint; still.call(s, 0.01); s.app.render = () => { };
+    t.place(ford.s - 6); t.setRange('4L'); go(150, 0); let drops = 0; for (let i = 0; i < 52; i++) { go(5, 0.35); drops = Math.max(drops, s.bits.filter(b => b.on && b.kind === 'drop').length); } const washed = sum(); return { clods, air, drops, clean, muddy, washed, at: t.s, ford: ford.s };
   });
-  console.log(JSON.stringify(r)); expect(r.clean.body).toBe(0); expect(r.muddy.tyres).toBeGreaterThan(0.5); expect(r.muddy.body).toBeGreaterThan(0.02); expect(r.muddy.low).toBeGreaterThan(r.muddy.high); expect(r.washed.tyres).toBeLessThan(0.2); expect(r.washed.low).toBeLessThan(r.muddy.low * 0.6); expect(r.washed.high).toBeGreaterThan(r.muddy.high * 0.5); expect(errors).toEqual([]);
+  console.log(JSON.stringify(r)); expect(r.clods).toBeGreaterThan(20); expect(r.air, 'clods in the air at once').toBeGreaterThan(12); expect(r.drops).toBeGreaterThan(8); expect(r.clean.body).toBe(0); expect(r.muddy.tyres).toBeGreaterThan(0.5); expect(r.muddy.body).toBeGreaterThan(0.02); expect(r.muddy.low).toBeGreaterThan(r.muddy.high); expect(r.washed.tyres).toBeLessThan(0.2); expect(r.washed.low).toBeLessThan(r.muddy.low * 0.6); expect(r.washed.high).toBeGreaterThan(r.muddy.high * 0.5); expect(errors).toEqual([]);
 });
 
 test('a player crosses each new land in the browser', async ({ page }, info) => {

@@ -9,7 +9,7 @@ const ALONG: Record<string, (d: number, half: number) => number> = {
   // a slope to one side becomes three long rollers
   side: (d, half) => (1 - smooth(half - 8, half - 2, Math.abs(d))) * 0.34 * (1 - Math.cos(d * 0.62)),
   // ruts that crossed from side to side become plain holes, which both wheels of an axle meet at once
-  ruts: (d, half) => (1 - smooth(half - 5, half - 1, Math.abs(d))) * (0.21 * Math.sin(d * 1.05) - 0.08),
+  ruts: (d, half) => (1 - smooth(half - 5, half - 1, Math.abs(d))) * (0.30 * Math.sin(d * 1.2) - 0.10),
   // planks beside a hole become a deck with two boards missing
   bridge: d => -0.42 * [-1.15, 1.15].reduce((h, q) => Math.max(h, 1 - smooth(0.24, 0.36, Math.abs(d - q))), 0),
   // a gully along the road becomes one across it
@@ -88,7 +88,7 @@ export class Ground implements Surface {
     const n = Math.ceil((this.course.LEN + 60 + BEFORE) / FINE), raw = Float64Array.from({ length: n }, (_, i) => this.point(i * FINE - BEFORE)), w = [0.028, 0.066, 0.122, 0.180, 0.208, 0.180, 0.122, 0.066, 0.028];
     this.line = raw.map((_, i) => w.reduce((y, k, j) => y + k * raw[clamp(i + (j - 4), 0, n - 1)], 0));
     // No face steeper than tyres can hold on that ground: soil has gathered at the foot of every edge
-    const h = this.line, steep = (i: number) => 0.70 * this.course.grip(i * FINE - BEFORE) * FINE; for (let i = n - 2; i >= 0; i--) h[i] = Math.max(h[i], h[i + 1] - steep(i)); for (let i = 1; i < n; i++) h[i] = Math.max(h[i], h[i - 1] - steep(i) * 1.5);
+    const h = this.line, low = this.course.obs.filter(o => o.need === '4L'), steep = (i: number) => { const s = i * FINE - BEFORE; return (low.some(o => Math.abs(s - o.s) < o.half) ? 0.85 : 0.70) * this.course.grip(s) * FINE; }; for (let i = n - 2; i >= 0; i--) h[i] = Math.max(h[i], h[i + 1] - steep(i)); for (let i = 1; i < n; i++) h[i] = Math.max(h[i], h[i - 1] - steep(i) * 1.5);
   }
   private point(s: number): number {
     for (const o of this.course.obs) if (Math.abs(s - o.s) < o.half && ALONG[o.kind]) return this.base(s) + ALONG[o.kind](s - o.s, o.half) + this.fine(s);
