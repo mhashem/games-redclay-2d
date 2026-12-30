@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  # A newer draft replaces an older one. Live deploys wait for each other and are never cut off halfway.
+  # A newer draft replaces an older one. A running live deploy is never cut off; of those waiting, only the newest runs.
   group: deploy-${{ github.ref_name == 'main' && 'draft' || 'live' }}
   cancel-in-progress: ${{ github.ref_name == 'main' }}
 jobs:
