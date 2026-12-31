@@ -20,6 +20,13 @@ const on = (id: string, ground: Surface, s = 10): Truck => { const t = new Truck
 const rolling = (t: Truck, v: number): Truck => { t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R; return t; };
 
 describe('the formulas', () => {
+  test('the soils are the published ones', () => { // n, kc, kphi (kN), cohesion (kPa), friction angle, shear way (m); sources in docs/NUMBERS.md
+    const want = { sand: [1.1, 0.9, 1523.4, 1.0, 30, 0.025], mud: [0.15, 1.5, 120, 13.8, 11, 0.01], bog: [0.11, 1.84, 103, 20.7, 6, 0.01], snow: [1.6, 4.4, 196.7, 1.0, 19.7, 0.04] } as Record<string, number[]>;
+    for (const [name, S] of all) [S.n, S.kc / 1000, S.kphi / 1000, S.c / 1000, Math.atan(S.tan) * DEG, S.K].forEach((v, i) => expect(v, `${name} ${i}`).toBeCloseTo(want[name][i], 6));
+  });
+  test.each(all)('%s: a tyre blown up hard sinks like a rigid wheel, and a soft one never presses harder than its air and side walls', (_n, S) => {
+    expect(sink(S, tyre(4000), 5000, 0, 9).rest / rigid(S, 0.25, 0.9, 5000)).toBeCloseTo(1, 1); for (const psi of [8, 20, 35]) expect(press(S, 0.25, sink(S, tyre(psi), 5000, 0, 9).rest)).toBeLessThanOrEqual((psi + 4) * 6895 * 1.0001);
+  });
   test.each(all)('%s: at the depth it sinks to, the soil under a round wheel carries the load', (name, S) => {
     // Bekker's short formula is good to an eighth up to n = 1.3; for snow, n = 1.6, it sinks the wheel a little too deep, which hardly counts: there tyres reach the firm base anyway
     const off = name === 'snow' ? 0.25 : 0.125;
@@ -49,6 +56,30 @@ describe('the truck on soft ground', () => {
       const want = sink(S, { b: t.sp.tyre.foot / 1000, R: t.sp.R, p: (t.psi + 4) * 6895 }, load / n, 0, depth).rest, got = [...f.ruts].slice(640, 680).reduce((a, v) => a + v) / 40; say(name, id, 'rut', (got * 100).toFixed(1), 'cm, formula', (want * 100).toFixed(1)); expect(got / want).toBeGreaterThan(0.85); expect(got / want).toBeLessThan(1.25);
     }
   });
+  test.each([['sand', 0.02], ['sand', 0.2], ['mud', 0.1], ['bog', 0.1], ['snow', 0.1]] as const)('%s: a truck whose wheels turn faster than it drives by a share of %s is pushed as hard as the soil allows, less what the ruts take', (name, i) => {
+    const S = SOILS[name], f = field({ soil: S, depth: 0.5, share: 1 }), t = on('ridge', f), v = 1.5; t.sp.wheelI = 1e6; /* so heavy that the road cannot slow them within a step */ rolling(t, v); let got = 0, want = 0, n = 0;
+    for (let k = 0; k < 120 * 6; k++) {
+      t.v = t.vs = v; for (const w of t.wheels) w.om = v / (1 - i) / t.sp.R; t.step({ gas: 0, brake: 0, manual: true }); if (k < 360) continue; n++; got += (t.vs - v) * 120 * t.sp.mass;
+      t.wheels.forEach((w, j) => { const T = { b: t.sp.tyre.foot / 1000, R: t.sp.R, p: (t.psi + 4) * 6895 }, at = sink(S, T, w.load, i, 0.5), shear = Math.min(0.4, i * at.length); want += push(S, T, w.load, at, shear) - 0.03 * w.load - (j < 2 ? drag(S, T.b, 0, at.rest) : 0); });
+    }
+    say(name, 'slip', i, 'net push', (got / n).toFixed(0), 'N, soil', (want / n).toFixed(0)); expect(Math.abs(got - want) / n).toBeLessThan(0.05 * t.sp.mass * G);
+  });
+  test('sand: the front wheels press the rut, the rear wheels run in it and press little more', () => {
+    const f = field({ soil: SOILS.sand, depth: 0.35, share: 1 }), t = on('ridge', f); run(rolling(t, 1.5), {}, 6, q => { q.vs = 1.5; }); const mean = (a: number, b: number) => { let s = 0, n = 0; for (let x = a; x < b; x += 0.1) { s += f.print!(x, 0); n++; } return s / n; }, front = t.wheels[0].s, rear = t.wheels[2].s;
+    const first = mean(rear + 0.9, front - 0.6), both = mean(rear - 2.5, rear - 0.6); say('sand rut after the first axle', (first * 100).toFixed(1), 'cm, after both', (both * 100).toFixed(1)); expect(first).toBeGreaterThan(0.06); expect(both).toBeGreaterThanOrEqual(first - 0.005); expect(both).toBeLessThan(first * 1.25);
+  });
+  test('a player who starts in 20 cm of fresh snow is not walled in by his own ruts', () => { const t = on('ridge', field({ soil: SOILS.snow, depth: 0.22, share: 1 })); t.range = '4H'; run(t, { hand: true }, 2); const s = t.s; run(t, { gas: 0.4 }, 8); expect(t.s - s).toBeGreaterThan(8); });
+  test('fresh snow is soft: a truck that comes into the drift at 43 km/h hops, but takes no blow harder than on firm ground', () => {
+    for (const id of ['ridge', 'clash']) { const g = new Game('snow', spec(id)), t = g.truck, o = g.ground.course.obs.find(o => o.kind === 'drift')!; t.loose = null; t.place(o.s - o.half - 4); run(t, { hand: true }, 0.5); const still = Math.max(...t.wheels.map(w => w.load)); let most = 0; rolling(t, 12); run(t, { gas: 0 }, 4, q => { most = Math.max(most, ...q.wheels.map(w => w.load)); }); say(id, 'into the drift: hardest blow', (most / still).toFixed(1), 'times its weight'); expect(most / still).toBeLessThan(4); }
+  });
+  test('the hole a spinning tyre digs in a real course has walls of loose sand, no steeper than 0.6 and a little', () => {
+    const g = new Game('desert', spec('ridge')), t = g.truck, o = g.ground.course.obs.find(o => o.kind === 'sand')!; t.place(o.s); t.range = '2H'; run(t, { hand: true }, 1); for (let k = 0; k < 120 * 5; k++) { t.vs = t.v = 0; t.step({ gas: 1, brake: 0 }); }
+    let deep = 0, steep = 0; const at = (x: number) => g.ground.print(x, 0.8); for (let x = t.wheels[2].s - 2; x < t.wheels[2].s + 2; x += 0.05) { deep = Math.max(deep, at(x)); steep = Math.max(steep, Math.abs(at(x + 0.1) - at(x)) / 0.1); } say('hole', (deep * 100).toFixed(0), 'cm, wall', steep.toFixed(2)); expect(deep).toBeGreaterThan(0.2); expect(steep).toBeLessThan(0.85);
+  });
+  test('wheels know what they stand on: mud, bare rock and water, which the sound, the splashes and the dirt on the truck follow', () => {
+    const g = new Game('trail', spec('ridge')), c = g.ground.course, bog = c.obs.find(o => o.kind === 'bog')!, red = new Game('canyon', spec('ridge')), ledge = red.ground.course.obs.find(o => o.kind === 'ledge')!, look = (s: number, d: number, t = g.truck) => { let wet = 0, rock = 0, water = false; for (let x = s - d; x < s + d; x += 0.5) { t.place(x); run(t, { hand: true }, 0.1); for (const w of t.wheels) { wet = Math.max(wet, w.wet); rock = Math.max(rock, w.rock); water ||= w.water; } } return { wet, rock, water }; };
+    expect(look(bog.s, 2).wet).toBeGreaterThan(0.8); expect(look(ledge.s, 1, red.truck).rock).toBeGreaterThan(0.5); expect(look(c.fords[0].s, 3).water).toBe(true);
+  });
   test('sand slows a coasting truck by what pressing the rut takes', () => {
     const stop = (bed: Bed | null) => { const f = field(bed), t = rolling(on('ridge', f), 4); t.setRange('2H'); t.changing = 0; t.range = '2H'; t.manual = true; let a = 0; run(t, { gas: 0, manual: true }, 0.5); const v = t.v; run(t, { gas: 0, manual: true }, 0.4); a = (v - t.v) / 0.4; return { a, load: (t.wheels[0].load + t.wheels[1].load) / 2 }; };
     const S = SOILS.sand, P = spec('ridge'), soft = stop({ soil: S, depth: 0.35, share: 1 }), firm = stop(null), T = { b: P.tyre.foot / 1000, R: P.R, p: (P.tyre.road + 4) * 6895 }, N = P.mass * G * P.Lr / (P.Lf + P.Lr) / 2, want = 2 * drag(S, T.b, 0, sink(S, T, N, 0, 0.35).rest) / P.mass;
@@ -65,6 +96,10 @@ describe('the truck on soft ground', () => {
   test('the frozen climb: a light foot in 4H gets up, a player who floors it hangs on the slope, and the winch tells him why', () => {
     const climb = (floor: boolean) => { const g = new Game('snow', spec('ridge')), o = g.ground.course.obs.find(o => o.kind === 'climb')!, m = { gas: 0, still: 0, back: 0 }; g.passed = g.ground.course.obs.indexOf(o); g.truck.psi = g.sp.tyre.trail; g.truck.place(o.s - o.half - 10); g.setRange('4H'); for (let i = 0; i < 120 * 60 && g.truck.s < o.s + 6 && !g.help; i++) g.step(floor ? { gas: 1, brake: 0, hand: false } : player(g, m)); return { g, up: g.truck.s >= o.s + 6 }; };
     expect(climb(false).up).toBe(true); const { g, up } = climb(true); expect(up).toBe(false); g.events.length = 0; g.rescue(); expect(g.events.find(e => e.type === 'towed')).toMatchObject({ tip: 'Less gas, spinning wheels lose the snow' });
+  });
+  test('stuck in deep fresh snow, or without a spinning wheel, nobody is told to use less gas', () => {
+    const tip = (kind: string, gas: number, hold: boolean) => { const g = new Game('snow', spec('ridge')), o = g.ground.course.obs.find(o => o.kind === kind)!; g.passed = g.ground.course.obs.indexOf(o); g.truck.psi = g.sp.tyre.trail; g.truck.place(o.s); g.setRange('4H'); for (let i = 0; i < 120 * 20 && !g.help; i++) { g.step({ gas, brake: 0, hand: hold }); if (hold) { g.truck.vs = g.truck.v = 0; } } expect(g.help).toBe(true); g.events.length = 0; g.rescue(); return (g.events.find(e => e.type === 'towed') as { tip: string }).tip; };
+    expect(tip('drift', 1, true)).toBe('Take a run-up and stay on the gas'); expect(tip('climb', 0.06, true)).toBe('Take a run-up and stay on the gas');
   });
   test('the bog: in 4H on road pressure the heavy wagon stays in it, with air let out it creeps through', () => {
     const cross = (soft: boolean) => { const g = new Game('trail', spec('atlas')), t = g.truck, o = g.ground.course.obs.find(o => o.kind === 'bog')!; if (soft) t.psi = g.sp.tyre.trail; t.place(o.s - o.half - 8); let gas = 0.3, time = 0; for (; time < 45 && t.s < o.s + o.half + 2; time += STEP) { gas = Math.min(0.75, Math.max(0.2, gas + (t.v < 2.5 ? 0.3 : -0.6) * STEP - (t.slip > 1 ? 1.2 * STEP : 0))); g.step({ gas, brake: 0, hand: false }); } return t.s >= o.s + o.half + 2; };
