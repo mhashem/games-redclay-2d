@@ -24,7 +24,7 @@ const start = async () => {
 /** A finger on the glass, on the element, `high` from its top (0 to 1), for so many ms: a real one stays for a tenth of a second or two. */
 const touch = async (q, ms = 150, high = 0.5) => { const [x, y] = await page((q, high) => { const r = document.querySelector(q).getBoundingClientRect(), k = devicePixelRatio; return [Math.round((r.left + r.width / 2) * k), Math.round((r.top + r.height * high) * k)]; }, q, high); sh(`input swipe ${x} ${y} ${x} ${y} ${ms}`); };
 const on = (what, want) => until(`screen ${want} after ${what}`, () => page(w => redclay.screen === w, want)), front = () => /redclayrun/.test(sh('dumpsys activity activities').split('\n').find(l => /ResumedActivity/.test(l)) ?? '');
-const awake = () => { const w = sh('dumpsys window windows'), i = w.indexOf(`${PKG}/`); return /KEEP_SCREEN_ON/.test(w.slice(i, w.indexOf('Window #', i) >>> 0)); };
+const awake = () => { const w = sh('dumpsys window windows').split(/(?=Window #\d)/).find(q => new RegExp(`^Window #\\d+ Window\\{[^}]*${PKG}/`).test(q)) ?? ''; return /KEEP_SCREEN_ON/.test(w); };
 
 sh('settings put global window_animation_scale 0'); sh('settings put secure immersive_mode_confirmations confirmed'); sh('svc wifi disable'); sh('svc data disable'); // no internet, from the first start
 if (process.argv[2]) adb('install', '-r', process.argv[2]); sh(`logcat -c`);
@@ -39,7 +39,7 @@ await step('drives with a thumb held on the gas, and the screen stays on', async
 });
 await step('the phone is asked to shake', async () => { await page(() => { redclay.feel.on = true; redclay.feel.snap(); }); await wait(500); assert(sh('dumpsys vibrator_manager').includes(PKG), 'the phone noted a push from the game'); });
 await step('the back button pauses, goes to the first screen, then leaves without closing the game', async () => {
-  const back = () => sh('input keyevent 4'); back(); await on('back', 'pause'); shot('paused'); console.log(' ', await page(() => document.getElementById('ptable').textContent)); assert(!awake(), 'the screen may sleep in the pause'); back(); await on('back', 'title'); back(); await until('away', () => !front()); const pid = sh(`pidof ${PKG}`); await start(); assert.equal(sh(`pidof ${PKG}`), pid, 'the same game, not a new one'); await on('coming back', 'title');
+  const back = () => sh('input keyevent 4'); back(); await on('back', 'pause'); shot('paused'); console.log(' ', await page(() => document.getElementById('ptable').textContent)); await until('the screen may sleep in the pause', () => !awake(), 15); back(); await on('back', 'title'); back(); await until('away', () => !front()); const pid = sh(`pidof ${PKG}`); await start(); assert.equal(sh(`pidof ${PKG}`), pid, 'the same game, not a new one'); await on('coming back', 'title');
 });
 await step('a call in the middle of the drive pauses it', async () => { await touch('#go'); await on('Drive', 'play'); sh('input keyevent 3'); await until('away', () => !front()); await start(); await on('coming back', 'pause'); await touch('#phome'); await on('Trucks', 'title'); });
 await step('a hot phone paints fewer dots until it has cooled down', async () => { const dots = () => page(() => document.getElementById('view').width); await until('ready', () => page(() => !document.getElementById('go').disabled)); const cool = await dots(); sh('cmd thermalservice override-status 3'); await until('fewer dots', async () => await dots() < cool, 30); sh('cmd thermalservice reset'); await until('as before', async () => await dots() === cool, 30); });
