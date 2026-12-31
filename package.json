@@ -15,7 +15,7 @@
     "ci": "npm run check && npm test && npm run build",
     "test:core": "npm run core && vitest run tests/tape.test.ts && cd core && cargo test --release --locked",
     "test:ui": "playwright test",
-    "art": "python3 tools/art/jungle.py ../games-redclay/web/img public/art",
+    "art": "python3 -I tools/art/drawn.py && python3 tools/art/painted.py tools/art/vehicles && python3 tools/art/painted.py tools/art/fleet",
     "cover": "npm run core && vitest run --exclude 'tests/finish-*' --exclude '**/node_modules/**' --testTimeout 120000 --coverage.enabled",
     "cover:ui": "node -e \"fs.rmSync('coverage/ui',{recursive:true,force:true})\" && npm run core && vite build --sourcemap && COVER=1 playwright test --project=laptop --project=phone && node tools/lines.mjs",
     "sanity": "npm run build && playwright test -c playwright.sanity.config.ts"

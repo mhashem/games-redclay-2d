@@ -25,7 +25,8 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 - It is a real 2D game: one line of ground, two wheels, no sideways lean. The four-wheel truck stays for the physics targets of the specification; the game uses `new Ground(name)` and `truck.planar`, those tests use `Wide` in `tests/wide.ts`.
 - What the player sees is what the tyres feel. Change the ground, never only the picture.
 - `docs/NUMBERS.md` says for each number whether it is published, measured or estimated.
-- Only our own or CC0 art and sound. No car maker's names, badges or body copies.
+- The look is drawn, in flat colours with a dark line: `tools/art/vehicles`, `fleet` and `lands` hold the drawings, `npm run art` turns them into `public/art`. Never edit those pictures by hand.
+- Only our own, the owner's or CC0 art and sound. No car maker's names, badges or body copies.
 
 ## Where things are
 | Place | Holds |
@@ -41,7 +42,8 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 | `src/sim/soil.ts` | The soils and their numbers |
 | `src/sim/truck.ts` | The truck as the game sees it: its data, switches, events |
 | `src/sim/game.ts` | Rules, stars, medals, winch |
-| `src/view/themes.ts` | How each land looks |
+| `src/view/themes.ts`, `backdrop.ts`, `terrain.ts` | How each land looks: its layers, and the ground along the line that the tyres feel |
+| `src/view/rig.ts`, `painted.ts` | The vehicle: body, wheels, axles and springs that follow the simulation |
 | `src/view/mud.ts` | Mud on the truck: how it is thrown, sticks and washes off |
 | `src/view/dust.ts` | Dust behind the wheels: what raises it, how it spreads, drifts and thins |
 | `android/`, `docs/ANDROID.md` | The Android app around the game |

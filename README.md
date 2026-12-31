@@ -2,7 +2,7 @@
 
 # Red Clay Run 2D
 
-A side-view off-road simulator for phone and desktop. Crawl one of six trucks through the jungle, over dunes, across a frozen pass or up a red canyon with the right range, speed and tyre pressure, or race 2.4 km of red dirt against the clock.
+A side-view off-road simulator for phone and desktop. Crawl one of thirteen vehicles, from a pickup to a monster truck, through the jungle, over dunes, across a frozen pass or up a red canyon with the right range, speed and tyre pressure, or race 2.4 km of red dirt against the clock.
 
     npm ci               # needs Node 22 and Rust (https://rustup.rs); rust-toolchain.toml says which version
     npm run dev          # play it at the address it prints

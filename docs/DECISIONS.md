@@ -160,3 +160,16 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **Vibration only says what is true.** Each push comes from the truck's own numbers. A smooth road is silent, and the motor rests most of the time.
 - **Dots, not effects.** One picture takes 0.7 to 0.9 ms of script and about 15 drawing calls on the server, so what is left for a phone to save is the number of dots painted. The game takes away sharpness in steps down to 55% per side and keeps every effect.
 - **Not measured yet:** pictures a second, heat and battery on a real phone.
+
+## Seven vehicles (1 January)
+- **Chosen by the owner:** rock crawler, rally car, dune buggy, farm buggy, monster truck, Baja truck, forward-cab truck. Each has the mechanics of its kind and no more: only the forward-cab truck has three locks and crawler gears, the crawler has both axles locked for good, the buggy and the Baja truck push with the rear wheels only, the rally car and the monster truck have no low range.
+- **New in the physics,** because these need it: other wheels at the back than in front, a friction clutch in place of the converter, a belt drive, springs of nitrogen, axles that are always locked, a tread for sand, and a load each tyre is made for. The six first trucks do not use any of it: 30 whole courses with them are the same to the last bit as before.
+- **A place that asks for 4L is not closed to a vehicle without it.** The sign stays; it rolls through with a run-up. A careful player finishes all four lands in each of the seven with three stars, no tow and healthy axles, and wins a medal in the race.
+- **The six first trucks stay at the head of the list,** so saved choices still fit.
+
+## One drawn look (1 January, asked for by the owner)
+- **Everything is drawn now:** lands, trucks, ground. It replaces the photographs and scans of the first look, and with them the lighting worked out per dot. The specification asks for late sun, haze and moss; the owner's drawings decide instead.
+- **The ground is still what the tyres feel.** Its line comes from the simulation, with ruts, holes and stones. Each soil has its own drawing along that line: clay, mud, deep sand or snow, rock, ice, boards.
+- **Skid plates are drawn where the simulation has them,** up to 12 cm below what the drawings show, so nobody scrapes on something unseen. Every upper corner of the body that can hit lies within 6 cm of the drawn outline. **Not so at Clay's bumpers:** there the body of the specification reaches 20 cm further than the drawing.
+- **Mud lies in flat patches** with a ragged edge, darker while wet; the lines of the drawing show through.
+- **Lighter.** 13 vehicles and four lands take the 4.7 MB that six vehicles and four lands took. Before the first drive 560 KB of pictures are loaded instead of 1,390, and one picture takes about 0.5 ms of script and 12 drawing calls on the server instead of 0.8 and 15. Only the chosen vehicle, paint and land are loaded.
