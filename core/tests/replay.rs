@@ -280,3 +280,14 @@ fn a_number_without_direction_has_no_sign_as_in_javascript() {
     use redclay_core::math::sign;
     assert_eq!([sign(-3.0), sign(-0.0), sign(0.0), sign(2.0)], [-1.0, 0.0, 0.0, 1.0]);
 }
+
+#[test]
+fn news_beyond_what_one_step_can_hold_is_dropped_and_harms_nothing() {
+    use redclay_core::state::{EVENTS, Event};
+    let mut st = State::default();
+    for i in 0..EVENTS + 5 {
+        st.tell(Event::Hit, i as f64, 0.0);
+    }
+    assert_eq!(st.waiting, EVENTS as f64);
+    assert_eq!(st.events[EVENTS - 1], [Event::Hit as u8 as f64, EVENTS as f64 - 1.0, 0.0]);
+}

@@ -69,7 +69,7 @@ describe('drives for the tests in Rust', () => {
       if (i === 5000) { g.heal(); o.reset(); t.repair(); t.place(g.course.obs[3].s); } if (i === 6200) t.y += 3; // and dropped once
       o.wake(t.s); t.step(way(t, i)); t.events.length = 0; o.step();
     }
-    g.press(300, 0, 0, 0.1, 1, 0.6); g.print(300); g.print(1e5); expect(g.version).toBeGreaterThan(0); t.mu(200); keep(`${name}-${id}`);
+    g.heal(); g.heal(); g.press(300, 0, 0, 0.1, 1, 0.6); g.press(300, 0, 0, 0.02, 1); g.print(300); g.print(1e5); expect(g.version).toBeGreaterThan(0); t.mu(200); keep(`${name}-${id}`);
   });
   test.each([['trail', 'ridge', 3], ['race', 'clay', 16]] as const)('%s with %s, four wheels wide as in the specification', (name, id, v) => {
     const g = new sim.wide.Wide(name), t = new sim.Truck(sim.spec(id), g, g.course.START), o = new sim.Loose(g), way = busy(v); t.loose = o;
@@ -91,7 +91,7 @@ describe('drives for the tests in Rust', () => {
       if (which < 2) t.broken[which] = true; else for (let i = 0; i < 6; i++) { t.y += 1.6; run(t, { gas: 1, locks: 2 }, 1); } run(t, { gas: 0.8 }, 2); t.repair(); run(t, { gas: 1 }, 1);
     }
     // Gears by hand, up to the limiter and down where the engine says no; the engine held down and spun up from outside
-    const t = on('ridge', asphalt()); t.setRange('2H'); run(t, {}, 0.5); for (let i = 0; i < 14; i++) { t.askGear(i < 5 ? 1 : -1); run(t, { gas: i < 6 ? 1 : 0, manual: true }, i < 5 ? 3 : 0.4); } t.eng = 10; run(t, {}, 0.1); t.eng = 5000; run(t, { gas: 1 }, 0.1); run(t, { brake: 1 }, 8);
+    const t = on('ridge', asphalt()); t.changing = 0.05; run(t, {}, 0.1); t.setRange('2H'); run(t, {}, 0.5); for (let i = 0; i < 14; i++) { t.askGear(i < 5 ? 1 : -1); run(t, { gas: i < 6 ? 1 : 0, manual: true }, i < 5 ? 3 : 0.4); } t.eng = 10; run(t, {}, 0.1); t.eng = 5000; run(t, { gas: 1 }, 0.1); run(t, { brake: 1 }, 8);
     // Fast on a road: the converter locks up. Then into sand, snow and up a wall
     for (const id of ['ridge', 'atlas', 'clash']) { const q = on(id, asphalt()); q.setRange(q.sp.modes.includes('2H') ? '2H' : '4H'); run(q, { gas: 0.7 }, 25); run(q, { gas: 0 }, 5); run(q, { gas: 0.4 }, 5); run(q, { gas: 1 }, 6); }
     // Across a slope that is too steep and too slippery; over a ridge that only the axle housings and the belly meet; on the sills

@@ -38,7 +38,7 @@ jobs:
       # Records drives in WebAssembly, then the same code runs as an ordinary program and has to give the same numbers to the last bit
       - run: npm run test:core
       - run: cargo install cargo-llvm-cov --version 0.9.4 --locked
-      - run: cargo llvm-cov --release --locked --show-missing-lines --fail-uncovered-lines 0
+      - run: cargo llvm-cov --release --locked --test replay --show-missing-lines --fail-uncovered-lines 0
         working-directory: core
   lines:
     name: Every line runs in a test
