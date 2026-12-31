@@ -3,7 +3,7 @@
 // drawn instead of photographed bring one finished picture per part; see painted.ts for what lies behind their bodywork.
 import { BufferImageSource, Container, Graphics, Mesh, MeshGeometry, Shader, Sprite, UniformGroup, Texture } from 'pixi.js';
 import type { Truck } from '../sim/truck';
-import type { TruckSpec } from '../sim/trucks';
+import { wheelsOf, type TruckSpec } from '../sim/trucks';
 import sprites from '../data/sprites.json';
 import { X, Y, type Lens } from './lens';
 import { COLS, Mud, ROWS, SECTORS } from './mud';
@@ -66,12 +66,12 @@ const lamp = (look: Theme, more = {}): UniformGroup => new UniformGroup({ uLamp:
 const SUN = [0.396, 0.693, 0.594];
 
 export class Rig {
-  readonly body = new Container(); readonly wheels = new Container(); readonly mud: Mud;
+  private readonly feet: ReturnType<typeof wheelsOf>; readonly body = new Container(); readonly wheels = new Container(); readonly mud: Mud;
   private readonly tyres: Tyre[]; private readonly drums = new Graphics(); private readonly springs = new Graphics(); private readonly axles: (Sprite | null)[] = [null, null];
   private readonly skin: Mesh<MeshGeometry, Shader>; private readonly light: UniformGroup; private readonly map: BufferImageSource; private readonly glow = new Graphics(); private readonly liner: Sprite | null = null; private readonly under: Under | null = null; private readonly boxes: Record<string, Box>; private shade = 1;
 
   constructor(readonly sp: TruckSpec, paint: number, art: Record<string, Texture>, look: Theme) {
-    const id = sp.id, drawn = isPainted(id); this.boxes = drawn ? { body0: boxOf(sp) } : (sprites as unknown as Record<string, Record<string, Box>>)[id]; const b = this.boxes.body0;
+    this.feet = wheelsOf(sp); const id = sp.id, drawn = isPainted(id); this.boxes = drawn ? { body0: boxOf(sp) } : (sprites as unknown as Record<string, Record<string, Box>>)[id]; const b = this.boxes.body0;
     this.mud = new Mud(b, outline(art[`${id}-body${paint}`])); this.map = new BufferImageSource({ resource: this.mud.data, width: COLS, height: ROWS, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha' }); this.map.style.scaleMode = 'linear';
     this.tyres = [0, 1].map(a => new Tyre(id, a, art, look)); this.wheels.addChild(this.drums, ...this.tyres.map(t => t.mesh));
     for (const a of [0, 1]) { const q = this.boxes[`axle${a}`]; if (!q) continue; const s = this.axles[a] = new Sprite(art[`${id}-axle${a}`]); s.position.set(q[0], -q[1]); s.width = q[2]; s.height = q[3]; }
@@ -116,7 +116,7 @@ export class Rig {
     if (dt > 0) { this.mud.settle(dt, Math.random); if (water > -1e6) { const q = Math.sin(t.pitch), k = Math.cos(t.pitch); this.mud.wash((x, y) => water - (t.y + x * q + y * k), t.v, dt); } }
     this.drums.clear(); const lit = (u: UniformGroup, a: number) => { (u.uniforms.uLamp as Float32Array).set([SUN[0] * Math.cos(a) + SUN[1] * Math.sin(a), -SUN[0] * Math.sin(a) + SUN[1] * Math.cos(a), SUN[2], this.shade]); u.update(); };
     for (const i of [0, 1]) {
-      const o = t.wheels[i * 2 + 1], T = this.tyres[i], { R, tyre } = P.ends[i], rim = tyre.rim / 2000, x = X(c, o.s + ds), y = Y(c, o.y + dy); T.mesh.position.set(x, y); T.mesh.scale.set(z); T.pose(R, rim, o.on ? Math.min(o.pen, R - rim) : 0, o.slope, o.spin);
+      const o = t.wheels[i * 2 + 1], T = this.tyres[i], { R, tyre } = this.feet[i], rim = tyre.rim / 2000, x = X(c, o.s + ds), y = Y(c, o.y + dy); T.mesh.position.set(x, y); T.mesh.scale.set(z); T.pose(R, rim, o.on ? Math.min(o.pen, R - rim) : 0, o.slope, o.spin);
       this.drums.circle(x, y, rim * 0.92 * z).fill(0x0d0b0a).circle(x, y, rim * 0.58 * z).fill(0x2b2723);
       if (dt > 0) this.mud.roll(i, o.spin, R, o.on ? o.wet : 0, water > -1e6 ? water - (o.y - R) : -1, o.om * R, dt); const ring = T.light.uniforms.uRing as Float32Array, m = this.mud.tread[i]; for (let k = 0; k < SECTORS; k++) { ring[k * 2] = m.mud[k]; ring[k * 2 + 1] = m.wet[k]; } lit(T.light, -o.spin);
     }

@@ -4,7 +4,7 @@ import { AXLE, END, FRAME, TYRE, WHEEL, WHOLE, core, freeWith, fresh, groundOf, 
 import type { Surface } from './ground';
 import { outline } from './hull';
 import type { Loose } from './loose';
-import type { AxleData, Range, TruckSpec, WheelSpec } from './trucks';
+import { wheelsOf, type AxleData, type Range, type TruckSpec, type WheelSpec } from './trucks';
 
 /** One step of the game, and the slices the physics cuts it into. */
 export const STEP = 1 / 120, SLICES = 2;
@@ -51,7 +51,7 @@ const PAIRS = FRAME.length, AXLES = PAIRS + 12, WHEELS = AXLES + 2 * AXLE.length
 
 /** The truck's data in the order the other side reads it. */
 function list(P: TruckSpec): number[] {
-  const locks = (v: string) => (v.includes('F') ? 1 : 0) + (v.includes('R') ? 2 : 0), whole: Record<string, number | boolean> = {
+  const W = wheelsOf(P), locks = (v: string) => (v.includes('F') ? 1 : 0) + (v.includes('R') ? 2 : 0), whole: Record<string, number | boolean> = {
     mass: P.mass, sprung: P.sprung, i_pitch: P.Ipitch, i_roll: P.Iroll, lf: P.Lf, lr: P.Lr, lf_s: P.LfS, lr_s: P.LrS, cg_s: P.cgS, track: P.track, tilt: P.tilt, cda: P.cda,
     idle: P.idle, redline: P.redline, engine_i: P.engineI, engine_drag: P.drag ?? 1, clutch: P.clutch?.[0] ?? 0, bite: P.clutch?.[1] ?? 0, grab: P.clutch?.[2] ?? 0, belt: P.belt?.[0] ?? 0, belt_slow: P.belt?.[1] ?? 0, belt_fast: P.belt?.[2] ?? 0, spool: locks(P.spool ?? ''), park: P.park ?? 1, cool: P.cool ?? 1, turbo: P.turbo, stall: P.stall, launch: P.launch ?? 1, shift_cut: P.shiftCut ?? 0.2, lockup: P.lockup,
     reverse: P.reverse, last: P.final, low: P.low, shift_time: P.shiftTime, centre: P.centre ?? 0, lock_low: P.lockLow, sway_off: P.swayOff, atrac: P.atrac, grade_hold: !!P.gradeHold
@@ -59,7 +59,7 @@ function list(P: TruckSpec): number[] {
     tyre = (W: WheelSpec): Record<string, number | boolean> => { const T = W.tyre.tread; return { r: W.R, axle_y: W.axleY, wall: W.wall, tyre_c: W.tyreC, wheel_i: W.wheelI, bristle: W.bristle, bristle_c: W.bristleC, relax: W.relax, bears: W.bears ?? 5000, foot: W.tyre.foot, od: W.tyre.od, air: W.air, asphalt: W.tyre.asphalt,
       tread: !!T, tread_dirt: T?.dirt ?? 1, tread_mud: T?.mud ?? 1, tread_sand: T?.sand ?? T?.dirt ?? 1, tread_rock: T?.rock ?? 1, tread_snow: W.tyre.chains?.[0] ?? T?.snow ?? 1, tread_ice: W.tyre.chains?.[1] ?? T?.ice ?? 1 }; };
   const pick = (names: string[], from: Record<string, number | boolean>) => names.map(n => { if (!(n in from)) throw new Error(`The physics wants a number the truck does not have: ${n}`); return Number(from[n]); }), many = <T>(l: T[], one: (v: T) => number[]) => [l.length, ...l.flatMap(one)];
-  return [...pick(WHOLE, whole), ...ends.flatMap(e => pick(END, e)), ...P.ends.flatMap(W => pick(TYRE, tyre(W))), ...many(P.torque, v => v), ...many(P.gears, v => [v]), ...many(P.lockers, v => [locks(v)]), ...P.ends.flatMap(W => many(W.touch, v => [v])), ...many(outline(P), strip => many(strip, b => [b.x, b.z, b.w, b.nx, b.nz]))];
+  return [...pick(WHOLE, whole), ...ends.flatMap(e => pick(END, e)), ...W.flatMap(w => pick(TYRE, tyre(w))), ...many(P.torque, v => v), ...many(P.gears, v => [v]), ...many(P.lockers, v => [locks(v)]), ...W.flatMap(w => many(w.touch, v => [v])), ...many(outline(P), strip => many(strip, b => [b.x, b.z, b.w, b.nx, b.nz]))];
 }
 
 /** All the numbers of the frame and the drivetrain. What each one means is written in core/src/state.rs. */

@@ -2,6 +2,7 @@
 // then dust and mud in the air. It only reads the simulation; it never changes it.
 import { Application, Assets, Container, Graphics, Mesh, MeshGeometry, Rectangle, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { CourseName, Game } from '../sim/game';
+import { wheelsOf } from '../sim/trucks';
 import { CHECKPOINTS } from '../sim/game';
 import { clamp, lerp, noise, rng } from '../sim/course2d.js';
 import plantData from '../data/plants.json';
@@ -91,10 +92,10 @@ export class Scene {
   }
 
   /** How much further back the camera stands for a vehicle that is longer or higher than a large pickup. */
-  private big = 1;
+  private big = 1; private feet = [1, 1];
   /** Set the stage for a run. */
   setGame(game: Game, paint: number): void {
-    const sameGround = this.game?.ground.course.name === game.ground.course.name; this.game = game; { const P = game.sp; this.big = Math.max(1, (P.half[1] + P.half[2]) / 5.5, (Math.max(...P.hull!.map(p => p[1])) - P.axleY + P.R) / 2.6); } this.app.stage.removeChildren(); for (const o of [this.verge, this.fore, this.marks, this.logs]) if (!sameGround) for (const q of o.removeChildren()) q.destroy();
+    const sameGround = this.game?.ground.course.name === game.ground.course.name; this.game = game; { const P = game.sp; this.feet = wheelsOf(P).map(w => w.R); this.big = Math.max(1, (P.half[1] + P.half[2]) / 5.5, (Math.max(...P.hull!.map(p => p[1])) - P.axleY + P.R) / 2.6); } this.app.stage.removeChildren(); for (const o of [this.verge, this.fore, this.marks, this.logs]) if (!sameGround) for (const q of o.removeChildren()) q.destroy();
     this.dress(themeOf(game.course)); if (this.terrain) this.terrain.reset(); if (!this.terrain || this.terrain.ground !== game.ground) this.terrain = new Terrain(game.ground, this.art, this.look);
     const old = this.rig as Rig | undefined; this.world.removeChildren(); old?.destroy(); this.rig = new Rig(game.sp, paint, this.art, this.look); if (!sameGround || !this.verge.children.length) this.plant();
     this.things.removeChildren(); this.thingSprites.length = 0;
@@ -171,7 +172,7 @@ export class Scene {
   private particles(dt: number): void {
     const t = this.game.truck, R = Math.random, c = this.lens, g = this.game.ground;
     if (dt > 0) for (const i of [0, 1]) {
-      const o = t.wheels[i * 2 + 1], was = this.last[i], wheel = this.game.sp.ends[i].R, foot = o.y - wheel, water = o.water, wet = o.on && (water || o.wet > 0.35), vs = t.vs - t.wp * (o.y - t.y), vy = t.vy + t.wp * (o.s - t.s), dir = Math.sign(vs || 1);
+      const o = t.wheels[i * 2 + 1], was = this.last[i], wheel = this.feet[i], foot = o.y - wheel, water = o.water, wet = o.on && (water || o.wet > 0.35), vs = t.vs - t.wp * (o.y - t.y), vy = t.vy + t.wp * (o.s - t.s), dir = Math.sign(vs || 1);
       // The angle of entry is measured against the surface as it lies ahead: water is level, mud follows the road over the next two metres
       const lie = water ? 0 : (g.height(o.s + 2 * dir, 0) - g.height(o.s, 0)) / (2 * dir), len = Math.hypot(1, lie), along = (vs + vy * lie) / len, into = Math.max(0, (vs * lie - vy) / len);
       const y = water ? Math.max(foot, g.water(o.s)) : foot; if (wet && !was.wet && Math.hypot(vs, vy) > 0.4) this.throw(Math.round(clamp(8 + 7 * Math.abs(along) + 16 * into, 0, 110)), water, o.s + wheel * 0.35 * dir, y, wheel, along, into, lie);

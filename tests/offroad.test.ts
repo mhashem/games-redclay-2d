@@ -64,7 +64,7 @@ describe('ranges and locks', () => {
 
 describe('slow going', () => {
   test('crawl control holds walking pace up and down 20 degrees without a pedal', () => {
-    for (const P of TRUCKS) for (const g of [0.36, -0.36]) {
+    for (const P of TRUCKS.filter(P => P.modes.includes('4L'))) for (const g of [0.36, -0.36]) {
       const t = run(new Truck(P, pad(s => Math.max(0, s - 4) * g), 0), { hand: true }, 1); t.setRange('4L'); run(t, { hand: true }, 1.6);
       let lo = 9, hi = 0; run(t, { crawl: 2, locks: 1 }, 16, (t, k) => { if (k > 9) { lo = Math.min(lo, t.v); hi = Math.max(hi, t.v); } });
       say(P.id, g > 0 ? 'up' : 'down', lo.toFixed(2), 'to', hi.toFixed(2), 'm/s'); expect(lo).toBeGreaterThan(0.4); expect(hi).toBeLessThan(1.5);

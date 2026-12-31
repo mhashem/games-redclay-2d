@@ -37,7 +37,7 @@
  "torque":[[600,330],[1000,385],[2000,440],[3000,480],[4000,505],[4400,510],[5000,498],[5500,466],[6000,380],[6300,0]],
  "gears":[2.48,1.48,1], "reverse":2.08, "final":5.38, "low":3.8, "shiftTime":0.25, "shiftCut":0.4,
  "modes":["2H","4H","4L"], "lowBelow":2.4, "lowTime":0.9, "lockers":[], "spool":"RF", "lockLow":true,
- "swayOff":false, "atrac":false, "gradeHold":false, "brakes":[4200,3000], "lamps":[-1.409,0.44],
+ "swayOff":false, "atrac":false, "gradeHold":true, "brakes":[4200,3000], "lamps":[-1.409,0.44],
  "half":[1.05,1.759,1.976], "paints":["#e8a52a","#c62f22","#2f6fae","#3f7d3a","#6b4a9c"], "medals2D":[190,215,250],
  "hull":[[-1.439,0.34],[-1.379,0.62],[-0.799,-0.05],[-0.759,-0.09],[-0.709,1.05],[-0.009,1.05],[0.361,-0.09],[0.401,-0.05],[1.511,0.35],[1.371,0.6],[1.151,0.67]]},
 {"id":"gravelfox", "name":"Gravel Fox", "kind":"Rally car: all-wheel drive, five short gears",
@@ -105,7 +105,7 @@
  "torque":[[900,500],[2000,720],[3000,860],[4000,940],[4800,960],[5500,945],[6200,920],[6800,892],[7200,800],[7500,0]],
  "gears":[2.48,1.48,1], "reverse":2.08, "final":5.43, "low":1, "shiftTime":0.2, "shiftCut":0.4,
  "modes":["2H"], "lowBelow":2.4, "lowTime":0.9, "lockers":[], "spool":"R", "lockLow":true,
- "swayOff":false, "atrac":false, "brakes":[5200,4300], "lamps":[-2.38,0.4],
+ "swayOff":false, "atrac":false, "park":2, "brakes":[5200,4300], "lamps":[-2.38,0.4],
  "half":[1.17,2.821,2.51], "paints":["#f68824","#59636d","#2f79c4","#b8241d","#7fae2f"], "medals2D":[150,175,205],
  "hull":[[-2.46,0.04],[-2.44,0.55],[-0.559,-0.28],[-0.469,-0.32],[-0.309,1.16],[0.341,1.16],[1.131,-0.32],[1.2,-0.28],[2.43,-0.16],[2.74,-0.07],[2.68,0.21],[2.631,0.51]]},
 {"id":"irongoat", "name":"Iron Goat", "kind":"Forward-cab truck: portal axles, three locks, crawler gears",
@@ -118,7 +118,7 @@
  "torque":[[600,480],[900,680],[1200,890],[1400,900],[1600,900],[1900,825],[2200,738],[2500,600],[2700,0]],
  "gears":[8.42,6.06,4.36,3.13,2.25,1.62,1.17,0.84], "reverse":7.6, "final":6.53, "low":4, "shiftTime":0.4, "shiftCut":0.1,
  "modes":["2H","4H","4L"], "lowBelow":2.4, "lowTime":1.2, "lockers":["R","RF"], "lockLow":false,
- "swayOff":false, "atrac":false, "gradeHold":false, "portal":0.115, "park":5, "brakes":[14000,12000], "lamps":[-3.281,-0.48],
+ "swayOff":false, "atrac":false, "gradeHold":false, "portal":0.115, "park":7, "brakes":[14000,12000], "lamps":[-3.281,-0.48],
  "half":[1.2,2.806,3.301], "paints":["#d4b467","#5f7a3e","#d85a1e","#e8e4d8","#35628f"], "medals2D":[230,260,300],
  "hull":[[-3.281,-0.5],[-3.301,0.26],[-1.331,-0.83],[-1.181,-0.91],[0.119,1.14],[1.519,1.14],[0.719,-0.91],[0.819,-0.83],[2.719,-0.58],[2.719,0.0],[2.269,0.18]]}
 ]

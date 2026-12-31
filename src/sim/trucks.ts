@@ -51,8 +51,6 @@ export interface TruckSpec extends TruckData {
   LfS: number; LrS: number; cgS: number; back: number;
   restF: number; restR: number; Ipitch: number; Iroll: number;
   housing: (Housing | null)[];
-  /** The wheels of the front and of the rear axle. */
-  ends: [WheelSpec, WheelSpec];
 }
 export interface WheelSpec extends WheelData {
   /** Side wall height, m. */
@@ -75,6 +73,8 @@ export function torqueAt(points: number[][], rpm: number): number {
 const housingOf = (id: string, end: 'front' | 'rear'): Housing | null => (housings as unknown as Record<string, Partial<Record<'front' | 'rear', Housing>>>)[id]?.[end] ?? null;
 
 const wheel = (w: WheelData, road: number): WheelSpec => ({ ...w, wall: (w.tyre.od - w.tyre.rim) / 2000, touch: w.feel ?? [-0.84, -0.5, 0, 0.5, 0.84].map(k => k * w.R), air: w.tyre.road / road });
+/** The wheels of the front and of the rear axle. */
+export const wheelsOf = (v: TruckData): [WheelSpec, WheelSpec] => [wheel(v, v.tyre.road), wheel(v.rearTyre ?? v, v.tyre.road)];
 /** The best a vehicle has for a place that asks for `need`: 4H where there is no low range, 2H where only the rear wheels drive. */
 export const fit = (modes: Range[], need: Range): Range => modes.includes(need) ? need : modes.includes('4H') ? '4H' : modes[0];
 
@@ -87,8 +87,7 @@ export function derive(v: TruckData): TruckSpec {
     restR: (v.mass * v.Lf / L - r.m) * G / 2 / r.spring,
     Ipitch: Math.max(v.I[0] - f.m * v.Lf ** 2 - r.m * v.Lr ** 2, 0.55 * v.I[0]),
     Iroll: Math.max(v.I[2] - f.I - r.I, 0.55 * v.I[2]),
-    housing: [f.ifs ? null : housingOf(v.id, 'front'), r.ifs ? null : housingOf(v.id, 'rear')],
-    ends: [wheel(v, v.tyre.road), wheel(v.rearTyre ?? v, v.tyre.road)]
+    housing: [f.ifs ? null : housingOf(v.id, 'front'), r.ifs ? null : housingOf(v.id, 'rear')]
   };
 }
 

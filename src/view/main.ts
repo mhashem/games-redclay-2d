@@ -53,7 +53,7 @@ const flip = (d: number) => { pick = (pick + d + TRUCKS.length) % TRUCKS.length;
 function begin(): void {
   loading++; // a truck still on its way must not replace the one that drives off
   if (screen !== 'title' || game.time > 0 || game.phase === 'done') newGame(); $('title').hidden = true; $('panel').hidden = true; $('hud').hidden = false; $('toast').hidden = true; $('big').textContent = ''; screen = 'play'; scene.showcase = false; scene.view = 'side'; doneIn = 0; last = 0; controls.release(); (document.activeElement as HTMLElement | null)?.blur();
-  layout(); hud.update(game, 0, true); layout(); if (game.trail) hud.toast(game.course === 'snow' && game.sp.ends[1].tyre.chains ? 'Snow chains are on the rear wheels. Take a run-up' : 'Softer tyres grip better: tap Tyres before you go'); else { hud.big('3', 1); sound.count(false); }
+  layout(); hud.update(game, 0, true); layout(); if (game.trail) hud.toast(game.course === 'snow' && game.sp.rearTyre?.tyre.chains ? 'Snow chains are on the rear wheels. Take a run-up' : 'Softer tyres grip better: tap Tyres before you go'); else { hud.big('3', 1); sound.count(false); }
 }
 function pause(): void { if (screen !== 'play' || game.phase === 'done') return; screen = 'pause'; controls.release(); sound.silence(); card('Paused', clock(game.time), game.trail ? `${game.passed} of ${game.ground.course.obs.length} obstacles, ${game.tows} tow${game.tows === 1 ? '' : 's'}` : `${Math.round(game.progress * 100)}% of the course`, [], 'Keep driving'); }
 function resume(): void { $('panel').hidden = true; screen = 'play'; last = 0; owed = 0; controls.release(); }
