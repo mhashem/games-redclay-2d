@@ -34,7 +34,7 @@
 - **Locks and crawl control** switch off when leaving 4L, if the truck cannot use them there.
 - **"Back on the road"** in the race moves the truck 4 m back.
 - **A tap shorter than one picture** still counts as a press.
-- **Bow wave, dust and mud** are only decoration; everything else on the canvas is read from the simulation.
+- **Bow wave, dust and mud** (dust since 31 December in `dust.ts`, see below) are only decoration; everything else on the canvas is read from the simulation.
 
 ## Step 8: after a review by a second AI agent
 - **Reverse** needs a standstill for 0.4 s when the brake was pressed to stop a moving truck, forwards or backwards. Before, the brake gave reverse gas to a truck that rolled back downhill.
@@ -135,3 +135,21 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **Sound plays with the silent switch on,** as in a music player, because the game has a sound button of its own. With that off, the player's own music goes on. After a phone call the next touch brings the sound back.
 - **The engine is heard on the loudspeaker of a phone.** At idle nearly all of it lay below 150 Hz; its overtones between 400 and 4000 Hz are now part of the sound.
 - **Netlify's own badge** covered 4L and the gas pedal. It belongs to the host, not the game, and is turned off in the project's settings there.
+
+## Dust (31 December)
+- **No physics engine for it.** The game already knows the load, speed and slip of each wheel, and that is what raises dust. Each cloud is one picture with a place, a speed and a size; a second of it costs the processor about half a millisecond.
+- **Raised** by rolling and by scrubbing, times the load, on dry ground only. Mud, water and ice give none, bare rock hardly any, fresh snow more than packed. A tyre out of the ford or the bog stays clean for five metres and is dry after thirteen. A landing after more than a tenth of a second in the air raises a burst.
+- **Fades by spreading:** a cloud grows and the same dust covers more, so more light comes through. The truck drags air along, further back a light wind is left.
+- **Limits for a phone:** at most 80 clouds, and all together they may cover the screen less than three times (measured: 2.5 at most in 100 seconds of the desert with a careful player). A first version reached six. The fuller the screen, the fewer new clouds come, each holding more; clouds off the screen are not drawn.
+- **Decoration only.** How much a wheel raises is tuned by eye, not measured.
+
+## Physics in Rust (31 December)
+- **Moved, not rewritten.** Truck, drivetrain, tyres, soil, ruts and loose stones do in Rust what they did in TypeScript. The game runs them as WebAssembly, 103 KB inside the script. Courses, rules, screens and drawing stay in TypeScript: they change often and cost little.
+- **How it was compared.** An independent review drove both side by side on the same ground, the old code with the same sine and power: 90 drives, 1.8 hours of play, every number of the truck at every step. 88 are equal to the last bit, two differ from the 16th digit on. In the game itself the course is now sampled every 4 cm, which moves it by less than a thousandth of a millimetre; a truck on rock magnifies even that, so whole drives part in detail. Over 90 whole courses the stars, medals and winches were the same and the mean times within half a second.
+- **The same everywhere.** Sine, power and the rest come from one library compiled in, so no phone uses its own. `tests/tape.test.ts` records drives in WebAssembly and `core/tests/replay.rs` replays them as an ordinary program: every number is the same to the last bit.
+- **Speed, measured on one server, not on a phone:** a second of play took 2.9 to 4.0 ms of physics before and takes 1.3 to 1.7 ms now, 2.1 to 2.5 times less. Drawing was and is the larger part, so this alone does not make a slow phone smooth.
+- **The course is handed over as a strip,** a point every 4 cm with what lies there. The physics never has to ask back while it drives. Only the surfaces of the tests are asked, call by call.
+- **No binding generator.** Plain numbers in shared memory, found by name, so reading the truck for the picture costs nothing and no glue code has to be shipped.
+- **Tests that changed with it.** That brakes add no push in reverse is now tested in Rust, where a single slice can be looked at. The tests of the specification's wide ground use `tests/wide.ts`, and the game's own ground got the same stories about ruts plus a comparison of the whole course as drawn and as felt. The formula for tyre stiffness is checked on a parked truck instead of against itself. No limit was loosened.
+- **A physics that does not start is said out loud.** `start.ts` loads the game and shows a message and a retry button when WebAssembly is switched off or the memory for it is refused.
+- **Against the specification,** which asks for TypeScript: the owner decided on Rust for the physics.

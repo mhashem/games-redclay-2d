@@ -1,5 +1,3 @@
-import '@fontsource/saira-condensed/latin-500.css'; import '@fontsource/saira-condensed/latin-600.css'; import '@fontsource/saira-condensed/latin-700.css'; import '@fontsource/saira-stencil-one/latin-400.css';
-import './style.css';
 import 'pixi.js/unsafe-eval'; // despite its name: lets PixiJS run on pages that forbid eval
 import { Application, Assets } from 'pixi.js';
 import { better, CHECKPOINTS, Game, NAMES, type CourseName, type GameEvent } from '../sim/game';
@@ -92,7 +90,7 @@ function frame(now: number): void {
   sound.update(game.truck, screen === 'play' || screen === 'done', dt); scene.draw(screen === 'pause' ? 0 : dt, screen === 'play' ? owed : 0); const c = performance.now(); cost.draw += (c - b - cost.draw) * 0.05; cost.frames++;
 }
 
-function failed(e: unknown): void { broken = true; ready = false; console.warn(e); const go = $('go') as HTMLButtonElement; go.disabled = false; go.textContent = 'Retry'; go.onclick = () => location.reload(); $('goal').textContent = 'The game files did not load. Check the connection and try again.'; }
+function failed(e: unknown): void { broken = true; ready = false; console.warn(e); dispatchEvent(new Event('trouble')); /* see start.ts */ }
 
 async function boot(): Promise<void> {
   void title(); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.sleep(true); } else sound.sleep(false); }); // from the start: a tap while it loads already wakes the sound

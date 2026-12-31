@@ -19,8 +19,13 @@ for (const f of walk('src/sim').filter(f => /\.ts$/.test(f) && !/\.d\.ts$/.test(
   if (/\b(document|window|navigator|localStorage|requestAnimationFrame|performance)\b/.test(t)) bad.push(`${f} touches the page.`);
   if (/Math\.random|Date\.now/.test(t)) bad.push(`${f} is not repeatable: it uses chance or the clock.`);
 }
+for (const f of walk('core/src')) {
+  const t = readFileSync(f, 'utf8').replace(/\/\/.*$/gm, '');
+  if (/\.(a?(sin|cos|tan)h?|atan2|pow[fi]|exp(2|_m1)?|ln|log\w*|hypot|cbrt|mul_add)\(/.test(t)) bad.push(`${f} uses the machine's own maths. Take it from math.rs, so a drive is the same to the last bit everywhere.`);
+  if (/std::(time|fs|net|thread::spawn)|\brand\b|HashMap/.test(t)) bad.push(`${f} is not repeatable: it uses chance, the clock or an order that changes.`);
+}
 const brand = /toyota|tacoma|land ?cruiser|4runner|lexus|\bjeep\b|\bford (?:motor|bronco|ranger)|nissan|mitsubishi/i;
-for (const f of [...walk('src'), 'index.html'].filter(f => { try { return /\.(ts|js|json|html|css|svg)$/.test(f) && statSync(f); } catch { return false; } })) if (brand.test(readFileSync(f, 'utf8'))) bad.push(`${f} names a car maker or model.`);
+for (const f of [...walk('src'), ...walk('core/src'), 'index.html'].filter(f => { try { return /\.(ts|js|rs|json|html|css|svg)$/.test(f) && statSync(f); } catch { return false; } })) if (brand.test(readFileSync(f, 'utf8'))) bad.push(`${f} names a car maker or model.`);
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('Project rules hold.');

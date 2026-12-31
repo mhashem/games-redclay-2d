@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { asphalt, DEG, energy, input, pad, run, say, spec, Truck, TRUCKS, weight } from './kit';
-import { G, stiffness } from '../src/sim/trucks';
+import { asphalt, DEG, energy, input, pad, run, say, spec, Truck, TRUCKS, weight, stiffness } from './kit';
+import { G, torqueAt } from '../src/sim/trucks';
 
 describe('a truck at rest', () => {
   test('every parked truck carries exactly its own weight on four tyres, level and calm', () => {
@@ -26,7 +26,11 @@ describe('a truck at rest', () => {
     const P = spec('mesa'), h = (psi: number) => { const t = new Truck(P, asphalt(), 0); t.setPressure(psi); return run(t, {}, 5).y; }, low = (h(30) - h(10)) * 1000;
     say('Mesa sits lower by', low.toFixed(1), 'mm');
     expect(Math.abs(low - 31)).toBeLessThan(3);
-    expect(stiffness({ foot: 205, od: 632 }, 32) / 9806.65).toBeCloseTo(0.00028 * 32 * 6.895 * Math.sqrt(205 * 632) + 3.45, 6);
+for (const psi of [30, 10]) { const t = new Truck(P, asphalt(), 0); t.setPressure(psi); run(t, {}, 5); for (const w of t.wheels) expect(w.load / w.pen / stiffness(P.tyre, psi), 'the tyre is as stiff as the published formula says').toBeCloseTo(1, 1); }
+  });
+
+  test('the card in the garage reads the torque curve between its points, and nothing beyond the last', () => {
+    const P = spec('ridge').torque, [a, x] = P[0], [b, y] = P[1]; expect(torqueAt(P, a - 100)).toBe(x); expect(torqueAt(P, (a + b) / 2)).toBeCloseTo((x + y) / 2, 9); expect(torqueAt(P, P.at(-1)![0] + 1)).toBe(0);
   });
 
   test('a truck let go in a dish-shaped valley only settles: it never makes energy', () => {

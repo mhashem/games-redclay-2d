@@ -2,10 +2,11 @@
 
 A side-view off-road simulator for phone and desktop. Crawl one of six trucks through the jungle, over dunes, across a frozen pass or up a red canyon with the right range, speed and tyre pressure, or race 2.4 km of red dirt against the clock.
 
-    npm ci
+    npm ci               # needs Node 22 and Rust (https://rustup.rs); rust-toolchain.toml says which version
     npm run dev          # play it at the address it prints
     npm test             # physics, courses and rules, no browser needed
     npm run build        # the finished game, in dist/
+    npm run test:core    # records drives and replays them as an ordinary program: the same to the last bit
     npm run cover        # the tests without the longest ones, and whether every line of the simulation ran
     npm run sanity       # forty-five whole games before a release, see docs/SANITY.md
     npm run test:ui      # plays it in a browser on seven screen sizes (after a build)

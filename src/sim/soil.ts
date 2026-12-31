@@ -8,7 +8,7 @@
 //   Digging     Lyasko:            a tyre that slips sinks (1 + i) / (1 - i / 2) times as deep
 //
 // `docs/NUMBERS.md` says where the soils come from. SI units: N, m, Pa.
-import { clamp } from './course2d.js';
+import { core, read, write } from './core';
 
 export interface Soil {
   /** How the soil hardens with depth, and its two stiffnesses, N/m^(n+1) and N/m^(n+2). */
@@ -42,25 +42,14 @@ export interface Sink {
   carried: number;
 }
 
+// ---------- The formulas themselves are in core/src/soil.rs ----------
+const earth = (S: Soil): number => write([S.n, S.kc, S.kphi, S.c, S.tan, S.K, S.floor]);
+
 /** Sinkage of a rigid wheel of diameter D (Bekker). */
-export const rigid = (S: Soil, b: number, D: number, N: number): number => (3 * N / (b * (3 - S.n) * (S.kc / b + S.kphi) * Math.sqrt(D))) ** (2 / (2 * S.n + 1));
-
+export const rigid = (S: Soil, b: number, D: number, N: number): number => { earth(S); return core.soil_rigid(b, D, N); };
 /** A soft tyre lies flat and spreads its load, so it sinks less and has more ground to push on. It never presses harder than its air and side walls allow. */
-export function sink(S: Soil, T: Print, N: number, i: number, depth: number): Sink {
-  // squashed as far as it takes to stand on a hard road with a patch of load / pressure
-  const D = 2 * T.R, f0 = (N / (T.p * T.b) / 2) ** 2 / D, most = (T.p / (S.kc / T.b + S.kphi)) ** (1 / S.n); let z = rigid(S, T.b, D, N), wide = D;
-  for (let q = 0; q < 6; q++) { const f = f0 / Math.max(z, 1e-4); wide = D * (Math.sqrt(1 + f) + Math.sqrt(f)) ** 2; z = (z + rigid(S, T.b, wide, N)) / 2; }
-  z = Math.min(z, most); const slip = clamp(Math.abs(i), 0, 0.98), dug = z * (1 + slip) / (1 - slip / 2);
-  return { rest: Math.min(z, depth), depth: Math.min(dug, depth), length: Math.min(T.R * 1.2, Math.sqrt(wide * Math.min(z, depth))), carried: dug > depth ? (depth / dug) ** S.n : 1 };
-}
-
+export function sink(S: Soil, T: Print, N: number, i: number, depth: number): Sink { earth(S); core.soil_sink(T.b, T.R, T.p, N, i, depth); return { rest: read(16), depth: read(17), length: read(18), carried: read(19) }; }
 /** Force it takes to press the rut from `from` down to `to`, N. A tyre that follows in the rut of another has little left to press. */
-export function drag(S: Soil, b: number, from: number, to: number): number {
-  return to <= from ? 0 : b * (S.kc / b + S.kphi) * (to ** (S.n + 1) - Math.max(0, from) ** (S.n + 1)) / (S.n + 1);
-}
-
+export const drag = (S: Soil, b: number, from: number, to: number): number => { earth(S); return core.soil_drag(b, from, to); };
 /** The most push the ground gives after the tread has sheared it by `j` metres, N. */
-export function push(S: Soil, T: Print, N: number, at: Sink, j: number): number {
-  const x = Math.abs(j) / S.K, sheared = x < 1e-4 ? x / 2 : 1 - (1 - Math.exp(-x)) / x;
-  return (S.c * T.b * at.length * at.carried + N * at.carried * S.tan) * sheared + N * (1 - at.carried) * S.floor;
-}
+export const push = (S: Soil, T: Print, N: number, at: Sink, j: number): number => { earth(S); return core.soil_push(T.b, T.R, T.p, N, at.length, at.carried, j); };
