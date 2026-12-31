@@ -1,5 +1,5 @@
 // The real app on a (virtual) Android phone: installs it, plays it with taps on the glass, and uses the phone's own buttons.
-//   node tests/app/drive.mjs path/to/app.apk
+//   node tests/app/drive.mjs path/to/app.apk        ends with 1 when the app fails a step, with 3 when the virtual phone itself died
 // It reads the page inside a test build through adb and the web view's own debugging door. What a stand-in for the phone can show is tested in
 // tests/ui; this is what only the app can. It says nothing about smoothness: a virtual phone paints without a graphics chip.
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ const ADB = process.env.ANDROID_HOME ? `${process.env.ANDROID_HOME}/platform-too
 const adb = (...a) => { for (let i = 0; ; i++) try { return run(a); } catch (e) { if (i > 4 || !/offline|closed|no devices|not found/.test(String(e.stderr))) throw e; console.log('  (the phone dropped off the line)'); execFileSync('sleep', ['3']); try { run(['wait-for-device']); } catch { /* once more */ } } }, sh = c => adb('shell', c).toString().trim();
 const wait = ms => new Promise(r => setTimeout(r, ms)), shot = n => writeFileSync(`${OUT}/${n}.png`, adb('exec-out', 'screencap', '-p'));
 const until = async (what, f, secs = 90) => { const end = Date.now() + secs * 1000; for (;;) { if (await f()) return; if (Date.now() > end) assert.fail(`waited in vain: ${what}`); await wait(500); } };
-const step = async (name, f) => { const t = Date.now(); try { await f(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; console.log(`FAIL  ${name}: ${e.message}`); try { shot('failed'); console.log(sh('logcat -d -t 400 *:W').split('\n').filter(l => /redclay|chromium|capacitor|AndroidRuntime|ANR/i.test(l)).slice(-40).join('\n')); } catch { console.log('the phone is gone'); process.exit(1); } if (!door || bad > 3) process.exit(1); } };
+const step = async (name, f) => { const t = Date.now(); try { await f(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; console.log(`FAIL  ${name}: ${e.message}`); try { shot('failed'); console.log(sh('logcat -d -t 400 *:W').split('\n').filter(l => /redclay|chromium|capacitor|AndroidRuntime|ANR/i.test(l)).slice(-40).join('\n')); } catch { console.log('The phone is gone: nothing said about the app.'); process.exit(3); } if (!door || bad > 3) process.exit(1); } };
 let bad = 0; // the steps after a failure still run: each says something of its own
 
 let door = null;

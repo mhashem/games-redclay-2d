@@ -26,7 +26,7 @@ The finished app is `android/app/build/outputs/apk/debug/app-debug.apk`. CI buil
 ## Tests
 - `tests/phone.test.ts`: what is felt and when, and when the picture gets softer.
 - `tests/ui`: the page with a stand-in for the phone.
-- `tests/app/drive.mjs`: the real app on a virtual phone, without internet, with the phone's own buttons. CI runs it.
+- `tests/app/drive.mjs`: the real app on a virtual phone, without internet, with the phone's own buttons. CI runs it. A virtual phone that dies halfway (it stops answering altogether) gets one replacement and the test starts again; a step that the app fails is never repeated.
 
 A virtual phone paints without a graphics chip, so it says nothing about smoothness. That has to be measured on a real one: in a test build the pause card shows pictures a second, how many came late, and the sharpness.
 

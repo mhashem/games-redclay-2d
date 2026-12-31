@@ -108,10 +108,17 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "system-images;android-35;google_apis;x86_64" -d pixel_6
           "$ANDROID_HOME/emulator/emulator" -list-avds
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          timeout 360 bash -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -60 emulator.log; "$ANDROID_HOME/platform-tools/adb" devices; exit 1; }
-      - timeout-minutes: 15
-        run: node tests/app/drive.mjs android/app/build/outputs/apk/debug/app-debug.apk
+          bash tests/app/phone.sh
+      # A virtual phone without a graphics chip dies now and then (it stops answering altogether). That says nothing about the app, so it gets one new
+      # phone and starts again from the first step. A step that the app fails is a failure at once.
+      - name: The app on the phone
+        timeout-minutes: 25
+        env: { ANDROID_AVD_HOME: /home/runner/avd }
+        run: |
+          drive() { node tests/app/drive.mjs android/app/build/outputs/apk/debug/app-debug.apk; }
+          drive && exit 0 || code=$?
+          tail -40 emulator.log; [ $code = 3 ] || exit $code
+          bash tests/app/phone.sh && drive
       - name: Android's own rules (lint)
         if: always()
         run: ./gradlew lintDebug || { sed -e 's/<[^>]*>//g' app/build/reports/lint-results-debug.html | grep -vE '^[[:space:]]*$' > lint.txt; head -c 20000 lint.txt; exit 1; }
