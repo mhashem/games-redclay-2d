@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import type { Game } from '../../src/sim/game';
+import type { Dust } from '../../src/view/dust';
 import type { Mud } from '../../src/view/mud';
 import { player } from '../player';
 import { COVER, note, start, stop } from './lines';
 
-interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string }[]; view: string; app: { render: () => void }; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; boxes: Record<string, number[]> }; lens: { zoom: number } }
+interface Clouds { children: { visible: boolean; alpha: number; x: number; width: number; height: number }[] }
+interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; boxes: Record<string, number[]> }; lens: { zoom: number } }
 declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
 
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
@@ -233,4 +235,22 @@ test('a player who taps while the game loads and then leaves hears nothing', asy
   test.skip(info.project.name !== 'phone'); await page.addInitScript(() => { const w = window as unknown as { heard: AudioContext }, Real = AudioContext; window.AudioContext = class extends Real { constructor() { super(); w.heard = this; } }; }); let go = () => { }; const wait = new Promise<void>(f => { go = f; }); await page.route('**/art/near.webp', async r => { await wait; await r.continue(); });
   const now = () => page.evaluate(() => (window as unknown as { heard: AudioContext }).heard.state), hide = (on: boolean) => page.evaluate(on => { Object.defineProperty(document, 'hidden', { value: on, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, on);
   await page.goto('/'); await page.tap('[data-c=trail]'); await expect.poll(now).toBe('running'); await hide(true); await expect.poll(now).toBe('suspended'); await hide(false); await expect.poll(now).toBe('running'); go(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); expect(errors).toEqual([]); await note(page);
+});
+
+test('a player sees dust hang behind the truck: more at speed, none out of the ford, and little enough for a phone to draw', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'desert', truck: 0 });
+  /** Drives with the camera on, at a steady speed or as the careful player does, and looks at the clouds. `drawn`: how often all of them together cover the screen, at most. */
+  const drive = (at: number, v: number, seconds: number) => page.evaluate(`(([at, v, seconds]) => {
+    const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still, m = { gas: 0, still: 0, back: 0 }, player = ${player.toString()}; s.app.render = () => { }; s.dust.clear(); g.phase = 'drive'; t.place(at); if (v) { t.range = '4H'; t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R; } let drawn = 0, front = 0;
+    const lie = c => { const l = Math.max(0, c.x - c.width / 2), r = Math.min(innerWidth, c.x + c.width / 2); return c.visible ? Math.max(0, r - l) * c.height / innerWidth / innerHeight : 0; }, clouds = () => [...s.behind.children, ...s.air.children.filter(c => c.width > 30 && s.dust.puffs.length && s.clouds.includes(c))];
+    for (let k = 0; k < 60 * seconds; k++) { for (let q = 0; q < 2; q++) g.step(v ? { gas: t.v < v ? 0.6 : 0, brake: 0, hand: false } : player(g, m)); draw.call(s, 1 / 60); drawn = Math.max(drawn, clouds().reduce((a, c) => a + lie(c), 0)); front += s.air.children.some(c => c.visible && s.clouds.includes(c)); } s.app.render = paint;
+    const on = s.dust.puffs.filter(p => p.on); return { clouds: on.length, behind: on.filter(p => p.s < t.s).length, ink: clouds().reduce((a, c) => a + (c.visible ? c.alpha * c.width ** 2 : 0), 0) / s.lens.zoom ** 2, drawn, front };
+  })([${at}, ${v}, ${seconds}])`) as Promise<{ clouds: number; behind: number; ink: number; drawn: number; front: number }>;
+  const slow = await drive(60, 1.5, 3), quick = await drive(60, 7, 3); console.log(info.project.name, 'dust', slow, quick); expect(quick.clouds).toBeGreaterThan(20); expect(quick.behind).toBeGreaterThan(quick.clouds * 0.7); expect(quick.ink).toBeGreaterThan(slow.ink * 2); expect(quick.front).toBeGreaterThan(0); const seen = await picture(page, `${info.project.name}-dust`); expect(seen.colours).toBeGreaterThan(60);
+  const calm = await drive(24, 0, 100); console.log(info.project.name, 'a careful player for 100 s', calm); for (const d of [slow, quick, calm]) expect(d.drawn).toBeLessThan(3);
+  // Another drive starts with clean air
+  await page.click('#go'); await page.click('#pause'); await page.click('#phome'); await page.click('[data-c=race]'); await page.waitForFunction(() => window.redclay.game.course === 'race' && document.getElementById('go')!.textContent === 'Drive'); expect(await page.evaluate(() => window.redclay.scene.dust.puffs.filter(p => p.on).length)).toBe(0);
+  const race = await drive(130, 22, 3); console.log(info.project.name, 'race', race); expect(race.ink).toBeGreaterThan(slow.ink * 2); /* most of the plume is already off the screen; tests/dust.test.ts compares the whole of it */ expect(race.drawn).toBeLessThan(3);
+  const wet = await page.evaluate(() => { const g = window.redclay.game, t = g.truck, s = window.redclay.scene, f = g.ground.course.fords[0], paint = s.app.render, draw = s.still as (dt: number) => void; s.app.render = () => { }; t.place(f.s); s.dust.clear(); t.range = '4H'; t.v = t.vs = 3; for (const w of t.wheels) w.om = 3 / t.sp.R; let k = 0, wade = 0; for (; k < 900 && (k < 40 || t.wheels[3].water); k++) { g.step({ gas: 0.5, brake: 0, hand: false }); wade += Number(t.wheels[3].water); if (k % 2) draw.call(s, 1 / 60); } s.app.render = paint; return { waded: wade > 60, out: !t.wheels[3].water, clouds: s.dust.puffs.filter(p => p.on && p.s > f.s - 2).length }; });
+  expect(wet).toEqual({ waded: true, out: true, clouds: 0 }); expect(errors).toEqual([]);
 });

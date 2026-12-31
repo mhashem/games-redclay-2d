@@ -34,7 +34,7 @@
 - **Locks and crawl control** switch off when leaving 4L, if the truck cannot use them there.
 - **"Back on the road"** in the race moves the truck 4 m back.
 - **A tap shorter than one picture** still counts as a press.
-- **Bow wave, dust and mud** are only decoration; everything else on the canvas is read from the simulation.
+- **Bow wave, dust and mud** (dust since 31 December in `dust.ts`, see below) are only decoration; everything else on the canvas is read from the simulation.
 
 ## Step 8: after a review by a second AI agent
 - **Reverse** needs a standstill for 0.4 s when the brake was pressed to stop a moving truck, forwards or backwards. Before, the brake gave reverse gas to a truck that rolled back downhill.
@@ -135,3 +135,10 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **Sound plays with the silent switch on,** as in a music player, because the game has a sound button of its own. With that off, the player's own music goes on. After a phone call the next touch brings the sound back.
 - **The engine is heard on the loudspeaker of a phone.** At idle nearly all of it lay below 150 Hz; its overtones between 400 and 4000 Hz are now part of the sound.
 - **Netlify's own badge** covered 4L and the gas pedal. It belongs to the host, not the game, and is turned off in the project's settings there.
+
+## Dust (31 December)
+- **No physics engine for it.** The game already knows the load, speed and slip of each wheel, and that is what raises dust. Each cloud is one picture with a place, a speed and a size; a second of it costs the processor about half a millisecond.
+- **Raised** by rolling and by scrubbing, times the load, on dry ground only. Mud, water and ice give none, bare rock hardly any, fresh snow more than packed. A tyre out of the ford or the bog stays clean for five metres and is dry after thirteen. A landing after more than a tenth of a second in the air raises a burst.
+- **Fades by spreading:** a cloud grows and the same dust covers more, so more light comes through. The truck drags air along, further back a light wind is left.
+- **Limits for a phone:** at most 80 clouds, and all together they may cover the screen less than three times (measured: 2.5 at most in 100 seconds of the desert with a careful player). A first version reached six. The fuller the screen, the fewer new clouds come, each holding more; clouds off the screen are not drawn.
+- **Decoration only.** How much a wheel raises is tuned by eye, not measured.
