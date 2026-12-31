@@ -21,8 +21,8 @@ const start = async () => {
   door = new WebSocket(at); await new Promise((ok, no) => { door.onopen = ok; door.onerror = () => no(new Error('the page let nobody in')); }); door.onmessage = m => { const o = JSON.parse(m.data); page.open.get(o.id)?.(o); page.open.delete(o.id); };
   await until('the game is loaded', () => page(() => document.getElementById('go')?.textContent === 'Drive' && !document.getElementById('go').disabled || globalThis.redclay?.screen === 'pause'), 180);
 };
-/** A finger on the glass, on the element, `high` from its top (0 to 1), for so many ms. */
-const touch = async (q, ms = 0, high = 0.5) => { const [x, y] = await page((q, high) => { const r = document.querySelector(q).getBoundingClientRect(), k = devicePixelRatio; return [Math.round((r.left + r.width / 2) * k), Math.round((r.top + r.height * high) * k)]; }, q, high); sh(ms ? `input swipe ${x} ${y} ${x} ${y} ${ms}` : `input tap ${x} ${y}`); };
+/** A finger on the glass, on the element, `high` from its top (0 to 1), for so many ms: a real one stays for a tenth of a second or two. */
+const touch = async (q, ms = 150, high = 0.5) => { const [x, y] = await page((q, high) => { const r = document.querySelector(q).getBoundingClientRect(), k = devicePixelRatio; return [Math.round((r.left + r.width / 2) * k), Math.round((r.top + r.height * high) * k)]; }, q, high); sh(`input swipe ${x} ${y} ${x} ${y} ${ms}`); };
 const on = (what, want) => until(`screen ${want} after ${what}`, () => page(w => redclay.screen === w, want)), front = () => /redclayrun/.test(sh('dumpsys activity activities').split('\n').find(l => /ResumedActivity/.test(l)) ?? '');
 const awake = () => { const w = sh('dumpsys window windows'), i = w.indexOf(`${PKG}/`); return /KEEP_SCREEN_ON/.test(w.slice(i, w.indexOf('Window #', i) >>> 0)); };
 
@@ -33,7 +33,8 @@ await step('starts without internet, lying, over the whole screen, and the physi
   assert(s.w > s.h, 'lying'); assert(Math.abs(s.w - s.wide) <= 1 && Math.abs(s.h - s.tall) <= 1, 'the whole screen'); assert(s.app, 'the app side answers'); assert(!sh(`dumpsys package ${PKG}`).includes('android.permission.INTERNET'), 'asks for no internet');
 });
 await step('drives with a thumb held on the gas, and the screen stays on', async () => {
-  await touch('#go'); await on('Drive', 'play'); const at = await page(() => redclay.game.truck.s); for (let i = 0; i < 6 && await page(a => redclay.game.truck.s < a + 2, at); i++) await touch('#pg', 6000, 0.25);
+  await page(() => { globalThis.got = []; for (const n of ['pointerdown', 'pointerup', 'pointercancel', 'click']) addEventListener(n, e => got.push(`${n} ${e.target.id || e.target.tagName} ${Math.round(e.clientX)},${Math.round(e.clientY)}`), { capture: true }); });
+  await touch('#go'); await on('Drive', 'play').catch(async e => { throw new Error(`${e.message}. The page got: ${JSON.stringify(await page(() => [got, redclay.screen, document.getElementById('go').getBoundingClientRect(), document.elementFromPoint(95, 375)?.id]))}`); }); const at = await page(() => redclay.game.truck.s); for (let i = 0; i < 6 && await page(a => redclay.game.truck.s < a + 2, at); i++) await touch('#pg', 6000, 0.25);
   assert(await page(a => redclay.game.truck.s > a + 1, at), 'the truck moved'); shot('driving'); assert(awake(), 'the screen stays on'); console.log(' ', await page(() => redclay.pace.report()));
 });
 await step('the phone is asked to shake', async () => { await page(() => { redclay.feel.on = true; redclay.feel.snap(); }); await wait(500); assert(sh('dumpsys vibrator_manager').includes(PKG), 'the phone noted a push from the game'); });
