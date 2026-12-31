@@ -3,7 +3,7 @@
 **Published** (makers, builders, road tests): power, torque peaks, gear ratios, wheelbase, track, weight, tyre sizes, low-range ratio, lockers.
 **Published formula:** tyre stiffness from size and pressure (Rhyne, 2005).
 **Measured with the 3D game's physics:** the targets for road tests, physics checks and course times.
-**Estimated:** damping, balance heights, resistance to turning, axle limits, grip on clay, mud and rock, how far tyres sink, shape of the torque curve between published points.
+**Estimated:** damping, balance heights, resistance to turning, axle limits, grip on dry clay and rock, shape of the torque curve between published points.
 
 Truck numbers live in `src/data/trucks.json` and `src/data/own-trucks.json`; `docs/TRUCK-FIELDS.md` explains each field.
 
@@ -11,6 +11,20 @@ Truck numbers live in `src/data/trucks.json` and `src/data/own-trucks.json`; `do
 **Belly contact:** 400,000 N/m, 12,000 Ns/m and friction 0.3 from the specification; friction 0.2 in mud tuned here.
 **Flat ground of the game** (`ALONG` in `src/sim/ground.ts`, steepness limits, stone heights): our own estimates, tuned until `tests/player.ts` finished every course in all four trucks without the winch and rushing still cost axle health.
 **Mud** (how much sticks, dries and washes off): our own estimates, for the picture only.
+
+## Soft ground (`src/sim/soil.ts`)
+**Published formulas:** Bekker (pressure and depth, sinkage of a wheel, drag of the rut), Mohr-Coulomb and Janosi-Hanamoto (push after a way of shearing), Lyasko 2010 (a slipping tyre sinks deeper). A soft tyre counts as a larger round one (Schmid): both have the same length on the ground. Its own flattening follows from a patch of load divided by pressure, with 4 psi for the side walls (estimated).
+
+| Soil | n | kc | kphi | c, kPa | phi | K, m | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Dry sand | 1.1 | 0.9 | 1523.4 | 1.0 | 30 | 0.025 | [Shibly, Iagnemma and Dubowsky 2005, table 1](https://fada.birzeit.edu/bitstream/20.500.11889/7935/1/An%20equivalent%20soil%20mechanics%20formulation%20for%20rigid%20wheels%20in%20deformable%20terrain%2c%20with%20application%20to%20planetary%20exploration%20rovers.pdf) |
+| Fresh snow | 1.6 | 4.4 | 196.7 | 1.0 | 19.7 | 0.04 | the same |
+| Wet clay (puddles, banks of the fords): lean clay, 32% water | 0.15 | 1.5 | 120 | 13.8 | 11 | 0.01 | [NATO STO, historic Bekker table](https://publications.sto.nato.int/publications/STO%20Technical%20Reports/STO-TM-AVT-308/TM-AVT-308-ANN-L.pdf); K from the clayey soil of the first source |
+| Bog: heavy clay, 40% water | 0.11 | 1.84 | 103 | 20.7 | 6 | 0.01 | the same |
+
+**Measured by others:** packed snow 0.35 braking and 0.20 pulling, ice 0.09 and about 0.08 ([Navin and others, SAE 960652](https://saemobilus.sae.org/content/960652)). Here the grip falls from the first value to the second as the tyre spins; on ice to 0.07.
+**Estimated:** how thick the soft layers are (bog 28 cm, sand 35, dune 16, drift 22, puddles 10), grip of the firm ground below them, how fast a spinning tyre digs (30 cm a second at most), 30 degrees for the walls of a hole, 0.5 for a bare stone in the snow.
+**Left out:** the soil a tyre pushes ahead of itself and the push of the blocks at its sides. `tyre.tread` stands for the difference between treads.
 
 ## Clash Monster (`src/data/own-trucks.json`)
 Both are measured after the four-door Wrangler Rubicon with the 2.0 turbo and the automatic. **Hard top:** the factory's own version on 35-inch tyres. **Caged:** the same car as people build it for rocks: no roof, roll cage, strong axles, coil-overs on long arms, 40-inch mud tyres. `tests/clash.test.ts` holds data, standing truck and picture to the published numbers.

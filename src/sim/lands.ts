@@ -1,5 +1,6 @@
 // Three more trails, built the same way as the given courses but on other ground: dunes, a frozen pass and a red canyon.
 // ground(s, l): s = metres along the road, l = metres across it (left track l < 0, right track l > 0).
+import { SOILS, type Bed } from './soil';
 import { lerp, noise, rng, smooth, type Course, type Ford } from './course2d.js';
 
 export type LandName = 'desert' | 'snow' | 'canyon';
@@ -36,9 +37,9 @@ export function land(name: LandName): Course {
     let y = hill(s);
     for (const o of obs) {
       const d = s - o.s; if (d < -70 || d > 110) continue;
-      if (o.kind === 'climb') y += 7.2 * smooth(-32, 2, d) * (1 - smooth(14, 72, d));
+      if (o.kind === 'climb') y += (snow ? 2.6 : 7.2) * smooth(-32, 2, d) * (1 - smooth(14, 72, d));
       else if (o.kind === 'dune') y += 7.4 * smooth(-34, 6, d) * (1 - smooth(9, 40, d)); // a long back to the wind, a steep face behind
-      else if (o.kind === 'drop') y += (canyon ? 8.8 : 7.8) * smooth(-44, -6, d) * (1 - smooth(0, 33, d));
+      else if (o.kind === 'drop') y += (canyon ? 8.8 : snow ? 3.8 : 7.8) * smooth(-44, -6, d) * (1 - smooth(0, 33, d));
       else if (o.kind === 'slab') y += 4.4 * smooth(-13, 9, d) * (1 - smooth(16, 60, d));
       const rise = RISE[o.kind]; if (rise) y += rise * smooth(-o.half - 6, o.half + 3, d) * (1 - smooth(o.half + 8, o.half + 42, d));
     }
@@ -63,6 +64,8 @@ export function land(name: LandName): Course {
   const grip = (s: number): number => { const o = near(s, 0); if (!o) return D.grip; const k = 1 - smooth(o.half - 4, o.half, Math.abs(s - o.s)); return lerp(D.grip, { sand: 0.58, dune: 0.70, ice: 0.24, drift: 0.70, corduroy: 0.86, bridge: 0.9 }[o.kind] ?? (canyon && (o.kind === 'climb' || o.kind === 'drop') ? 0.92 : D.grip), k); };
   /** Deep sand and fresh snow give way under the tyres; soft tyres stay higher. */
   const soft = (s: number): number => { const o = near(s, 0), plain = { desert: 0.05, snow: 0.05, canyon: 0 }[name]; if (!o) return plain; return lerp(plain, { sand: 0.85, dune: 0.24, drift: 0.55, drop: snow ? 0.12 : plain, climb: 0.10 }[o.kind] ?? plain, 1 - smooth(o.half - 5, o.half, Math.abs(s - o.s))); };
+  /** Deep sand, a dune the wind has packed, a drift of fresh snow: soil, thickness, and how much of the tread meets it. */
+  const bed = (s: number): Bed | null => { const o = near(s, 0), b = o && ({ sand: [SOILS.sand, 0.35, 1], dune: [SOILS.sand, 0.16, 0.5], drift: [SOILS.snow, 0.22, 1] } as Record<string, [Bed['soil'], number, number]>)[o.kind]; return b ? { soil: b[0], depth: b[1], share: b[2] * (1 - smooth(o.half - 5, o.half, Math.abs(s - o.s))) } : null; };
   /** Bare rock, on which nothing sinks: 0 to 1. */
   const hard = (s: number): number => { const o = near(s, 2); if (!o) return 0; const full = { ledge: 1, stairs: 1, slab: 1, washout: 0.0, gully: 1, crest: canyon ? 1 : 0, potholes: 1, side: canyon ? 1 : 0, twist: 0 }[o.kind] ?? 0; return full * (1 - smooth(o.half - 1, o.half + 2, Math.abs(s - o.s))); };
 
@@ -91,5 +94,5 @@ export function land(name: LandName): Course {
     }
     return h * smooth(4, 30, s);
   }
-  return { name, LEN, START: 24, FINISH: LEN - 70, obs, mud: [], fords, rocks, base, stone, wet, grip, loose, hard, soft, ice: s => inside(s, 'ice', 3), detail, ground: (s, l) => base(s) + detail(s, l) + stone(s, l) };
+  return { name, LEN, START: 24, FINISH: LEN - 70, obs, mud: [], fords, rocks, base, stone, wet, grip, loose, hard, soft, bed, ice: s => inside(s, 'ice', 3), detail, ground: (s, l) => base(s) + detail(s, l) + stone(s, l) };
 }

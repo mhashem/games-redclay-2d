@@ -27,6 +27,7 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 | --- | --- |
 | `src/sim/ground.ts` | The course plus the ruts tyres press into it |
 | `src/sim/lands.ts` | Desert, frozen pass and canyon |
+| `src/sim/soil.ts` | Soft ground: how deep a tyre sinks, what holds it back, how much push the soil takes |
 | `src/sim/truck.ts` | Forces, drivetrain, damage |
 | `src/sim/game.ts` | Rules, stars, medals, winch |
 | `src/view/themes.ts` | How each land looks |
