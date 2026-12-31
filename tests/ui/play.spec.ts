@@ -211,3 +211,22 @@ test('the sound is really there: the engine is heard and grows with the gas, als
   await page.evaluate(async () => { const c = (window as unknown as { ear: AnalyserNode }).ear.context as AudioContext; await c.suspend(); Object.defineProperty(c, 'state', { get: () => 'interrupted', configurable: true }); }); await page.click('#cam'); await page.evaluate(() => { delete ((window as unknown as { ear: AnalyserNode }).ear.context as unknown as { state?: string }).state; }); await expect.poll(context).toBe('running'); expect((await loud()).phone).toBeGreaterThan(0.012);
   await page.click('#pause'); expect((await loud()).phone).toBeLessThan(0.01); expect(errors).toEqual([]);
 });
+
+test('opened from the home screen of a phone or tablet held upright, no control lies under the clock of the phone or the home bar', async ({ page }, info) => {
+  test.skip(!['phone-upright', 'tablet'].includes(info.project.name)); const [top, bottom] = info.project.name === 'tablet' ? [24, 20] : [47, 34]; await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true })); const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride' as 'Emulation.clearDeviceMetricsOverride', { insets: { top, bottom } } as never); await open(page, { course: 'trail', truck: 5 }); expect(await layout(page)).toEqual([]); const go = (await page.locator('#go').boundingBox())!; expect(go.y + go.height).toBeLessThan(page.viewportSize()!.height - bottom + 1);
+  await page.tap('#go'); await expect(page.locator('#toast')).toBeVisible(); expect(await layout(page)).toEqual([]); expect(await page.evaluate(([t, b]) => [...document.querySelectorAll('#hud button, #strip, #toast, #clock')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.top < t - 2.5 || r.bottom > innerHeight - b + 0.5); }).map(e => e.id || e.textContent), [top, bottom])).toEqual([]); expect(errors).toEqual([]);
+});
+
+test('a pen presses the buttons too, once per tap, although a phone sends no click for it here', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone'); await open(page, { course: 'trail', truck: 0 }); await page.tap('#go'); const was = await page.evaluate(() => window.redclay.scene.view);
+  const pen = () => page.evaluate(() => { const b = document.getElementById('cam')!, r = b.getBoundingClientRect(), o = { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'pen', clientX: r.left + 20, clientY: r.top + 20 }; b.dispatchEvent(new PointerEvent('pointerdown', o)); b.dispatchEvent(new PointerEvent('pointerup', o)); return window.redclay.scene.view; }); expect(await pen()).not.toBe(was); expect(await pen()).toBe(was);
+  // The long press menu, the magnifier and the swipe back belong to touches the page did not take
+  expect(await page.evaluate(() => [...document.querySelectorAll('#hud button')].filter(b => { const e = new Event('touchstart', { bubbles: true, cancelable: true }); b.dispatchEvent(e); return !e.defaultPrevented; }).map(b => b.id))).toEqual([]);
+});
+
+test('a player who taps while the game loads and then leaves hears nothing', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone'); await page.addInitScript(() => { const w = window as unknown as { heard: AudioContext }, Real = AudioContext; window.AudioContext = class extends Real { constructor() { super(); w.heard = this; } }; }); let go = () => { }; const wait = new Promise<void>(f => { go = f; }); await page.route('**/art/near.webp', async r => { await wait; await r.continue(); });
+  const now = () => page.evaluate(() => (window as unknown as { heard: AudioContext }).heard.state), hide = (on: boolean) => page.evaluate(on => { Object.defineProperty(document, 'hidden', { value: on, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, on);
+  await page.goto('/'); await page.tap('[data-c=trail]'); await expect.poll(now).toBe('running'); await hide(true); await expect.poll(now).toBe('suspended'); await hide(false); await expect.poll(now).toBe('running'); go(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); expect(errors).toEqual([]); await note(page);
+});
