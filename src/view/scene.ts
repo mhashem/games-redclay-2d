@@ -6,6 +6,7 @@ import { CHECKPOINTS } from '../sim/game';
 import { clamp, lerp, noise, rng } from '../sim/course2d.js';
 import plantData from '../data/plants.json';
 import { X, Y, type Lens } from './lens';
+import { cover, dryness, Dust } from './dust';
 import { thrown } from './mud';
 import { Rig } from './rig';
 import sprites from '../data/sprites.json';
@@ -14,7 +15,7 @@ import { picturesOf, themeOf, type Theme } from './themes';
 
 export type View = 'side' | 'close';
 const PLANTS = plantData as unknown as Record<string, Record<string, [number, number, number, number, number]>>;
-type Kind = 'dust' | 'mud' | 'spray' | 'drop';
+type Kind = 'mud' | 'spray' | 'drop';
 const COMMON = ['sky', 'range', 'hills', 'far', 'middle', 'near', 'plants', 'clay', 'mud', 'grit', 'moss', 'litter', 'bark'];
 
 /** `reach`: how far over the bodywork a clod flies before it hits it; Infinity for one that passes by. */
@@ -41,11 +42,11 @@ export class Scene {
   private readonly sky = new Sprite(); private readonly layers: TilingSprite[] = []; private readonly bands: Band[] = []; private readonly rise = new Array<number>(Band.N + 1).fill(0);
   private readonly world = new Container(); private readonly verge = new Container(); private readonly fore = new Container(); private readonly marks = new Container(); private readonly logs = new Container();
   private readonly things = new Container(); private readonly thingSprites: Sprite[] = [];
-  private readonly waterBack = new Graphics(); private readonly waterFront = new Graphics(); private readonly bits: Bit[] = []; private readonly dust = new Container(); private readonly warm = new Graphics();
+  private readonly waterBack = new Graphics(); private readonly waterFront = new Graphics(); private readonly bits: Bit[] = []; private readonly air = new Container(); readonly dust = new Dust(); private readonly clouds: Sprite[] = []; private readonly behind = new Container(); private readonly warm = new Graphics();
   private readonly sun = new Sprite(); private readonly rays = new Container(); private readonly edge = new Sprite();
-  private puff!: Texture; private clod!: Texture; private plantTex: Record<string, Texture> = {}; private look: Theme = themeOf('trail'); private readonly flakes = new Container(); private lead = 0; private wasAt = 0; private zoom = 0; private shake = 0; private time = 0; private back = 0; private nextBit = 0;
+  private puff!: Texture; private billows: Texture[] = []; private clod!: Texture; private plantTex: Record<string, Texture> = {}; private look: Theme = themeOf('trail'); private readonly flakes = new Container(); private lead = 0; private wasAt = 0; private zoom = 0; private shake = 0; private time = 0; private back = 0; private nextBit = 0;
   /** Whether each wheel stood in mud or water in the last picture, and spray owed. */
-  private readonly last = [0, 1].map(() => ({ wet: false, due: 0 }));
+  private readonly last = [0, 1].map(() => ({ wet: false, due: 0, on: true, fall: 0 }));
   /** Bits of mud and water thrown so far, for the tests. */
   thrown = 0;
 
@@ -57,12 +58,16 @@ export class Scene {
     for (const n of ['clay', 'mud', 'grit', 'moss', 'litter', 'bark']) { const s = this.art[n].source; s.style.addressMode = 'repeat'; s.autoGenerateMipmaps = true; s.style.scaleMode = 'linear'; s.style.mipmapFilter = 'linear'; s.style.maxAnisotropy = 4; s.updateMipmaps(); }
     const dot = (soft: boolean) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!; if (soft) { const R = rng(3); for (let i = 0; i < 26; i++) { const x = 32 + (R() - 0.5) * 30, y = 32 + (R() - 0.5) * 30, r = 8 + R() * 12, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,.16)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); } } else { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(32, 32, 26, 20, 0.5, 0, 7); g.fill(); } return Texture.from(c); };
     this.puff = dot(true); this.clod = dot(false);
+    // Clouds of dust: billows piled on each other, light on the side of the sun, darker below
+    const billow = [0, 1, 2].map(k => paint(128, 128, g => { const R = rng(k + 61), ball = (x: number, y: number, r: number, light: number, a: number) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${light},${light},${light},${a})`); q.addColorStop(0.6, `rgba(${light},${light},${light},${a * 0.5})`); q.addColorStop(1, `rgba(${light},${light},${light},0)`); g.fillStyle = q; g.fillRect(0, 0, 128, 128); };
+      ball(64, 66, 60, 238, 0.55); for (let i = 0; i < 30; i++) { const a = R() * 6.283, d = Math.sqrt(R()) * 36, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d * 0.85; ball(x, y, 9 + R() * 17, Math.round(clamp(240 + (x - 64) * 0.4 - (y - 64) * 0.9 + (R() - 0.5) * 22, 190, 255)), 0.22); } }));
+    for (const p of this.dust.puffs) { const f = new Sprite(billow[p.shape]); f.anchor.set(0.5); f.visible = false; this.clouds.push(f); } this.billows = billow;
     this.sun.texture = paint(256, 256, g => { const q = g.createRadialGradient(128, 128, 0, 128, 128, 128); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.10, 'rgba(255,255,255,.62)'); q.addColorStop(0.35, 'rgba(255,255,255,.20)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); }); this.sun.anchor.set(0.5); this.sun.blendMode = 'add';
     this.edge.texture = paint(256, 256, g => { const q = g.createRadialGradient(128, 116, 70, 128, 128, 184); q.addColorStop(0, 'rgba(8,10,14,0)'); q.addColorStop(1, 'rgba(8,10,14,.50)'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); });
     const ray = paint(64, 256, g => { for (let y = 0; y < 256; y++) { const q = g.createLinearGradient(0, 0, 64, 0), a = Math.min(1, y / 40) * (1 - y / 256) ** 1.2 * 0.5; q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(0.35, `rgba(255,255,255,${a})`); q.addColorStop(0.6, `rgba(255,255,255,${a * 0.75})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, y, 64, 1); } });
     for (let i = 0; i < 7; i++) { const f = new Sprite(ray); f.anchor.set(0.5, 0); f.blendMode = 'add'; this.rays.addChild(f); }
     for (let i = 0; i < 90; i++) { const f = new Sprite(this.clod); f.anchor.set(0.5); f.alpha = 0.75; this.flakes.addChild(f); }
-    for (let i = 0; i < 520; i++) { const sprite = new Sprite(this.puff); sprite.anchor.set(0.5); sprite.visible = false; this.dust.addChild(sprite); this.bits.push({ on: false, kind: 'dust', reach: Infinity, s: 0, y: 0, vs: 0, vy: 0, size: 0, grow: 0, life: 0, max: 1, a: 0, drag: 0, g: 0, sprite }); }
+    for (let i = 0; i < 520; i++) { const sprite = new Sprite(this.puff); sprite.anchor.set(0.5); sprite.visible = false; this.air.addChild(sprite); this.bits.push({ on: false, kind: 'mud', reach: Infinity, s: 0, y: 0, vs: 0, vy: 0, size: 0, grow: 0, life: 0, max: 1, a: 0, drag: 0, g: 0, sprite }); }
   }
 
   /** Pictures of one land; loaded when its trail is chosen. */
@@ -91,7 +96,7 @@ export class Scene {
     const old = this.rig as Rig | undefined; this.world.removeChildren(); old?.destroy(); this.rig = new Rig(game.sp, paint, this.art, this.look); if (!sameGround || !this.verge.children.length) this.plant();
     this.things.removeChildren(); this.thingSprites.length = 0;
     for (const o of game.loose.things) { const s = new Sprite(o.kind === 'rock' ? this.stone(o.shape) : this.twig()); s.anchor.set(0.5); s.tint = o.kind === 'rock' ? this.look.loose : 0xffffff; this.thingSprites.push(s); this.things.addChild(s); }
-    this.world.addChild(this.verge, this.marks, this.waterBack, this.rig.body, this.rig.wheels, this.things, this.waterFront, ...this.look.fill ? [this.rays] : [], this.terrain.view, this.logs, this.fore, this.dust); for (const o of this.last) { o.wet = false; o.due = 0; }
+    this.world.addChild(this.verge, this.marks, this.waterBack, this.behind, this.rig.body, this.rig.wheels, this.things, this.waterFront, ...this.look.fill ? [this.rays] : [], this.terrain.view, this.logs, this.fore, this.air); this.dust.clear(); for (const f of this.clouds) { f.visible = false; f.tint = this.look.dust; } for (const o of this.last) { o.wet = false; o.due = 0; o.on = true; o.fall = 0; }
     this.app.stage.addChild(this.sky, this.sun, ...this.layers, ...this.bands.map(b => b.mesh), this.world, this.warm, ...this.look.id === 'snow' ? [this.flakes] : [], this.edge); for (const b of this.bits) { b.on = false; b.sprite.visible = false; } this.zoom = 0; this.lead = 0;
   }
   private stones: Texture[] = []; private branch: Texture | null = null;
@@ -138,8 +143,8 @@ export class Scene {
   }
 
   private puffAt(kind: Kind, s: number, y: number, vs: number, vy: number, size: number): void {
-    const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length], soft = kind === 'dust' || kind === 'spray'; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, grow: kind === 'dust' ? 1.1 : kind === 'spray' ? 1.3 : 0, life: kind === 'dust' ? 1.4 : kind === 'spray' ? 0.6 : 1.4, a: kind === 'dust' ? 0.17 : kind === 'spray' ? 0.30 : kind === 'drop' ? 0.75 : 1, drag: soft ? 1.5 : 0, g: kind === 'dust' ? -0.10 : 9.8 }); b.max = b.life;
-    b.sprite.texture = soft ? this.puff : this.clod; b.sprite.tint = { dust: this.look.dust, mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4 }[kind]; b.sprite.rotation = Math.random() * 6; b.sprite.visible = true;
+    const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length], soft = kind === 'spray'; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, grow: soft ? 1.3 : 0, life: soft ? 0.6 : 1.4, a: soft ? 0.30 : kind === 'drop' ? 0.75 : 1, drag: soft ? 1.5 : 0, g: 9.8 }); b.max = b.life;
+    b.sprite.texture = soft ? this.puff : this.clod; b.sprite.tint = { mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4 }[kind]; b.sprite.rotation = Math.random() * 6; b.sprite.visible = true;
   }
   /** One wheel throws `n` bits of mud or water: at the angle at which it went in, see `thrown`. */
   private throw(n: number, water: boolean, s: number, y: number, along: number, into: number, slope: number): void {
@@ -150,6 +155,15 @@ export class Scene {
     }
   }
 
+  /** Draws the clouds: most behind the truck, some between it and the player. */
+  private haze(dt: number): void {
+    const t = this.game.truck, c = this.lens, g = this.game.ground; this.dust.step(dt, t.s - Math.sign(t.vs || 1) * this.game.sp.LrS, t.vs, -0.35, s => g.height(s, 0));
+    this.dust.puffs.forEach((p, i) => {
+      const f = this.clouds[i], a = p.on ? cover(p) * (p.front ? 0.55 : 0.9) : 0, half = p.r * 1.45 * c.zoom, x = X(c, p.s); f.visible = a > 0.02 && x > -half && x < c.w + half; /* what nobody sees is not drawn */ if (!f.visible) return; const to = p.front ? this.air : this.behind; if (f.parent !== to) to.addChild(f);
+      f.texture = this.billows[p.shape]; f.alpha = a; f.rotation = p.turn; f.position.set(x, Y(c, p.y)); f.width = f.height = half * 2;
+    });
+  }
+
   private particles(dt: number): void {
     const t = this.game.truck, R = Math.random, c = this.lens, g = this.game.ground, wheel = this.game.sp.R;
     if (dt > 0) for (const i of [0, 1]) {
@@ -157,14 +171,15 @@ export class Scene {
       // The angle of entry is measured against the surface as it lies ahead: water is level, mud follows the road over the next two metres
       const lie = water ? 0 : (g.height(o.s + 2 * dir, 0) - g.height(o.s, 0)) / (2 * dir), len = Math.hypot(1, lie), along = (vs + vy * lie) / len, into = Math.max(0, (vs * lie - vy) / len);
       const y = water ? Math.max(foot, g.water(o.s)) : foot; if (wet && !was.wet && Math.hypot(vs, vy) > 0.4) this.throw(Math.round(clamp(8 + 7 * Math.abs(along) + 16 * into, 0, 110)), water, o.s + wheel * 0.35 * dir, y, along, into, lie);
-      was.wet = wet; if (!o.on) continue;
+      const drop = !was.on && o.on ? was.fall : 0; was.on = o.on; was.fall = o.on ? 0 : Math.max(was.fall, into); was.wet = wet; const damp = this.dust.carried(i, wet, o.on ? Math.abs(along) * dt : 0); if (!o.on) continue;
       const slip = clamp(o.slip, -4, 8), spin = Math.abs(slip), v = Math.abs(along);
-      was.due += dt * (water ? 26 * clamp(v / 3, 0, 1.6) : wet ? 60 * clamp(v / 3, 0, 1.8) + 14 * clamp(spin - 0.3, 0, 5) : 9 * clamp((v - 3) / 11, 0, 1) * (0.4 + i * 0.6) + 5 * clamp(spin - 0.8, 0, 5) * (o.rock > 0.5 ? 0.3 : 1));
+      was.due += dt * (water ? 26 * clamp(v / 3, 0, 1.6) : wet ? 60 * clamp(v / 3, 0, 1.8) + 14 * clamp(spin - 0.3, 0, 5) : 5 * clamp(spin - 1.5, 0, 5) * (o.rock > 0.5 ? 0.3 : 1));
+      if (!wet) this.dust.tread(i, { s: o.s, foot, along, slip: o.slip, load: o.load, dry: dryness(this.look.dry, o, damp, g.cold(o.s) > 1, this.look.id === 'snow' ? g.bed(o.s)?.share ?? 0 : 0) * (this.calm ? 0.4 : 1) }, t.vs, dt, drop);
       for (; was.due >= 1; was.due--) {
         if (wet) { // the bow of mud or water in front of the tyre, and what the tread flings off behind
           if (R() < (water ? 0.75 : 0.45)) this.throw(1, water, o.s + wheel * 0.45 * dir, y, along * 0.8, into, lie);
           else { const a = 0.35 + R() * 1.1, p = (v * 0.55 + spin * 0.9) * (0.5 + R() * 0.6), back = -Math.sign(slip || along || 1); this.puffAt(water ? 'drop' : 'mud', o.s + back * wheel * Math.sin(a) * 0.95, foot + wheel * (1 - Math.cos(a)), t.vs * 0.8 + back * Math.cos(a) * p, Math.sin(a) * p + 0.5, water ? 0.012 + R() * 0.015 : 0.014 + R() ** 2 * 0.06); }
-        } else { const back = -Math.sign(slip || along || 1); this.puffAt('dust', o.s + back * wheel * 0.5, foot + 0.1, t.vs * 0.25 + back * spin * 0.25 + (R() - 0.5) * 0.7, 0.25 + R() * 0.6, 0.13 + R() * 0.2); if (spin > 1.5) this.puffAt('mud', o.s + back * wheel * 0.5, foot + 0.08, t.vs * 0.6 + back * spin * 0.7, 0.8 + R() * 2, 0.010 + R() * 0.02); }
+        } else { const back = -Math.sign(slip || along || 1); this.puffAt('mud', o.s + back * wheel * 0.5, foot + 0.08, t.vs * 0.6 + back * spin * 0.7, 0.8 + R() * 2, 0.010 + R() * 0.02); }
       }
     }
     for (const b of this.bits) {
@@ -202,7 +217,7 @@ export class Scene {
     const level = g.water(t.s); this.rig.pose(t, c, ds, dy, dt, this.look.fill ? 0.92 : 1, level); const left = c.s - c.cx / c.zoom - 4, right = c.s + (w - c.cx) / c.zoom + 4;
     for (const box of [this.verge, this.fore, this.marks, this.logs]) for (const o of box.children as Plant[]) { const on = o.at[0] > left && o.at[0] < right; o.visible = on; if (!on) continue; o.position.set(X(c, o.at[0]), Y(c, o.at[1])); if (o instanceof Sprite) { const k = Math.abs(o.big) * c.zoom / Math.max(o.texture.width, o.texture.height); o.scale.set(k * Math.sign(o.big), k); if (box !== this.logs) o.skew.x = Math.sin(still * 1.1 + o.at[0]) * 0.02; } else (o as Container).scale.set(c.zoom); }
     this.game.loose.things.forEach((o, i) => { const s = this.thingSprites[i]; s.visible = o.s > left && o.s < right; if (!s.visible) return; s.position.set(X(c, o.s), Y(c, o.y)); if (o.kind === 'rock') { s.width = s.height = o.r * 2.25 * c.zoom; s.rotation = o.turn; } else { s.width = Math.max(o.r * 2.4, o.len * 0.45) * c.zoom; s.height = o.r * 3.2 * c.zoom; } });
-    this.water(); this.particles(dt);
+    this.water(); this.particles(dt); this.haze(dt);
     if (this.look.fill) this.rays.children.forEach((f, i) => { const span = w + 500, x = ((i * 0.381 * span * 2.1 - c.s * c.zoom * 0.55) % span + span) % span - 250; f.position.set(x + H * 0.25, -20); f.rotation = 0.42; f.height = H * (0.95 + 0.2 * (i % 3) / 2); f.width = H * (0.14 + 0.09 * (i * 0.618 % 1)); f.tint = 0xffe2a8; f.alpha = 0.30 + 0.12 * Math.sin(still * 0.5 + i * 2.1); });
     this.warm.clear().rect(0, 0, w, H).fill({ color: this.look.glow[0], alpha: this.look.glow[1] }); this.edge.width = w; this.edge.height = H;
     if (this.look.id === 'snow') this.flakes.children.forEach((f, i) => { const k = 0.4 + (i * 0.618 % 1) * 0.6, x = i * 137.5 + Math.sin(this.time * 0.8 + i) * 14 - c.s * c.zoom * k * 0.9 - this.time * 26 * k, y = i * 71.3 + (this.calm ? 0 : this.time) * 62 * k + c.h * c.zoom * k * 0.5; f.position.set(((x % (w + 20)) + w + 20) % (w + 20) - 10, ((y % (H + 20)) + H + 20) % (H + 20) - 10); f.width = f.height = 2 + 3.4 * k; });

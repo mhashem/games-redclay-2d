@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import type { Game } from '../../src/sim/game';
+import type { Dust } from '../../src/view/dust';
 import type { Mud } from '../../src/view/mud';
 import { player } from '../player';
 import { COVER, note, start, stop } from './lines';
 
-interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string }[]; view: string; app: { render: () => void }; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; boxes: Record<string, number[]> }; lens: { zoom: number } }
+interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string }[]; view: string; app: { render: () => void }; dust: Dust; behind: { children: { visible: boolean; x: number; width: number; alpha: number }[] }; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; boxes: Record<string, number[]> }; lens: { zoom: number } }
 declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
 
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
@@ -233,4 +234,18 @@ test('a player who taps while the game loads and then leaves hears nothing', asy
   test.skip(info.project.name !== 'phone'); await page.addInitScript(() => { const w = window as unknown as { heard: AudioContext }, Real = AudioContext; window.AudioContext = class extends Real { constructor() { super(); w.heard = this; } }; }); let go = () => { }; const wait = new Promise<void>(f => { go = f; }); await page.route('**/art/near.webp', async r => { await wait; await r.continue(); });
   const now = () => page.evaluate(() => (window as unknown as { heard: AudioContext }).heard.state), hide = (on: boolean) => page.evaluate(on => { Object.defineProperty(document, 'hidden', { value: on, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, on);
   await page.goto('/'); await page.tap('[data-c=trail]'); await expect.poll(now).toBe('running'); await hide(true); await expect.poll(now).toBe('suspended'); await hide(false); await expect.poll(now).toBe('running'); go(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); expect(errors).toEqual([]); await note(page);
+});
+
+test('a player sees dust hang behind the truck: more at speed, none out of the ford, and little enough for a phone to draw', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'desert', truck: 0 });
+  /** Drives at a steady speed for three seconds with the camera on, and looks at the clouds. `drawn`: how often the clouds together cover the screen. */
+  const drive = (at: number, v: number) => page.evaluate(([at, v]) => {
+    const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still as (dt: number) => void; s.app.render = () => { }; s.dust.clear(); t.place(at); t.range = '4H'; t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R; let most = 0;
+    for (let k = 0; k < 180; k++) { for (let q = 0; q < 2; q++) g.step({ gas: t.v < v ? 0.6 : 0, brake: 0, hand: false }); draw.call(s, 1 / 60); most = Math.max(most, s.behind.children.reduce((a, c) => a + (c.visible ? Math.max(0, Math.min(innerWidth, c.x + c.width / 2) - Math.max(0, c.x - c.width / 2)) * c.width : 0), 0) / innerWidth / innerHeight); } s.app.render = paint;
+    const on = s.dust.puffs.filter(p => p.on); return { clouds: on.length, behind: on.filter(p => p.s < t.s).length, ink: s.behind.children.reduce((a, c) => a + (c.visible ? c.alpha * c.width ** 2 : 0), 0) / s.lens.zoom ** 2, drawn: most };
+  }, [at, v]);
+  const slow = await drive(60, 1.5), quick = await drive(60, 7); console.log(info.project.name, 'dust', slow, quick); expect(quick.clouds).toBeGreaterThan(20); expect(quick.behind).toBeGreaterThan(quick.clouds * 0.7); expect(quick.ink).toBeGreaterThan(slow.ink * 2); expect(quick.drawn).toBeLessThan(3); const seen = await picture(page, `${info.project.name}-dust`); expect(seen.colours).toBeGreaterThan(60);
+  await page.click('#go'); await page.click('#pause'); await page.click('#phome'); await page.click('[data-c=race]'); await page.waitForFunction(() => window.redclay.game.course === 'race' && document.getElementById('go')!.textContent === 'Drive'); const race = await drive(130, 22); console.log(info.project.name, 'race', race); expect(race.ink).toBeGreaterThan(quick.ink); expect(race.drawn).toBeLessThan(3);
+  const wet = await page.evaluate(() => { const g = window.redclay.game, t = g.truck, s = window.redclay.scene, f = g.ground.course.fords[0], paint = s.app.render, draw = s.still as (dt: number) => void; s.app.render = () => { }; t.place(f.s); s.dust.clear(); t.range = '4H'; t.v = t.vs = 3; for (const w of t.wheels) w.om = 3 / t.sp.R; let k = 0; for (; k < 600 && t.wheels[3].water; k++) { g.step({ gas: 0.5, brake: 0, hand: false }); if (k % 2) draw.call(s, 1 / 60); } s.app.render = paint; return { out: !t.wheels[3].water, clouds: s.dust.puffs.filter(p => p.on && p.dust > 0.1).length }; });
+  expect(wet).toEqual({ out: true, clouds: 0 }); expect(errors).toEqual([]);
 });
