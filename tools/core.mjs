@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname, core = join(root, 'core'), out = join(root, 'src/sim/core.gen.ts'), target = 'wasm32-unknown-unknown';
 const sources = ['Cargo.toml', 'Cargo.lock', ...readdirSync(join(core, 'src')).sort().map(f => `src/${f}`)].filter(f => existsSync(join(core, f)));
-const stamp = createHash('sha256').update(sources.map(f => f + readFileSync(join(core, f), 'utf8')).join('\0')).digest('hex').slice(0, 16);
+const stamp = createHash('sha256').update([...sources.map(f => join(core, f)), join(root, 'rust-toolchain.toml'), join(root, 'tools/core.mjs')].map(f => f.slice(root.length) + readFileSync(f, 'utf8')).join('\0')).digest('hex').slice(0, 16);
 if (existsSync(out) && readFileSync(out, 'utf8').includes(stamp)) process.exit(0);
 
 const run = (cmd, args, env = {}) => execFileSync(cmd, args, { cwd: core, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'] }).toString();

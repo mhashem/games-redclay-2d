@@ -192,6 +192,7 @@ impl Player {
             17 => Some(web::soil_drag(a[0], a[1], a[2])),
             18 => Some(web::soil_push(a[0], a[1], a[2], a[3], a[4], a[5], a[6])),
             22 => Some(web::strip_version(g(0)) as f64),
+            23 => Some(web::ground_ask(g(0), a[1] as u32, a[2])),
             other => panic!("{name}: a call this player does not know: {other}"),
         };
         if let Some(made) = made {

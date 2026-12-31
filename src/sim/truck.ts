@@ -40,7 +40,8 @@ export interface Wheel {
 }
 export interface Axle { d: number; v: number; t: number; w: number }
 
-class Numbers { constructor(readonly at: number) { } }
+/** `of` keeps the truck over there alive as long as anybody holds a part of it here. */
+class Numbers { constructor(readonly at: number, readonly of: object) { } }
 class WheelNumbers extends Numbers { } numbers(WheelNumbers, WHEEL, ['on', 'water']);
 class AxleNumbers extends Numbers { } numbers(AxleNumbers, AXLE);
 
@@ -80,7 +81,7 @@ export class Truck {
     this.under = ground; this.on = groundOf(ground); const own = this.own = fresh(core.truck_new(write(list(sp)), this.on, s, RANGES.indexOf(sp.modes.includes('4H') ? '4H' : sp.modes[0]), sp.tyre.road)); freeWith(this, () => core.truck_free(own));
     const at = this.at = core.truck_state(own) / 8, p = (k: number) => pair<number>(at + PAIRS + 2 * k);
     this.pairs = { twist: p(0), blow: p(1), strain: p(2), peak: p(3), health: p(4), broken: pair<boolean>(at + PAIRS + 10, true) };
-    this.axles = [0, 1].map(a => new AxleNumbers(at + AXLES + a * AXLE.length) as unknown as Axle); this.wheels = [0, 1, 2, 3].map(i => new WheelNumbers(at + WHEELS + i * WHEEL.length) as unknown as Wheel);
+    this.axles = [0, 1].map(a => new AxleNumbers(at + AXLES + a * AXLE.length, this) as unknown as Axle); this.wheels = [0, 1, 2, 3].map(i => new WheelNumbers(at + WHEELS + i * WHEEL.length, this) as unknown as Wheel);
   }
   get twist(): number[] { return this.pairs.twist; } get blow(): number[] { return this.pairs.blow; } get strain(): number[] { return this.pairs.strain; } get peak(): number[] { return this.pairs.peak; }
   get health(): number[] { return this.pairs.health; } set health(v: number[]) { [this.pairs.health[0], this.pairs.health[1]] = v; }

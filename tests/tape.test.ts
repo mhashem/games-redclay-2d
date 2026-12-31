@@ -9,7 +9,7 @@ const DIR = new URL('../core/target/tapes/', import.meta.url).pathname;
 /** What a tape is made of. Every number is a double. */
 const CALL = 1, DESK = 2, POKE = 3, FILL = 4;
 /** The calls that a drive is made of, by their place in this list. The same order as in core/tests/replay.rs. */
-const CALLS = ['strip_new', 'host_new', 'strip_layer', 'strip_ford', 'strip_print', 'strip_press', 'strip_heal', 'loose_new', 'loose_reset', 'loose_wake', 'loose_step', 'truck_new', 'truck_place', 'truck_step', 'truck_mu', 'soil_rigid', 'soil_sink', 'soil_drag', 'soil_push', 'ground_free', 'loose_free', 'truck_free', 'strip_version'];
+const CALLS = ['strip_new', 'host_new', 'strip_layer', 'strip_ford', 'strip_print', 'strip_press', 'strip_heal', 'loose_new', 'loose_reset', 'loose_wake', 'loose_step', 'truck_new', 'truck_place', 'truck_step', 'truck_mu', 'soil_rigid', 'soil_sink', 'soil_drag', 'soil_push', 'ground_free', 'loose_free', 'truck_free', 'strip_version', 'ground_ask'];
 
 type Raw = Record<string, (...a: number[]) => number> & { memory: WebAssembly.Memory };
 let tape: number[] = [], raw: Raw, answers: number[] = [], asked = 0;
@@ -36,7 +36,7 @@ function call(name: string, ...a: number[]): number {
   if (name === 'soil_sink') sum = mark(view(raw.desk() + 128, 4).slice());
   tape.push(CALL, which, args, ...a, out, sum, asked, heard.length); for (const v of heard) tape.push(v); return out;
 }
-let STATE = 0;
+let STATE = 0, groundOf: (g: Surface) => number;
 
 /** The line and the properties of a course are written straight into memory, once, before the first drive. */
 function fill(strip: number, samples: number): void { tape.push(FILL, strip, samples); for (const v of view(raw.strip_line(strip), samples)) tape.push(v); for (const v of new Float32Array(raw.memory.buffer, raw.strip_props(strip), samples * raw.props())) tape.push(v); }
@@ -54,8 +54,9 @@ beforeAll(async () => {
     const made = await real(bytes, { host: heard }); raw = made.instance.exports as unknown as Raw;
     const exports = Object.fromEntries(Object.keys(raw).map(k => [k, CALLS.includes(k) ? (...a: number[]) => call(k, ...a) : raw[k]])); return { instance: { exports } };
   } });
-  vi.resetModules(); sim = await load(); const { FRAME, AXLE, WHEEL } = await import('../src/sim/core'); STATE = FRAME.length + 12 + 2 * AXLE.length + 4 * WHEEL.length + 1 + 48;
+  vi.resetModules(); sim = await load(); const { FRAME, AXLE, WHEEL, groundOf: name } = await import('../src/sim/core'); groundOf = name; STATE = FRAME.length + 12 + 2 * AXLE.length + 4 * WHEEL.length + 1 + 48;
 });
+const raw_ask = (g: number, what: number, s: number): number => call('ground_ask', g, what, s);
 const keep = (name: string): void => { expect(tape.length).toBeGreaterThan(1000); writeFileSync(DIR + name + '.tape', Buffer.from(Float64Array.from(tape).buffer)); tape = []; regions = []; };
 
 /** A busy driver: every pedal, every switch, both ways. */
@@ -69,7 +70,7 @@ describe('drives for the tests in Rust', () => {
       if (i === 5000) { g.heal(); o.reset(); t.repair(); t.place(g.course.obs[3].s); } if (i === 6200) t.y += 3; // and dropped once
       o.wake(t.s); t.step(way(t, i)); t.events.length = 0; o.step();
     }
-    g.heal(); g.heal(); g.press(300, 0, 0, 0.1, 1, 0.6); g.press(300, 0, 0, 0.02, 1); g.print(300); g.print(1e5); expect(g.version).toBeGreaterThan(0); t.mu(200); keep(`${name}-${id}`);
+    g.heal(); g.heal(); g.press(300, 0, 0, 0.1, 1, 0.6); g.press(300, 0, 0, 0.02, 1); g.print(300); g.print(1e5); expect(g.version).toBeGreaterThan(0); for (let what = 0; what < 12; what++) for (const s of [-60, 200, 300, 500]) raw_ask(g.handle, what, s); t.mu(200); keep(`${name}-${id}`);
   });
   test.each([['trail', 'ridge', 3], ['race', 'clay', 16]] as const)('%s with %s, four wheels wide as in the specification', (name, id, v) => {
     const g = new sim.wide.Wide(name), t = new sim.Truck(sim.spec(id), g, g.course.START), o = new sim.Loose(g), way = busy(v); t.loose = o;
@@ -98,6 +99,8 @@ describe('drives for the tests in Rust', () => {
     for (const lean of [0.9, -0.9, 0.5]) { const q = on('ridge', pad((_, l) => l * lean, () => 0.35)); run(q, { gas: 0.2 }, 3); q.ground = pad(undefined, () => 0.9); run(q, {}, 1); }
     for (const high of [0.32, 0.45]) for (const id of ['ridge', 'clash']) { const q = on(id, pad((s, l) => high * Math.exp(-((l * 3) ** 2)) * (s > 3 ? 1 : 0)), 0); q.setRange('4L'); run(q, { gas: 0.5 }, 5); run(q, { brake: 0.5 }, 3); }
     for (const id of ['ridge', 'clash']) for (const flat of [true, false]) { const q = on(id, pad(s => 0.7 * Math.exp(-((s - 6) ** 2) * 3))); q.planar = flat; run(q, { gas: 0.6 }, 5); q.place(6); run(q, { gas: 1, locks: 1 }, 2); }
+    // A test's own surface with soft soil and ruts on it, as wide as it likes
+    const mud = new sim.wide.Wide('trail'), soft: Surface = Object.assign(Object.create(mud) as Surface, { bed: (s: number) => s % 9 > 3 ? { soil: sim.soil.SOILS.mud, depth: 0.2, share: 0.9 } : null }), q = on('ridge', soft, 30); q.planar = true; run(q, { gas: 0.5 }, 6); for (let what = 0; what < 12; what++) raw_ask(groundOf(soft), what, 34);
     keep('mishaps');
   });
   test('the soils', () => {

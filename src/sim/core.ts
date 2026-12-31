@@ -7,6 +7,7 @@ interface Core {
   memory: WebAssembly.Memory; desk(): number; names(which: number): number; props(): number; thing_size(): number;
   strip_new(samples: number, cells: number): number; host_new(id: number): number; ground_free(g: number): void; strip_line(g: number): number; strip_props(g: number): number;
   strip_layer(g: number): void; strip_ford(g: number, s: number, level: number): void; strip_print(g: number, s: number): number; strip_press(g: number, s: number, depth: number, share: number, slump: number): void; strip_heal(g: number): void; strip_version(g: number): number;
+  ground_ask(g: number, what: number, s: number): number;
   loose_new(n: number, flat: number): number; loose_free(o: number): void; loose_things(o: number): number; loose_reset(o: number, g: number): void; loose_wake(o: number, s: number): void; loose_step(o: number, g: number): void;
   truck_new(n: number, g: number, s: number, range: number, psi: number): number; truck_free(t: number): void; truck_state(t: number): number; truck_place(t: number, g: number, s: number, line: number): void;
   truck_step(t: number, g: number, loose: number, gas: number, brake: number, hand: number, line: number, steer: number, locks: number, manual: number, crawl: number): void;

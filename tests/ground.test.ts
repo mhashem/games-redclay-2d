@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { Ground } from '../src/sim/ground';
-import { Truck } from '../src/sim/truck';
-import { spec } from '../src/sim/trucks';
+import { core } from '../src/sim/core';
 import { Wide } from './wide';
 
 const HEIGHTS = [[24, -1.4365, -1.4487], [112, 8.5271, 8.4916], [214, 3.3176, 3.3186], [396, -0.1648, -0.2999], [902, 4.2162, 4.2611], [1106, 9.1447, 9.2095]];
@@ -71,18 +70,33 @@ test('every trunk the player sees lies where the tyres feel a bump: three on the
   for (const g of [trail, snow]) for (const [s, r] of g.logs()) expect(g.height(s, 0), `trunk at ${s}`).toBeGreaterThan((g.height(s - 0.33, 0) + g.height(s + 0.33, 0)) / 2 + r * 0.1);
 });
 
-
-test('what is drawn is what the tyres stand on: height, mud, rock and water are the same on both sides, on every course', () => {
+test('what is drawn is what the tyres stand on: height, mud, rock, grip and water are the same on both sides, everywhere on every course', () => {
   for (const name of ['trail', 'desert', 'snow', 'canyon', 'race'] as const) {
-    const g = new Ground(name), t = new Truck(spec('ridge'), g, g.course.START); t.planar = true; let wet = 0;
-    for (let s = 20; s < g.course.LEN - 20; s += 7.3) {
-      g.heal(); t.place(s); t.step({ gas: 0, brake: 0, hand: true });
-      for (const w of t.wheels) {
-        const level = g.water(w.s), near = (f: (s: number) => number, v: number, what: string): void => { const all = [-0.4, -0.2, 0, 0.2, 0.4].map(d => f(w.s + d)); expect(v, `${what} at ${w.s} on ${name}`).toBeGreaterThanOrEqual(Math.min(...all) - 0.05); expect(v, `${what} at ${w.s} on ${name}`).toBeLessThanOrEqual(Math.max(...all) + 0.05); };
-        if (w.on) { near(x => Math.max(Math.min(1, g.stone(x) * 40), g.hard(x)), w.rock, 'rock'); expect(w.y - t.sp.R, `height at ${w.s} on ${name}`).toBeLessThan(g.fresh(w.s) + 0.25); }
-        if (w.water) { wet++; expect(level).toBeGreaterThan(g.fresh(w.s) - 0.3); } else if (w.on) { near(x => g.wet(x), w.wet, 'mud'); expect(level).toBeLessThan(g.fresh(w.s) + 0.3); }
-      }
+    const g = new Ground(name), felt = (what: number, s: number) => core.ground_ask(g.handle, what, s), worst: Record<string, number> = {}, off = (what: string, d: number) => { worst[what] = Math.max(worst[what] ?? 0, Math.abs(d)); }; let edges = 0, n = 0;
+    // Rock, grip, cold and the kind of soil begin and end at once: there the two may differ by one sample of 4 cm, nowhere else
+    for (let s = -30; s < g.course.LEN + 40; s += 0.0973) {
+      n++; off('height', felt(0, s) - g.height(s)); off('wet', felt(2, s) - g.wet(s)); off('loose', felt(5, s) - g.loose(s)); off('soft', felt(6, s) - g.soft(s)); off('natural', felt(7, s) - (g.fresh(s + 0.2) - g.fresh(s - 0.2)) / 0.4); expect(felt(9, s)).toBe(g.water(s)); expect(felt(8, s)).toBe(0);
+      const rock = (x: number) => Math.max(Math.min(1, Math.max(0, g.stone(x) * 40)), g.hard(x)), kinds: [number, (x: number) => number][] = [[1, rock], [3, x => g.grip(x)], [4, x => g.cold(x)], [10, x => g.bed(x)?.depth ?? 0], [11, x => g.bed(x)?.share ?? 0]];
+      for (const [what, f] of kinds) { const d = Math.abs(felt(what, s) - f(s)); if (d > 0.05) { edges++; const all = [-0.04, 0, 0.04].map(q => f(s + q)), v = felt(what, s); expect(v, `${what} at ${s} on ${name}`).toBeGreaterThanOrEqual(Math.min(...all) - 0.05); expect(v, `${what} at ${s} on ${name}`).toBeLessThanOrEqual(Math.max(...all) + 0.05); } }
     }
-    if (g.course.fords.length) expect(wet, `the ford on ${name}`).toBeGreaterThan(0);
+    expect(worst.height).toBeLessThan(1e-6); expect(worst.natural).toBeLessThan(1e-5); for (const what of ['wet', 'loose', 'soft']) expect(worst[what], `${what} on ${name}`).toBeLessThan(1e-3); expect(edges / n / 5).toBeLessThan(0.03);
   }
+});
+
+describe('the ruts of the game itself', () => {
+  test('a tyre presses its rut where it stands and a second, shallower pass leaves it alone', () => {
+    const g = new Ground('trail'), before = g.height(498); g.press(498, 0, 0, 0.10, 1); expect(g.print(498)).toBeCloseTo(0.10, 6); expect(g.height(498)).toBeCloseTo(before - 0.10, 6); expect(g.print(499)).toBe(0); expect(core.ground_ask(g.handle, 0, 498)).toBe(g.height(498));
+    const v = g.version; g.press(498, 0, 0, 0.04, 1); expect(g.print(498)).toBeCloseTo(0.10, 6); expect(g.version, 'nothing to draw again').toBe(v);
+  });
+  test('half a share presses half way, and the walls of a hole in sand stand no steeper than asked', () => {
+    const g = new Ground('desert'); g.press(300, 0, 0, 0.10, 0.5); expect(g.print(300)).toBeCloseTo(0.05, 6); g.press(400, 0, 0, 0.3, 1, 0.6);
+    for (let s = 399; s < 401; s += 0.15) expect(Math.abs(g.print(s + 0.15) - g.print(s)) / 0.15).toBeLessThan(0.65); expect(g.print(400)).toBeCloseTo(0.3, 6);
+  });
+  test('after a restart no old rut comes back, not even when a new one is pressed', () => {
+    const g = new Ground('trail'); g.press(498, 0, 0, 0.10, 1); const v = g.version; g.heal(); expect(g.version).toBeGreaterThan(v); expect(g.print(498)).toBe(0); g.press(700, 0, 0, 0.05, 1); expect(g.print(498)).toBe(0);
+  });
+  test('a truck behind the start or beyond the end of the course presses nothing and breaks nothing', () => {
+    const g = new Ground('trail'); for (const s of [-30, -5, -0.4, g.course.LEN + 30]) g.press(s, 0, 0, 0.1, 1); expect(g.version).toBe(0); for (const s of [-5, 0, 0.1, g.course.LEN + 5]) expect(g.print(s)).toBe(0);
+    g.press(0, 0, 0, 0.1, 1); expect(g.print(0)).toBeCloseTo(0.1, 6);
+  });
 });

@@ -181,6 +181,11 @@ test('a player whose connection drops sees a message and a retry button that wor
   test.skip(!['small-phone', 'laptop'].includes(info.project.name)); let down = true; await page.route('**/art/near.webp', r => down ? r.abort() : r.continue()); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Retry', { timeout: 60_000 }); await expect(page.locator('#goal')).toContainText('did not load'); await note(page); down = false; await page.click('#go'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 });
 });
 
+test('a player whose browser has WebAssembly off, or runs out of memory for it, is told so and is not left waiting', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop'); await page.addInitScript(() => { Object.defineProperty(window, 'WebAssembly', { value: undefined }); }); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Retry', { timeout: 60_000 }); await expect(page.locator('#go')).toBeEnabled(); await expect(page.locator('#goal')).toContainText('WebAssembly');
+  const other = await page.context().newPage(); await other.addInitScript(() => { WebAssembly.instantiate = (() => Promise.reject(new RangeError('out of memory'))) as unknown as typeof WebAssembly.instantiate; }); await other.goto('/'); await expect(other.locator('#go')).toHaveText('Retry', { timeout: 60_000 }); await expect(other.locator('#goal')).toContainText('did not load'); await note(page); await note(other); await other.close();
+});
+
 test('the game works when the browser blocks storage', async ({ page }, info) => {
   test.skip(info.project.name !== 'laptop'); await page.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); }); await open(page); await page.click('#next'); await expect(page.locator('#go')).toHaveText('Drive'); await page.click('#go'); await page.keyboard.down('ArrowUp'); await until(page, g => g.truck.v > 1); expect(errors).toEqual([]);
 });

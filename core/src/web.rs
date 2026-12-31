@@ -156,11 +156,10 @@ pub extern "C" fn host_new(id: u32) -> *mut Ground {
 pub extern "C" fn ground_free(g: *mut Ground) {
     drop(unsafe { Box::from_raw(g) });
 }
+/// Only the game's own ground is ever handed to these.
 fn strip(g: *mut Ground) -> &'static mut Strip {
-    match unsafe { &mut *g } {
-        Ground::Strip(s) => s,
-        Ground::Host(_) => panic!("only the game's own ground"),
-    }
+    let Ground::Strip(s) = (unsafe { &mut *g }) else { unreachable!() };
+    s
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn strip_line(g: *mut Ground) -> *mut f64 {
@@ -199,6 +198,26 @@ pub extern "C" fn strip_heal(g: *mut Ground) {
 #[unsafe(no_mangle)]
 pub extern "C" fn strip_version(g: *mut Ground) -> u32 {
     strip(g).version
+}
+
+/// What a tyre meets at a place, by the numbers of `ask` above; 10 and 11: depth of the soft layer and how much of the track it covers.
+/// For the tests, which compare it with what is drawn.
+#[unsafe(no_mangle)]
+pub extern "C" fn ground_ask(g: *mut Ground, what: u32, s: f64) -> f64 {
+    on!(g, g => match what {
+        0 => g.height(s, 0.0),
+        1 => g.rock(s, 0.0),
+        2 => g.wet(s),
+        3 => g.grip(s),
+        4 => g.cold(s),
+        5 => g.loose(s).unwrap_or(f64::NAN),
+        6 => g.soft(s),
+        7 => g.natural(s, 0.0),
+        8 => g.print(s, 0.0),
+        9 => g.water(s),
+        10 => g.bed(s).map_or(0.0, |b| b.depth),
+        _ => g.bed(s).map_or(0.0, |b| b.share),
+    })
 }
 
 // ---------- Loose stones and branches ----------

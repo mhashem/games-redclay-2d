@@ -148,8 +148,11 @@ impl Surface for Strip {
         let run = if slump > 0.0 { depth / slump } else { 0.0 };
         let first = floor((s - 0.16 - run) / CELL + 0.5).max(0.0) as usize;
         let last = floor((s + 0.16 + run) / CELL + 0.5).min(self.prints.len() as f64 - 1.0);
+        if last < 0.0 {
+            return; // before the start of the course
+        }
         let mut any = false;
-        for (b, cell) in self.prints.iter_mut().enumerate().take(last.max(0.0) as usize + 1).skip(first) {
+        for (b, cell) in self.prints.iter_mut().enumerate().take(last as usize + 1).skip(first) {
             let old = *cell as f64;
             let deep = if run > 0.0 { depth - slump * ((b as f64 * CELL - s).abs() - 0.24).max(0.0) } else { depth };
             if deep > old {
