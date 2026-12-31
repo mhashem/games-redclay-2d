@@ -118,21 +118,19 @@ describe('it always holds together', () => {
     const go = () => { const r = drive('mesa', 'trail', { only: 'rocks', skill: 0.9 }); return [r.time, r.truck.s, r.truck.y, r.truck.roll, r.truck.eng]; };
     expect(go()).toEqual(go());
   });
-  test('random hands on every control for three minutes, every truck: the maths holds and nobody falls through the ground', () => {
-    let x = 7; const rnd = () => (x = x * 16807 % 2147483647) / 2147483647;
-    for (const P of TRUCKS) {
-      const g = new Ground('trail'), t = new Truck(P, g, 60); t.wear = true; let o = input();
-      for (let i = 0; i < 120 * 180; i++) {
-        if (i % 40 === 0) {
-          o = input({ gas: rnd() < 0.6 ? rnd() : 0, brake: rnd() < 0.25 ? rnd() : 0, steer: rnd() * 2 - 1, hand: rnd() < 0.05, locks: Math.floor(rnd() * 3), manual: rnd() < 0.5, crawl: rnd() < 0.1 ? 2 : 0 });
-          if (rnd() < 0.15) t.setRange(P.modes[Math.floor(rnd() * P.modes.length)]); if (rnd() < 0.1) t.setPressure(5 + rnd() * 30); if (rnd() < 0.2) t.askGear(rnd() < 0.5 ? 1 : -1); if (rnd() < 0.02) t.repair();
-        }
-        t.step(o); t.events.length = 0;
-        if (!Number.isFinite(t.s + t.y + t.pitch + t.roll + t.eng + t.oil + t.strain[0] + t.wheels[0].om)) throw new Error(`${P.id} lost its numbers at step ${i}`);
-        if (Math.hypot(t.vs, t.vy) > 60) throw new Error(`${P.id} was flung away at step ${i}`);
-        for (const w of t.wheels) if (Math.abs(t.roll) < 0.9 && w.y < g.height(w.s, w.l) - 0.02) throw new Error(`${P.id} is under the ground at step ${i}`);
-        if (Math.abs(t.roll) > 1.3 || t.s > g.course.FINISH || t.s < 30) t.place(Math.max(60, Math.min(g.course.FINISH - 20, t.s)));
+  test.each(TRUCKS.map((P, i) => [P.id, i] as const))('random hands on every control of %s for three minutes: the maths holds and nobody falls through the ground', (_id, i0) => {
+    const P = TRUCKS[i0]; let x = 7 + 1000 * i0; const rnd = () => (x = x * 16807 % 2147483647) / 2147483647;
+    const g = new Ground('trail'), t = new Truck(P, g, 60); t.wear = true; let o = input();
+    for (let i = 0; i < 120 * 180; i++) {
+      if (i % 40 === 0) {
+        o = input({ gas: rnd() < 0.6 ? rnd() : 0, brake: rnd() < 0.25 ? rnd() : 0, steer: rnd() * 2 - 1, hand: rnd() < 0.05, locks: Math.floor(rnd() * 3), manual: rnd() < 0.5, crawl: rnd() < 0.1 ? 2 : 0 });
+        if (rnd() < 0.15) t.setRange(P.modes[Math.floor(rnd() * P.modes.length)]); if (rnd() < 0.1) t.setPressure(5 + rnd() * 30); if (rnd() < 0.2) t.askGear(rnd() < 0.5 ? 1 : -1); if (rnd() < 0.02) t.repair();
       }
+      t.step(o); t.events.length = 0;
+      if (!Number.isFinite(t.s + t.y + t.pitch + t.roll + t.eng + t.oil + t.strain[0] + t.wheels[0].om)) throw new Error(`${P.id} lost its numbers at step ${i}`);
+      if (Math.hypot(t.vs, t.vy) > 60) throw new Error(`${P.id} was flung away at step ${i}`);
+      for (const w of t.wheels) if (Math.abs(t.roll) < 0.9 && w.y < g.height(w.s, w.l) - 0.02) throw new Error(`${P.id} is under the ground at step ${i}`);
+      if (Math.abs(t.roll) > 1.3 || t.s > g.course.FINISH || t.s < 30) t.place(Math.max(60, Math.min(g.course.FINISH - 20, t.s)));
     }
   });
 });

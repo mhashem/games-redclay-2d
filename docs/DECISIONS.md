@@ -127,3 +127,11 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **`tests/player.ts` has a lighter foot on snow:** it remembers how much gas made the wheels spin and stays a little below, as a careful driver does. In deep fresh snow it stays on the gas like anywhere else.
 - **The winch says "less gas" only to someone whose wheels were spinning,** and never in deep fresh snow, where more slip gives more push.
 - **A hop over soft ground** used to lift the ground under the tyre and hit it on landing; a wheel in the air now remembers how deep it had sunk.
+
+## On an iPhone in Safari (31 December)
+- **Safari floats its address over the top middle** of a phone lying down and takes every tap there, the winch button included. Outside a home screen app the course line now stands beside the clock and everything the game says lies below 58 px. Size of the address read from a player's picture: 185 x 45 points from 8 points down.
+- **The picture fills the whole screen,** under the notch and the home bar; controls and words keep clear of both.
+- **Every control in the drive ignores scrolling, long presses and double taps.** A thumb that rolled a little used to become a scroll, and the press was lost.
+- **Sound plays with the silent switch on,** as in a music player, because the game has a sound button of its own. With that off, the player's own music goes on. After a phone call the next touch brings the sound back.
+- **The engine is heard on the loudspeaker of a phone.** At idle nearly all of it lay below 150 Hz; its overtones between 400 and 4000 Hz are now part of the sound.
+- **Netlify's own badge** covered 4L and the gas pedal. It belongs to the host, not the game, and is turned off in the project's settings there.
