@@ -31,6 +31,8 @@ const PITCH: Record<CourseName, string> = {
 function newGame(): void { const P = TRUCKS[pick]; game = new Game(course, P, bestOf(course, P.id), grounds[course]); grounds[course] = game.ground; scene.setGame(game, paints[pick]); sound.place(course); owed = 0; }
 /** Tell the scene how much of the screen the gauges cover, so the truck stays in the clear. */
 function layout(): void {
+  // Only Safari on a phone or tablet knows `standalone`. Opened from the home screen or inside another page nothing floats over the game
+  document.documentElement.classList.toggle('floating', (navigator as Navigator & { standalone?: boolean }).standalone === false && self === top);
   const H = innerHeight; hud?.resize(); if (!scene) return; const box = (id: string) => $(id).getBoundingClientRect(), upright = innerWidth < H && innerWidth <= 700;
   scene.cover = screen === 'title' ? innerWidth > H ? [0.06, 0] : [0.56, 0] : [box('dash').height ? (H - box('dash').top) / H * (upright ? 1 : 0.85) : 0.2, upright ? 0.17 : 0.12];
 }
