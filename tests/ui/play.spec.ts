@@ -108,6 +108,12 @@ test('a player who saved a game before Clash Monster came keeps truck and colour
   expect(errors).toEqual([]);
 });
 
+test('a player leafs through all thirteen vehicles: each card fits the screen, each is loaded and drawn, and after the last comes the first', async ({ page, isMobile }) => {
+  await open(page, { course: 'desert', truck: 0 }); const seen: string[] = []; for (let i = 0; i < 13; i++) {
+    await expect(page.locator('#go')).toHaveText('Drive'); await expect(page.locator('#go')).toBeEnabled(); expect(await layout(page), (await state(page)).id).toEqual([]); seen.push((await state(page)).id); const was = seen[i]; if (isMobile) await page.tap('#next'); else await page.click('#next'); await page.waitForFunction(was => window.redclay.game.sp.id !== was, was);
+  } expect(new Set(seen).size).toBe(13); expect((await state(page)).id).toBe('ridge'); expect(errors).toEqual([]);
+});
+
 test('a damaged save does no harm: a colour or a truck that does not exist becomes the first one', async ({ page }, info) => {
   test.skip(info.project.name !== 'laptop'); await open(page, { course: 'trail', truck: 4, paints: [0, -1, 'red', null, 77] }); await expect(page.locator('#paints [aria-pressed=true]')).toHaveAttribute('aria-label', 'Paint 1'); await page.evaluate(() => localStorage.setItem('red-clay-run-2d', JSON.stringify({ course: 'trail', truck: 5, paints: 7 }))); await page.reload(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await expect(page.locator('#tname')).toHaveText('Clash Monster Caged'); await expect(page.locator('#paints [aria-pressed=true]')).toHaveAttribute('aria-label', 'Paint 1');
   for (const truck of ['x', -1, 99, 1.5, null]) { await page.evaluate(truck => localStorage.setItem('red-clay-run-2d', JSON.stringify({ course: 'trail', truck })), truck); await page.reload(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await expect(page.locator('#tname')).toHaveText('Ridge 2.4T'); } expect(errors).toEqual([]);

@@ -10,7 +10,7 @@ A side-view off-road simulator for phone and desktop. Crawl one of thirteen vehi
     npm run build        # the finished game, in dist/
     npm run test:core    # records drives and replays them as an ordinary program: the same to the last bit
     npm run cover        # the tests without the longest ones, and whether every line of the simulation ran
-    npm run sanity       # forty-five whole games before a release, see docs/SANITY.md
+    npm run sanity       # ninety-eight whole games before a release, see docs/SANITY.md
     npm run test:ui      # plays it in a browser on seven screen sizes (after a build)
 
 | | Keyboard | Touch |
