@@ -6,9 +6,6 @@ description = "The physics of Red Clay Run 2D: truck, drivetrain, soil, ruts and
 license = "UNLICENSED"
 publish = false
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [dependencies]
 # Sine, power and the rest come from here on every machine, so a drive repeats to the last bit wherever it runs
 libm = "0.2"

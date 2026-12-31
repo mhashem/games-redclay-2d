@@ -3,7 +3,7 @@
 //! `npm run test:core` records and replays.
 use redclay_core::web::{self, Ground, elsewhere};
 use redclay_core::{loose::Loose, state::State, truck::Truck};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -17,6 +17,8 @@ fn alone() -> MutexGuard<'static, ()> {
 thread_local! {
     /// What the surface of a test answered, in the order it was asked.
     static HEARD: RefCell<Reader> = RefCell::default();
+    /// The questions so far, as one number.
+    static ASKED: Cell<u32> = const { Cell::new(0) };
 }
 
 #[derive(Default)]
@@ -33,26 +35,22 @@ impl Reader {
         self.at += n;
         self.list[self.at - n..self.at].to_vec()
     }
-    fn expect(&mut self, what: &str, v: f64) {
-        let want = self.next();
-        assert!(same(want, v), "{what}: {v:?} here, {want:?} in the browser");
-    }
 }
 fn same(a: f64, b: f64) -> bool {
     a.to_bits() == b.to_bits() || a.is_nan() && b.is_nan()
 }
+fn hear(question: &[f64]) {
+    let mut all = [0.0; 8];
+    all[..question.len()].copy_from_slice(question);
+    ASKED.set(ASKED.get().wrapping_mul(31).wrapping_add(mark(&all)));
+}
 fn ask(_: u32, what: u32, s: f64, l: f64) -> f64 {
-    HEARD.with_borrow_mut(|h| {
-        h.expect("asked for", what as f64);
-        h.expect("asked at", s);
-        h.expect("asked across", l);
-        h.next()
-    })
+    hear(&[what as f64, s, l]);
+    HEARD.with_borrow_mut(Reader::next)
 }
 fn bed(_: u32, s: f64) -> u32 {
+    hear(&[20.0, s]);
     HEARD.with_borrow_mut(|h| {
-        h.expect("asked for", 20.0);
-        h.expect("bed at", s);
         let some = h.next() as u32;
         if some != 0 {
             write_desk(&h.many(9));
@@ -61,11 +59,7 @@ fn bed(_: u32, s: f64) -> u32 {
     })
 }
 fn press(_: u32, s: f64, l: f64, half: f64, depth: f64, share: f64, slump: f64) {
-    HEARD.with_borrow_mut(|h| {
-        for (what, v) in [("asked for", 21.0), ("press at", s), ("across", l), ("half", half), ("depth", depth), ("share", share), ("slump", slump)] {
-            h.expect(what, v);
-        }
-    });
+    hear(&[21.0, s, l, half, depth, share, slump]);
 }
 fn write_desk(list: &[f64]) {
     unsafe { std::ptr::copy_nonoverlapping(list.as_ptr(), web::desk(), list.len()) };
@@ -131,7 +125,8 @@ impl Player {
     fn call(&mut self, r: &mut Reader, name: &str) {
         let (which, n) = (r.next() as usize, r.next() as usize);
         let a = r.many(n);
-        let (out, sum, heard) = (r.next(), r.next() as u32, r.next() as usize);
+        let (out, sum, asked, heard) = (r.next(), r.next() as u32, r.next() as u32, r.next() as usize);
+        ASKED.set(0);
         HEARD.set(Reader { list: r.many(heard), at: 0 });
         self.calls += 1;
         let g = |i: usize| self.here::<Ground>(a[i]);
@@ -212,6 +207,7 @@ impl Player {
             self.things.iter().fold(0u32, |s, t| s.wrapping_mul(31).wrapping_add(mark(unsafe { std::slice::from_raw_parts(t.at, t.n) })))
         };
         assert_eq!(sees, sum, "{name}: call {} ({which}) leaves other numbers here than in the browser", self.calls);
+        assert_eq!(ASKED.get(), asked, "{name}, call {} ({which}): asks other questions about the ground than in the browser", self.calls);
         HEARD.with_borrow(|h| assert_eq!(h.at, h.list.len(), "{name}, call {}: fewer questions about the ground than in the browser", self.calls));
     }
     /// Gives everything back.
@@ -242,12 +238,13 @@ macro_rules! tapes {
 tapes!(
     the_trail_with_ridge: "trail-ridge",
     the_desert_with_atlas: "desert-atlas",
-    the_frozen_pass_with_mesa: "snow-mesa",
+    the_frozen_pass_with_the_cage: "snow-clashcage",
     the_canyon_with_clash: "canyon-clash",
     the_race_with_clay: "race-clay",
-    the_trail_with_the_cage: "trail-clashcage",
+    the_trail_with_mesa: "trail-mesa",
     the_wide_trail: "wide-trail-ridge",
     the_wide_race: "wide-race-clay",
+    everything_that_can_go_wrong: "mishaps",
     the_soils: "soils",
 );
 
@@ -276,4 +273,10 @@ fn the_names_go_along_with_the_numbers() {
         let n = web::names(which as u32);
         assert!(unsafe { std::slice::from_raw_parts(web::desk() as *const u8, n) }.starts_with(first.as_bytes()));
     }
+}
+
+#[test]
+fn a_number_without_direction_has_no_sign_as_in_javascript() {
+    use redclay_core::math::sign;
+    assert_eq!([sign(-3.0), sign(-0.0), sign(0.0), sign(2.0)], [-1.0, 0.0, 0.0, 1.0]);
 }

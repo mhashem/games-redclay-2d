@@ -11,7 +11,7 @@ const stamp = createHash('sha256').update(sources.map(f => f + readFileSync(join
 if (existsSync(out) && readFileSync(out, 'utf8').includes(stamp)) process.exit(0);
 
 const run = (cmd, args, env = {}) => execFileSync(cmd, args, { cwd: core, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'] }).toString();
-const args = ['build', '--release', '--locked', '--target', target], ready = () => existsSync(run('rustc', ['--print', 'target-libdir', '--target', target]).trim());
+const args = ['rustc', '--lib', '--crate-type', 'cdylib', '--release', '--locked', '--target', target], ready = () => existsSync(run('rustc', ['--print', 'target-libdir', '--target', target]).trim());
 // Where the ready-made library for WebAssembly cannot be downloaded, build it from the sources of Rust (component rust-src)
 if (ready()) run('cargo', args); else run('cargo', [...args, '-Zbuild-std=std,panic_abort'], { RUSTC_BOOTSTRAP: '1' });
 const wasm = readFileSync(join(core, 'target', target, 'release/redclay_core.wasm'));
