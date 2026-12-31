@@ -153,3 +153,10 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **Tests that changed with it.** That brakes add no push in reverse is now tested in Rust, where a single slice can be looked at. The tests of the specification's wide ground use `tests/wide.ts`, and the game's own ground got the same stories about ruts plus a comparison of the whole course as drawn and as felt. The formula for tyre stiffness is checked on a parked truck instead of against itself. No limit was loosened.
 - **A physics that does not start is said out loud.** `start.ts` loads the game and shows a message and a retry button when WebAssembly is switched off or the memory for it is refused.
 - **Against the specification,** which asks for TypeScript: the owner decided on Rust for the physics.
+
+## Android (31 December)
+- **Capacitor 9, not 8 as planned,** since it is the current one. It asks for Node 24 to build; the game itself does not.
+- **One small plugin of our own** instead of five ready ones. The game needs seven calls: shake, load, save, stay awake, leave, the back button and heat. The ready vibration plugin knows three strengths only, too coarse to feel an axle load up.
+- **Vibration only says what is true.** Each push comes from the truck's own numbers. A smooth road is silent, and the motor rests most of the time.
+- **Dots, not effects.** One picture takes 0.7 to 0.9 ms of script and about 15 drawing calls on the server, so what is left for a phone to save is the number of dots painted. The game takes away sharpness in steps down to 55% per side and keeps every effect.
+- **Not measured yet:** pictures a second, heat and battery on a real phone.

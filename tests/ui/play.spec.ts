@@ -181,6 +181,36 @@ test('a player whose connection drops sees a message and a retry button that wor
   test.skip(!['small-phone', 'laptop'].includes(info.project.name)); let down = true; await page.route('**/art/near.webp', r => down ? r.abort() : r.continue()); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Retry', { timeout: 60_000 }); await expect(page.locator('#goal')).toContainText('did not load'); await note(page); down = false; await page.click('#go'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 });
 });
 
+/** Stands in for PhonePlugin.java: the same calls, and a note of each. */
+const inApp = (page: Page, saved: object | null, buzzes = true) => page.addInitScript(([saved, buzzes]) => {
+  const w = window as unknown as { Capacitor: unknown; app: { calls: [string, unknown][]; back?: () => void; heat?: (o: { hot: boolean }) => void } }, calls: [string, unknown][] = [], note = (name: string) => (o: unknown) => { calls.push([name, o]); return Promise.resolve(); }; w.app = { calls };
+  w.Capacitor = { Plugins: { Phone: { pulse: note('pulse'), save: note('save'), awake: note('awake'), leave: note('leave'), load: () => Promise.resolve({ text: saved ? JSON.stringify(saved) : '', buzzes, test: true }), addListener: (name: 'back' | 'heat', f: () => void) => { w.app[name] = f; } } } };
+}, [saved, buzzes] as const);
+const app = <T>(page: Page, f: string): Promise<T> => page.evaluate(`(app => ${f})(window.app)`);
+
+test('in the app a player keeps the results, feels the truck, leaves with the back button, and the screen stays on only while driving', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone'); await inApp(page, { course: 'canyon', truck: 1, 'canyon:atlas': { stars: 2, time: 300, tows: 1, splits: [] } }); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await drawing(page, false);
+  await expect(page.locator('[data-c=canyon]')).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('#goal')).toContainText('2 of 3 stars'); await page.click('#go'); expect(await app(page, "app.calls.filter(c => c[0] === 'awake').at(-1)")).toEqual(['awake', { on: true }]);
+  // A drive with a broken axle, a gear, a knock, a landing, a tow: each is felt
+  await page.evaluate(() => { const g = window.redclay.game; g.phase = 'drive'; g.events.push({ type: 'hit', v: 3 } as never); }); await expect.poll(() => app(page, "app.calls.filter(c => c[0] === 'pulse').length")).toBeGreaterThan(0);
+  for (const e of [{ type: 'land', v: 3 }, { type: 'break', axle: 1, why: 'blow' }, { type: 'towed', tip: 'Slowly' }]) { await page.waitForTimeout(350); const n = await app<number>(page, "app.calls.filter(c => c[0] === 'pulse').length"); await page.evaluate(e => { window.redclay.game.events.push(e as never); }, e); if (e.type !== 'towed') await expect.poll(() => app(page, "app.calls.filter(c => c[0] === 'pulse').length"), { message: e.type }).toBeGreaterThan(n); }
+  // Back: pause, then the first screen, then away
+  await app(page, 'app.back()'); await expect(page.locator('#phead')).toHaveText('Paused'); expect(await app(page, "app.calls.filter(c => c[0] === 'awake').at(-1)")).toEqual(['awake', { on: false }]); expect(await layout(page)).toEqual([]); await expect(page.locator('#ptable')).toContainText('This phone');
+  await page.click('#pfeel'); await expect(page.locator('#pfeel')).toHaveText('Vibration off'); expect(JSON.parse(await app(page, "app.calls.filter(c => c[0] === 'save').at(-1)[1].text"))).toMatchObject({ feel: false, course: 'canyon', 'canyon:atlas': { stars: 2 } }); const quiet = await app<number>(page, "app.calls.filter(c => c[0] === 'pulse').length"); await page.click('#pgo'); await page.evaluate(() => { window.redclay.game.events.push({ type: 'hit', v: 3 } as never); }); await page.waitForTimeout(500); expect(await app(page, "app.calls.filter(c => c[0] === 'pulse').length")).toBe(quiet);
+  await app(page, 'app.back()'); await app(page, 'app.back()'); await expect(page.locator('#title')).toBeVisible(); expect(await app(page, "app.calls.some(c => c[0] === 'leave')")).toBe(false); await app(page, 'app.back()'); expect(await app(page, "app.calls.some(c => c[0] === 'leave')")).toBe(true); expect(errors).toEqual([]);
+});
+
+test('a phone without a motor shows no switch for it; one that gets hot paints fewer dots until it has cooled down', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone'); await inApp(page, null, false); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await drawing(page, false); await page.click('#go'); await page.click('#pause'); await expect(page.locator('#pfeel')).toBeHidden();
+  const dots = () => page.evaluate(() => { const c = document.getElementById('view') as HTMLCanvasElement; return [c.width, c.clientWidth]; }); const [cool, wide] = await dots(); await app(page, 'app.heat({ hot: true })'); const [hot, same] = await dots(); expect(hot / cool).toBeCloseTo(0.7, 1); expect(same, 'the picture still fills the screen').toBe(wide); await app(page, 'app.heat({ hot: false })'); expect((await dots())[0]).toBe(cool);
+});
+
+test('a phone that cannot keep up gets a picture with fewer dots during the drive, and the game remembers it', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone'); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); const before = await page.evaluate(() => (document.getElementById('view') as HTMLCanvasElement).width);
+  await page.evaluate(() => { const p = (window.redclay as unknown as { pace: { frame(ms: number): boolean } }).pace, real = p.frame.bind(p); p.frame = () => real(40); }); await expect.poll(() => page.evaluate(() => (document.getElementById('view') as HTMLCanvasElement).width), { timeout: 60_000 }).toBeLessThan(before * 0.9);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('red-clay-run-2d')!).sharp)).toBeGreaterThan(0); expect(await layout(page)).toEqual([]);
+});
+
 test('a player whose browser has WebAssembly off, or runs out of memory for it, is told so and is not left waiting', async ({ page }, info) => {
   test.skip(info.project.name !== 'laptop'); await page.addInitScript(() => { Object.defineProperty(window, 'WebAssembly', { value: undefined }); }); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Retry', { timeout: 60_000 }); await expect(page.locator('#go')).toBeEnabled(); await expect(page.locator('#goal')).toContainText('WebAssembly');
   const other = await page.context().newPage(); await other.addInitScript(() => { WebAssembly.instantiate = (() => Promise.reject(new RangeError('out of memory'))) as unknown as typeof WebAssembly.instantiate; }); await other.goto('/'); await expect(other.locator('#go')).toHaveText('Retry', { timeout: 60_000 }); await expect(other.locator('#goal')).toContainText('did not load'); await note(page); await note(other); await other.close();

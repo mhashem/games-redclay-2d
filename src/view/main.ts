@@ -4,8 +4,11 @@ import { better, CHECKPOINTS, Game, NAMES, type CourseName, type GameEvent } fro
 import type { Ground } from '../sim/ground';
 import { STEP } from '../sim/truck';
 import { torqueAt, TRUCKS } from '../sim/trucks';
+import { Feel } from './feel';
 import { clock, Hud, percent } from './hud';
 import { Controls } from './input';
+import { Pace } from './pace';
+import { phone } from './phone';
 import { Scene, type View } from './scene';
 import { Sound } from './sound';
 import { bestOf, keep, read, write } from './store';
@@ -15,8 +18,12 @@ let game: Game, scene: Scene, hud: Hud, course: CourseName = read<CourseName>('c
 if (!TRUCKS[pick]) pick = 0; // a damaged save
 const saved = read<unknown>('paints', []), paints = TRUCKS.map((P, i) => { const c: unknown = Array.isArray(saved) ? saved[i] : 0; return P.paints?.[c as number] ? c as number : 0; }), sound = new Sound(), grounds: Partial<Record<CourseName, Ground>> = {}; if (!read('sound', true)) { sound.toggle(); $('mute').setAttribute('aria-pressed', 'false'); $('waves').style.display = 'none'; }
 
+/** Dots per unit of the page at full sharpness. */
+const FULL = Math.min(devicePixelRatio || 1, 2), pace = new Pace(read('sharp', 0)), feel = new Feel((ms, strength) => phone.pulse(ms, strength), phone.buzzes && read('feel', true));
+const sharpen = (): void => { scene.app.renderer.resize(innerWidth, innerHeight, FULL * pace.sharp); };
+
 const controls = new Controls({
-  range: r => { if (!game.setRange(r)) sound.refuse(); }, locks: () => { if (!game.lockSteps()) return; game.stepLocks(); sound.clunk(); }, tyres: () => { const was = game.truck.psi; if (game.stepTyres()) sound.air(game.truck.psi < was); else sound.refuse(); }, crawl: () => { game.stepCrawl(); sound.gear(); },
+  range: r => { if (!game.setRange(r)) { sound.refuse(); feel.refuse(); } }, locks: () => { if (!game.lockSteps()) return; game.stepLocks(); sound.clunk(); feel.clunk(); }, tyres: () => { const was = game.truck.psi; if (game.stepTyres()) sound.air(game.truck.psi < was); else sound.refuse(); }, crawl: () => { game.stepCrawl(); sound.gear(); },
   gear: w => game.askGear(w), auto: () => { game.setManual(!game.manual); sound.gear(); }, view: () => { scene.view = VIEWS[(VIEWS.indexOf(scene.view) + 1) % 2]; layout(); hud.toast({ side: 'Wide view', close: 'Close view' }[scene.view]); },
   winch: () => game.rescue(), pause: () => screen === 'play' ? pause() : screen === 'pause' ? resume() : undefined, first: () => sound.start(),
   sound: () => { const on = sound.toggle(); write('sound', on); $('mute').setAttribute('aria-pressed', String(on)); $('waves').style.display = on ? '' : 'none'; }
@@ -52,16 +59,19 @@ const flip = (d: number) => { pick = (pick + d + TRUCKS.length) % TRUCKS.length;
 // ---------- Driving ----------
 function begin(): void {
   loading++; // a truck still on its way must not replace the one that drives off
-  if (screen !== 'title' || game.time > 0 || game.phase === 'done') newGame(); $('title').hidden = true; $('panel').hidden = true; $('hud').hidden = false; $('toast').hidden = true; $('big').textContent = ''; screen = 'play'; scene.showcase = false; scene.view = 'side'; doneIn = 0; last = 0; controls.release(); (document.activeElement as HTMLElement | null)?.blur();
+  if (screen !== 'title' || game.time > 0 || game.phase === 'done') newGame(); $('title').hidden = true; $('panel').hidden = true; $('hud').hidden = false; $('toast').hidden = true; $('big').textContent = ''; screen = 'play'; scene.showcase = false; scene.view = 'side'; doneIn = 0; last = 0; pace.start(); feel.settle(); sharpen(); phone.awake(true); controls.release(); (document.activeElement as HTMLElement | null)?.blur();
   layout(); hud.update(game, 0, true); layout(); if (game.trail) hud.toast('Softer tyres grip better: tap Tyres before you go'); else { hud.big('3', 1); sound.count(false); }
 }
-function pause(): void { if (screen !== 'play' || game.phase === 'done') return; screen = 'pause'; controls.release(); sound.silence(); card('Paused', clock(game.time), game.trail ? `${game.passed} of ${game.ground.course.obs.length} obstacles, ${game.tows} tow${game.tows === 1 ? '' : 's'}` : `${Math.round(game.progress * 100)}% of the course`, [], 'Keep driving'); }
-function resume(): void { $('panel').hidden = true; screen = 'play'; last = 0; owed = 0; controls.release(); }
-function card(head: string, big: string, sub: string, rows: [string, string][], go: string): void { $('phead').textContent = head; $('ptime').innerHTML = big; $('psub').textContent = sub; $('ptable').innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join(''); $('pgo').textContent = go; $('pagain').hidden = go !== 'Keep driving'; $('panel').hidden = false; }
+function pause(): void { if (screen !== 'play' || game.phase === 'done') return; screen = 'pause'; controls.release(); sound.silence(); phone.awake(false); card('Paused', clock(game.time), game.trail ? `${game.passed} of ${game.ground.course.obs.length} obstacles, ${game.tows} tow${game.tows === 1 ? '' : 's'}` : `${Math.round(game.progress * 100)}% of the course`, phone.test ? [['This phone', pace.report()]] : [], 'Keep driving'); }
+function resume(): void { $('panel').hidden = true; screen = 'play'; last = 0; owed = 0; phone.awake(true); controls.release(); }
+function card(head: string, big: string, sub: string, rows: [string, string][], go: string): void { $('phead').textContent = head; $('ptime').innerHTML = big; $('psub').textContent = sub; $('ptable').innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join(''); $('pgo').textContent = go; $('pagain').hidden = go !== 'Keep driving'; $('pfeel').hidden = go !== 'Keep driving' || !phone.buzzes; $('panel').hidden = false; }
 $('pgo').onclick = () => screen === 'pause' ? resume() : begin(); $('pagain').onclick = () => begin(); $('phome').onclick = () => void title();
+const tellFeel = (): void => { $('pfeel').textContent = feel.on ? 'Vibration on' : 'Vibration off'; $('pfeel').setAttribute('aria-pressed', String(feel.on)); }; tellFeel();
+$('pfeel').onclick = () => { feel.on = !feel.on; write('feel', feel.on); tellFeel(); feel.clunk(); };
+phone.onBack(() => screen === 'play' ? pause() : screen === 'title' ? phone.leave() : void title()); phone.onHeat(hot => { pace.heat(hot); if (ready) sharpen(); });
 
 function finished(): void {
-  screen = 'done'; controls.release(); sound.silence(); const r = game.result(), id = game.sp.id, old = bestOf(game.course, id), record = better(game.course, r, old); if (record) keep(game.course, id, r);
+  screen = 'done'; controls.release(); sound.silence(); phone.awake(false); const r = game.result(), id = game.sp.id, old = bestOf(game.course, id), record = better(game.course, r, old); if (record) keep(game.course, id, r);
   if (game.trail) { const star = (on: boolean) => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path d="M12 1.8l3.2 6.8 7.4.9-5.5 5.1 1.4 7.3L12 18.3 5.5 21.9l1.4-7.3L1.4 9.5l7.4-.9z"/></svg>`; card(['', 'Made it', 'Good driving', 'Clean run'][r.stars], `<span role="img" aria-label="${r.stars} of 3 stars">${star(true)}${star(r.stars > 1)}${star(r.stars > 2)}</span>`, `${clock(r.time)}, ${r.tows} tow${r.tows === 1 ? '' : 's'}, axles ${game.truck.health.map(percent).join(' and ')}${record && old ? '. Your best yet' : ''}`, game.ground.course.obs.map((o, i) => [NAMES[o.kind][0], (game.costs[i] ?? 0) > 0.005 ? `-${Math.ceil(game.costs[i] * 100)}% axle` : 'clean']), 'Drive again'); }
   else { const gap = (i: number) => old && old.splits[i] !== undefined ? ` (${r.splits[i] < old.splits[i] ? '' : '+'}${(r.splits[i] - old.splits[i]).toFixed(1)})` : ''; card(['Finished', 'Bronze', 'Silver', 'Gold'][r.medal], clock(r.time), record && old ? 'Your best yet' : old ? `Best ${clock(old.time)}` : 'First run on the board', r.splits.map((s, i) => [i < CHECKPOINTS.length ? `Checkpoint ${i + 1}` : 'Finish', clock(s) + gap(i)]), 'Race again'); }
 }
@@ -69,12 +79,12 @@ function finished(): void {
 function hear(e: GameEvent): void {
   switch (e.type) {
     case 'say': hud.toast(e.text, e.bad); break; case 'count': hud.big(String(e.left), 1); sound.count(false); break; case 'go': hud.big('Go', 0.6); sound.count(true); break;
-    case 'up': case 'down': sound.gear(); break; case 'refuse': sound.refuse(); hud.toast('Too fast for that gear', true); break; case 'range': sound.clunk(); break;
-    case 'splash': sound.splash(); break; case 'hit': sound.hit(e.v); scene.hit(e.v * 0.012); break; case 'land': sound.land(); scene.hit(0.05); break;
-    case 'break': sound.snap(); scene.hit(0.1); hud.toast(`The ${e.axle ? 'rear' : 'front'} axle snapped: ${e.why === 'blow' ? 'too hard a hit' : 'too much gas'}`, true); break;
-    case 'cleared': sound.passed(); hud.toast(e.cost > 0.005 ? `${e.name} cleared, it cost ${Math.ceil(e.cost * 100)}% of an axle` : `${e.name} cleared`, e.cost > 0.005); break;
-    case 'checkpoint': sound.passed(); hud.toast(e.gap === null ? `Checkpoint ${game.passed}: ${clock(game.time)}` : `${e.gap < 0 ? '−' : '+'}${Math.abs(e.gap).toFixed(1)} s`, e.gap !== null && e.gap > 0); break;
-    case 'towed': sound.clunk(); hud.toast(game.trail ? `Winched back. ${e.tip}` : 'Back on the road', false, 3.4); break; case 'done': sound.finish(); doneIn = 1.4; break;
+    case 'up': case 'down': sound.gear(); feel.gear(); break; case 'refuse': sound.refuse(); feel.refuse(); hud.toast('Too fast for that gear', true); break; case 'range': sound.clunk(); feel.clunk(); break;
+    case 'splash': sound.splash(); break; case 'hit': sound.hit(e.v); feel.hit(e.v); scene.hit(e.v * 0.012); break; case 'land': sound.land(); feel.land(); scene.hit(0.05); break;
+    case 'break': sound.snap(); feel.snap(); scene.hit(0.1); hud.toast(`The ${e.axle ? 'rear' : 'front'} axle snapped: ${e.why === 'blow' ? 'too hard a hit' : 'too much gas'}`, true); break;
+    case 'cleared': sound.passed(); feel.passed(); hud.toast(e.cost > 0.005 ? `${e.name} cleared, it cost ${Math.ceil(e.cost * 100)}% of an axle` : `${e.name} cleared`, e.cost > 0.005); break;
+    case 'checkpoint': sound.passed(); feel.passed(); hud.toast(e.gap === null ? `Checkpoint ${game.passed}: ${clock(game.time)}` : `${e.gap < 0 ? '−' : '+'}${Math.abs(e.gap).toFixed(1)} s`, e.gap !== null && e.gap > 0); break;
+    case 'towed': sound.clunk(); feel.settle(); hud.toast(game.trail ? `Winched back. ${e.tip}` : 'Back on the road', false, 3.4); break; case 'done': sound.finish(); doneIn = 1.4; break;
   }
 }
 /** Milliseconds: physics for 1/60 s of game time, and laying out one picture. */
@@ -86,7 +96,8 @@ function tick(seconds: number): void { owed = Math.min(owed + seconds, 0.12); le
 
 function frame(now: number): void {
   requestAnimationFrame(frame); if (!game || !ready) return; const dt = last ? Math.min((now - last) / 1000, 0.1) : 0; last = now; 
-  if (screen === 'play' || screen === 'done') { tick(dt); hud.update(game, dt); if (doneIn && (doneIn -= dt) <= 0) { doneIn = 0; finished(); } } const b = performance.now();
+  if (screen === 'play' && pace.frame(dt * 1000)) { write('sharp', pace.level); sharpen(); }
+  if (screen === 'play' || screen === 'done') { tick(dt); feel.update(game.truck, screen === 'play' && game.phase === 'drive', dt); hud.update(game, dt); if (doneIn && (doneIn -= dt) <= 0) { doneIn = 0; finished(); } } const b = performance.now();
   sound.update(game.truck, screen === 'play' || screen === 'done', dt); scene.draw(screen === 'pause' ? 0 : dt, screen === 'play' ? owed : 0); const c = performance.now(); cost.draw += (c - b - cost.draw) * 0.05; cost.frames++;
 }
 
@@ -95,11 +106,11 @@ function failed(e: unknown): void { broken = true; ready = false; console.warn(e
 async function boot(): Promise<void> {
   void title(); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.sleep(true); } else sound.sleep(false); }); // from the start: a tap while it loads already wakes the sound
   try {
-    Assets.setPreferences({ preferWorkers: false }); const app = new Application(); await app.init({ canvas: $('view') as HTMLCanvasElement, resizeTo: window, preference: 'webgl', antialias: true, autoDensity: true, resolution: Math.min(devicePixelRatio || 1, 2), background: 0x9fb49a, autoStart: false, sharedTicker: false, powerPreference: 'high-performance' });
+    Assets.setPreferences({ preferWorkers: false }); const app = new Application(); await app.init({ canvas: $('view') as HTMLCanvasElement, resizeTo: window, preference: 'webgl', antialias: true, autoDensity: true, resolution: FULL, background: 0x9fb49a, autoStart: false, sharedTicker: false, powerPreference: 'high-performance' });
     scene = new Scene(app); scene.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; hud = new Hud(); const go = $('go'); await Promise.all([scene.load(p => { if (!broken) go.textContent = `Loading ${Math.round(p * 100)}%`; }), document.fonts.load('700 20px "Saira Condensed"').catch(() => [])]);
     ready = true; await title(); const fit = () => { app.resize(); layout(); }; addEventListener('resize', fit); addEventListener('orientationchange', fit); addEventListener('pagehide', pause); requestAnimationFrame(frame);
   } catch (e) { failed(e); }
 }
 void boot();
 // For the automated browser tests: read the state, and run the game faster than the clock
-Object.assign(window, { redclay: { get game() { return game; }, get screen() { return screen; }, get scene() { return scene; }, cost, finished: () => { doneIn = 0; finished(); } } });
+Object.assign(window, { redclay: { pace, feel, get game() { return game; }, get screen() { return screen; }, get scene() { return scene; }, cost, finished: () => { doneIn = 0; finished(); } } });

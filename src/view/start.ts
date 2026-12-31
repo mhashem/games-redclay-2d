@@ -1,6 +1,8 @@
 // The first thing that runs. The game itself comes after it, so a player also hears about it when the physics or the script does not start.
 import '@fontsource/saira-condensed/latin-500.css'; import '@fontsource/saira-condensed/latin-600.css'; import '@fontsource/saira-condensed/latin-700.css'; import '@fontsource/saira-stencil-one/latin-400.css';
 import './style.css';
+import { phone } from './phone';
+import { KEY } from './store';
 
 /** Turns the start button into a way out when something the game needs did not come. */
 function trouble(): void {
@@ -9,4 +11,5 @@ function trouble(): void {
 }
 
 addEventListener('trouble', trouble); // the game says so when its pictures do not come
-import('./main').catch((e: unknown) => { console.warn(e); trouble(); });
+// In the app the results come from the app's own store, which outlives the browser's
+phone.load().then(text => { if (text) localStorage.setItem(KEY, text); return import('./main'); }).catch((e: unknown) => { console.warn(e); trouble(); });

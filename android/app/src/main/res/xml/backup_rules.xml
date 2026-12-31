@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same for Android 11 and older. -->
+<full-backup-content><include domain="sharedpref" path="red-clay-run-2d.xml" /></full-backup-content>
