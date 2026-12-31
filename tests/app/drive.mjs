@@ -11,7 +11,8 @@ const ADB = process.env.ANDROID_HOME ? `${process.env.ANDROID_HOME}/platform-too
 const adb = (...a) => { for (let i = 0; ; i++) try { return run(a); } catch (e) { if (i > 4 || !/offline|closed|no devices|not found/.test(String(e.stderr))) throw e; console.log('  (the phone dropped off the line)'); execFileSync('sleep', ['3']); try { run(['wait-for-device']); } catch { /* once more */ } } }, sh = c => adb('shell', c).toString().trim();
 const wait = ms => new Promise(r => setTimeout(r, ms)), shot = n => writeFileSync(`${OUT}/${n}.png`, adb('exec-out', 'screencap', '-p'));
 const until = async (what, f, secs = 90) => { const end = Date.now() + secs * 1000; for (;;) { if (await f()) return; if (Date.now() > end) assert.fail(`waited in vain: ${what}`); await wait(500); } };
-const step = async (name, f) => { const t = Date.now(); try { await f(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { console.log(`FAIL  ${name}: ${e.message}`); try { shot('failed'); console.log(sh('logcat -d -t 400 *:W').split('\n').filter(l => /redclay|chromium|capacitor|AndroidRuntime|ANR/i.test(l)).slice(-40).join('\n')); } catch { /* the phone is gone */ } process.exit(1); } };
+const step = async (name, f) => { const t = Date.now(); try { await f(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; console.log(`FAIL  ${name}: ${e.message}`); try { shot('failed'); console.log(sh('logcat -d -t 400 *:W').split('\n').filter(l => /redclay|chromium|capacitor|AndroidRuntime|ANR/i.test(l)).slice(-40).join('\n')); } catch { console.log('the phone is gone'); process.exit(1); } if (!door || bad > 3) process.exit(1); } };
+let bad = 0; // the steps after a failure still run: each says something of its own
 
 let door = null;
 /** Asks the page inside the app; `f` runs there. */
@@ -42,7 +43,11 @@ await step('drives with a thumb held on the gas, and the screen stays on', async
 });
 await step('the phone is asked to shake', async () => { await page(() => { redclay.feel.on = true; redclay.feel.snap(); }); await until('the phone notes a push from the game', () => sh('dumpsys vibrator_manager').includes(PKG), 30); });
 await step('the back button pauses, goes to the first screen, then leaves without closing the game', async () => {
-  const back = () => sh('input keyevent 4'); back(); await on('back', 'pause'); await wait(2500); shot('paused'); console.log(' ', await page(() => document.getElementById('ptable').textContent)); await until('the screen may sleep in the pause', () => !awake(), 15); back(); await on('back', 'title'); back(); await until('away', () => !front()); const pid = sh(`pidof ${PKG}`); await start(); assert.equal(sh(`pidof ${PKG}`), pid, 'the same game, not a new one'); await on('coming back', 'title');
+  const back = () => sh('input keyevent 4'); back(); await on('back', 'pause'); await wait(2500); shot('paused'); console.log(' ', await page(() => document.getElementById('ptable').textContent));  back(); await on('back', 'title'); back(); await until('away', () => !front()); const pid = sh(`pidof ${PKG}`); await start(); assert.equal(sh(`pidof ${PKG}`), pid, 'the same game, not a new one'); await on('coming back', 'title');
+});
+await step('the screen may sleep in the pause and on the first screen', async () => {
+  const flags = () => sh('dumpsys window windows').split('\n').filter(l => /Window #|fl=|KEEP_SCREEN_ON|mHoldScreen/.test(l)).map(l => l.trim().slice(0, 220)).join('\n    '); console.log('  on the first screen:', awake()); await touch('#go'); await on('Drive', 'play'); await until('on while driving', awake, 15); await touch('#pause'); await on('pause', 'pause');
+  await until('off in the pause', () => !awake(), 20).catch(async e => { console.log('  asked for:', await page(async () => { await Capacitor.Plugins.Phone.awake({ on: false }); return 'off, once more'; }), awake(), '\n    ' + flags()); throw e; }); await touch('#phome'); await on('Trucks', 'title');
 });
 await step('a call in the middle of the drive pauses it', async () => { await touch('#go'); await on('Drive', 'play'); sh('input keyevent 3'); await until('away', () => !front()); await start(); await on('coming back', 'pause'); await touch('#phome'); await on('Trucks', 'title'); });
 await step('a hot phone paints fewer dots until it has cooled down', async () => { const dots = () => page(() => document.getElementById('view').width); await until('ready', () => page(() => !document.getElementById('go').disabled)); const cool = await dots(); sh('cmd thermalservice override-status 3'); await until('fewer dots', async () => await dots() < cool, 30); sh('cmd thermalservice reset'); await until('as before', async () => await dots() === cool, 30); });
@@ -50,4 +55,4 @@ await step('results outlive the browser inside the app', async () => {
   await touch('[data-c=desert]'); await until('desert', () => page(() => document.querySelector('[data-c=desert]').getAttribute('aria-pressed') === 'true')); await wait(1500); sh(`am force-stop ${PKG}`); sh(`run-as ${PKG} rm -rf app_webview`); await start(); assert.equal(await page(() => document.querySelector('[data-c=desert]').getAttribute('aria-pressed')), 'true');
 });
 await step('nothing crashed', async () => { assert(!sh('logcat -d -b crash').includes(PKG)); });
-door.close(); console.log('The app works.');
+door.close(); if (bad) { console.log(`${bad} steps failed.`); process.exit(1); } console.log('The app works.'); process.exit(0);
