@@ -23,8 +23,9 @@ export class Loose implements LooseThings {
     const put = (kind: Thing['kind'], s: number, l: number, r: number, len = 0) => this.things.push({
       kind, r, len, mass: kind === 'rock' ? 4.19 * r ** 3 * 0.7 * 2600 : 3.14 * r * r * len * 650, s, l, home: s, y: 0, vs: 0, vy: 0, turn: R() * 6.28, shape: Math.floor(R() * 1000), fs: 0, fy: 0
     });
+    // On the frozen pass the stones lie half buried
     if (trail) for (const o of c.obs) {
-      for (let i = 0; i < (ROCKS[o.kind] ?? 0); i++) put('rock', o.s + (R() * 2 - 1) * (o.half - 2), ground.flat ? TRACK : (R() * 2 - 1) * 2.9, ground.flat ? 0.045 + 0.05 * R() : 0.09 + 0.11 * R());
+      for (let i = 0; i < (ROCKS[o.kind] ?? 0); i++) put('rock', o.s + (R() * 2 - 1) * (o.half - 2), ground.flat ? TRACK : (R() * 2 - 1) * 2.9, ground.flat ? (0.045 + 0.05 * R()) * (c.name === 'snow' ? 0.65 : 1) : 0.09 + 0.11 * R());
       if ((o.kind === 'logs' || o.kind === 'ruts' || o.kind === 'side') && c.name === 'trail') for (let i = 0; i < 3; i++) put('branch', o.s - o.half - 3 + R() * 6, ground.flat ? TRACK : (R() * 2 - 1) * 1.6, 0.035 + 0.03 * R(), 1.1 + R());
     }
     this.reset();
@@ -58,7 +59,7 @@ export class Loose implements LooseThings {
       else {
         o.y = rest; o.vy = 0;
         const slope = clamp((this.ground.height(o.s + 0.1, o.l) - this.ground.height(o.s - 0.1, o.l)) / 0.2, -1.5, 1.5);
-        const drive = fs - (o.mass * G + press) * slope / (1 + slope * slope), hold = 0.8 * (o.mass * G + press);
+        const drive = fs - (o.mass * G + press) * slope / (1 + slope * slope), hold = [0.8, 0.35, 0.15][this.ground.cold(o.s)] * (o.mass * G + press);
         if (Math.abs(o.vs) < 0.02 && Math.abs(drive) < hold) { o.vs = 0; continue; }
         const v = o.vs + (drive - Math.sign(o.vs || drive) * hold) / o.mass * dt;
         o.vs = o.vs && v * o.vs < 0 && Math.abs(drive) < hold ? 0 : clamp(v, -3, 3);

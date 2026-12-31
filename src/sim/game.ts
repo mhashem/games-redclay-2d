@@ -105,7 +105,7 @@ export class Game {
     const o = this.trail ? this.ground.course.obs[this.passed] : undefined, snap = this.snap; this.snap = ''; if (!o) return ''; const t = this.truck, asked = t.nextRange ?? t.range, need = o.need as Range, tips: string[] = [];
     if (this.towedAt !== this.passed) this.told = []; this.towedAt = this.passed; if (snap) return snap === 'blow' ? 'Slower, one axle at a time' : 'Less gas once a tyre grips';
     if (RANK[asked] < RANK[need]) tips.push(`Try ${need}`); if (t.psi > this.sp.tyre.trail + 0.5) tips.push('Let air out of the tyres');
-    tips.push(MOMENTUM.has(o.kind) ? 'Take a run-up and stay on the gas' : 'Push harder over the edge', 'Back up, then go faster'); let next = tips.find(x => !this.told.includes(x)); if (!next) { const last = this.told.at(-1); this.told = []; next = tips.find(x => x !== last)!; } this.told.push(next); return next;
+    if (this.ground.cold(o.s)) tips.push('Less gas, spinning wheels lose the snow'); tips.push(MOMENTUM.has(o.kind) ? 'Take a run-up and stay on the gas' : 'Push harder over the edge', 'Back up, then go faster'); let next = tips.find(x => !this.told.includes(x)); if (!next) { const last = this.told.at(-1); this.told = []; next = tips.find(x => x !== last)!; } this.told.push(next); return next;
   }
 
   /** Winch on the trail, back on the road in the race. */
