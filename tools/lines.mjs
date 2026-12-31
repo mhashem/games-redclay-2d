@@ -3,7 +3,7 @@
 import { CoverageReport } from 'monocart-coverage-reports';
 import { appendFileSync, readdirSync } from 'node:fs';
 const STATEMENTS = 95; let never = 0;
-const r = await new CoverageReport({ name: 'Lines run by the browser tests', outputDir: 'coverage/ui', reports: [['console-details', {}], ['json-summary', {}]], entryFilter: { '**/assets/index-*.js': true, '**/assets/main-*.js': true, '**/*': false }, sourceFilter: { '**/src/view/*.ts': true, '**/*': false } }).generate();
+const r = await new CoverageReport({ name: 'Lines run by the browser tests', outputDir: 'coverage/ui', reports: [['console-details', {}], ['json-summary', {}]], entryFilter: { '**/assets/index-*.js': true, '**/assets/main-*.js': true, '**/assets/preload-helper-*.js': true, '**/*': false }, sourceFilter: { '**/src/view/*.ts': true, '**/*': false } }).generate();
 if (!r?.files?.length) { console.error('No notes found. Run the browser tests with COVER=1 on a build with source maps.'); process.exit(1); }
 // A file that is missing from the notes would pass unseen
 const seen = r.files.map(f => f.sourcePath.split('/').pop()), unseen = readdirSync('src/view').filter(f => f.endsWith('.ts') && !f.endsWith('.d.ts') && !seen.includes(f));

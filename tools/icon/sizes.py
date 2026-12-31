@@ -1,4 +1,4 @@
-"""Writes the logo of the game, tools/icon/logo.png, in every size that is needed: page, stores, GitHub and Android app.
+"""Writes the logo of the game in every size that is needed: logo.png (round, for GitHub and Android's cut-out icons) and square.png (stores, iPhone, browser).
 The logo itself is never changed, only laid on a ground where a see-through edge is not allowed.   python tools/icon/sizes.py"""
 import os
 from PIL import Image
@@ -10,9 +10,10 @@ def on(size, share, ground=GROUND):
     k = size * share / max(logo.size); small = logo.resize((round(logo.width * k), round(logo.height * k)), Image.LANCZOS)
     o = Image.new('RGBA', (size, size), (*ground, 255) if ground else (0, 0, 0, 0)); o.alpha_composite(small, ((size - small.width) // 2, (size - small.height) // 2)); return o
 
-for size in (1024, 512): on(size, 0.94).convert('RGB').save(f'{ROOT}/store/icon-{size}.png', optimize=True)
-on(180, 0.94).convert('RGB').save(f'{ROOT}/public/icon-180.png', optimize=True)  # iPhone home screen: no see-through edge
-on(64, 1, None).save(f'{ROOT}/public/icon-64.png', optimize=True)
+square = Image.open(f'{ROOT}/tools/icon/square.png').convert('RGB'); full = lambda size: square.resize((size, size), Image.LANCZOS)
+for size in (1024, 512): full(size).save(f'{ROOT}/store/icon-{size}.png', optimize=True)
+for size in (64, 180, 192, 512): full(size).quantize(256, dither=Image.Dither.FLOYDSTEINBERG).save(f'{ROOT}/public/icon-{size}.png', optimize=True)  # browser tab, iPhone, and the shortcut on Android
+on(512, 0.72).convert('RGB').quantize(256).save(f'{ROOT}/public/icon-round.png', optimize=True)  # for phones that cut it to a circle
 on(480, 1, None).save(f'{ROOT}/store/logo-480.png', optimize=True)  # top of the README
 # The picture that a link to the repository shows; set by hand under Settings, Social preview
 wide = Image.new('RGBA', (1280, 640), (*GROUND, 255)); wide.alpha_composite(on(600, 1, None), (340, 20)); wide.convert('RGB').save(f'{ROOT}/store/github-preview.png', optimize=True)

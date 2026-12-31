@@ -44,6 +44,10 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 | `src/view/themes.ts` | How each land looks |
 | `src/view/mud.ts` | Mud on the truck: how it is thrown, sticks and washes off |
 | `src/view/dust.ts` | Dust behind the wheels: what raises it, how it spreads, drifts and thins |
+| `android/`, `docs/ANDROID.md` | The Android app around the game |
+| `src/view/phone.ts` | The only file that talks to the phone |
+| `src/view/feel.ts` | What the hands feel: when the phone shakes, how long, how hard |
+| `src/view/pace.ts` | Fewer dots when a phone cannot keep up or gets hot |
 | `src/view/start.ts` | Runs first, loads the game, says so when it cannot |
 | `src/view/` | Drawing, camera, gauges, sound, input |
 | `tests/player.ts` | A careful player for the game as it is played |

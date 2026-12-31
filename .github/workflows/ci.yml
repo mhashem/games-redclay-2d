@@ -75,3 +75,57 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'screens-${{ matrix.screen }}', path: test-results/*.png, if-no-files-found: ignore }
+  android:
+    name: The Android app
+    needs: sim
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      # Capacitor's tool asks for Node 24
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: rustup toolchain install
+      - run: pip install --quiet --break-system-packages pillow
+      - run: npm ci
+      - run: npm run app
+      # Gradle fetches the platform and the build tools it needs by itself
+      - name: Android tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" emulator "system-images;android-35;google_apis;x86_64" > /dev/null
+      - run: ./gradlew assembleDebug && ./gradlew --stop # its helpers would keep the memory that the virtual phone needs
+        working-directory: android
+      - uses: actions/upload-artifact@v7
+        with: { name: red-clay-run-app, path: android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 30 }
+      - name: A virtual phone
+        env: { ANDROID_AVD_HOME: /home/runner/avd }
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1; ls -l /dev/kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "system-images;android-35;google_apis;x86_64" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          bash tests/app/phone.sh
+      # A virtual phone without a graphics chip dies now and then (it stops answering altogether). That says nothing about the app, so it gets one new
+      # phone and starts again from the first step. A step that the app fails is a failure at once.
+      - name: The app on the phone
+        timeout-minutes: 25
+        env: { ANDROID_AVD_HOME: /home/runner/avd }
+        run: |
+          drive() { node tests/app/drive.mjs android/app/build/outputs/apk/debug/app-debug.apk; }
+          drive && exit 0 || code=$?
+          tail -40 emulator.log; [ $code = 3 ] || exit $code
+          bash tests/app/phone.sh && drive
+      - name: Android's own rules (lint)
+        if: always()
+        run: ./gradlew lintDebug || { sed -e 's/<[^>]*>//g' app/build/reports/lint-results-debug.html | grep -vE '^[[:space:]]*$' > lint.txt; head -c 20000 lint.txt; exit 1; }
+        working-directory: android
+      - name: Small pictures in the log, for who cannot open the files
+        if: always()
+        run: for f in test-results/app/*.png; do python3 -c "import sys,base64,io; from PIL import Image; i=Image.open(sys.argv[1]).convert('RGB'); i.thumbnail((900,900)); b=io.BytesIO(); i.save(b,'JPEG',quality=60); print('PICTURE',sys.argv[1].split('/')[-1],base64.b64encode(b.getvalue()).decode())" "$f"; done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: app-pictures, path: test-results/app, if-no-files-found: ignore }
