@@ -40,7 +40,7 @@ export class Game {
   events: GameEvent[] = [];
   private before = [1, 1]; private moving = 0; private anchor = -99; private idle = 0; private readonly psiSteps: number[];
   /** Furthest place reached, and seconds of pedal since the truck last got a metre further. */
-  private furthest = -99; private barren = 0;
+  private furthest = -99; private barren = 0; private spinning = 0;
   /** Which obstacle the last winch was for, the advice given there already, and what snapped the axle last. */
   private towedAt = -1; private told: string[] = []; private snap: '' | 'blow' | 'twist' = '';
 
@@ -105,7 +105,7 @@ export class Game {
     const o = this.trail ? this.ground.course.obs[this.passed] : undefined, snap = this.snap; this.snap = ''; if (!o) return ''; const t = this.truck, asked = t.nextRange ?? t.range, need = o.need as Range, tips: string[] = [];
     if (this.towedAt !== this.passed) this.told = []; this.towedAt = this.passed; if (snap) return snap === 'blow' ? 'Slower, one axle at a time' : 'Less gas once a tyre grips';
     if (RANK[asked] < RANK[need]) tips.push(`Try ${need}`); if (t.psi > this.sp.tyre.trail + 0.5) tips.push('Let air out of the tyres');
-    tips.push(MOMENTUM.has(o.kind) ? 'Take a run-up and stay on the gas' : 'Push harder over the edge', 'Back up, then go faster'); let next = tips.find(x => !this.told.includes(x)); if (!next) { const last = this.told.at(-1); this.told = []; next = tips.find(x => x !== last)!; } this.told.push(next); return next;
+    if (this.ground.cold(o.s) && o.kind !== 'drift' && this.spinning > 0.5) tips.push('Less gas, spinning wheels lose the snow'); tips.push(MOMENTUM.has(o.kind) ? 'Take a run-up and stay on the gas' : 'Push harder over the edge', 'Back up, then go faster'); let next = tips.find(x => !this.told.includes(x)); if (!next) { const last = this.told.at(-1); this.told = []; next = tips.find(x => x !== last)!; } this.told.push(next); return next;
   }
 
   /** Winch on the trail, back on the road in the race. */
@@ -131,6 +131,7 @@ export class Game {
     const tipped = Math.cos(t.pitch) < 0.41, still = Math.abs(t.v) < 1, snapped = t.broken[0] || t.broken[1];
     const pressing = p.gas > 0.05 || p.brake > 0.05 || this.crawl > 0;
     this.stuck = pressing && Math.abs(t.v) < STUCK_BELOW && t.changing <= 0 || tipped && still ? this.stuck + dt : 0;
+    this.spinning += ((t.slip > 0.7 ? 1 : 0) - this.spinning) * dt;
     // A truck that shakes in place against a log or a wall is stuck too, though it never stands still: 5 s of pedal within 30 cm
     if (Math.abs(t.s - this.anchor) > 0.3 || t.changing > 0) { this.anchor = t.s; this.idle = 0; } else if (pressing) this.idle += dt;
     // Whoever backs up further than the winch would pull does it on purpose, and starts anew from there

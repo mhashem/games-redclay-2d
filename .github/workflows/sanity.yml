@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       courses: { description: 'Courses: trail desert snow canyon race (empty: all)', default: '' }
-      trucks: { description: 'Trucks: ridge atlas mesa clay (empty: all)', default: '' }
+      trucks: { description: 'Trucks: ridge atlas mesa clay clash clashcage (empty: all)', default: '' }
       styles: { description: 'Players: careful learner rush fiddler (empty: they take turns)', default: '' }
       screens: { description: 'Screens: phone in-app-phone upright tablet laptop desktop (empty: they take turns)', default: '' }
       full: { description: 'Every player drives every truck on every course', type: boolean, default: false }

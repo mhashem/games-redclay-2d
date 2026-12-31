@@ -1,5 +1,6 @@
 // The ground under the tyres: the course as given, less what tyres have pressed into it.
 import { course, clamp, noise, smooth, type Course, type Ford } from './course2d.js';
+import { SOILS, type Bed } from './soil';
 import { isLand, land, LOG, LOG_GAP, type LandName } from './lands';
 
 /** Where the tyres run on the given courses. The flat game takes this one line of them as its whole ground. */
@@ -20,6 +21,8 @@ export type CourseName = 'trail' | 'race' | LandName;
 
 export const CELL_S = 0.15, CELL_L = 0.12, HALF_WIDTH = 5.7, BUCKET = 2;
 const FINE = 0.04, BEFORE = 40;
+/** Wind fills every step on the frozen pass with snow, up to what tyres can climb on it. */
+const SNOW_FACE = 0.22;
 const COLS = Math.ceil(2 * HALF_WIDTH / CELL_L) + 1;
 
 /** What the truck needs to know about any surface, so tests can use simple ones. */
@@ -28,15 +31,18 @@ export interface Surface {
   height(s: number, l: number): number;
   stone(s: number, l: number): number;
   wet(s: number): number;
-  grip(s: number): number;
+  grip(s: number): number; cold?(s: number): number;
   /** How loose the soil is, and how much of it is bare rock, where that does not follow from the grip. */
   loose?(s: number): number;
   hard?(s: number): number;
   /** How far dry sand or fresh snow gives way under a tyre, 0 to 1 (1 as much as a bog). */
   soft?(s: number): number;
+  /** The soft layer on the road, if there is one, and the height of the road before anyone drove on it. */
+  bed?(s: number): Bed | null; fresh?(s: number, l: number): number;
   /** Depth already pressed in at this place, metres. */
   print(s: number, l: number): number;
-  press(s: number, l: number, half: number, depth: number, share: number): void;
+  /** `slump`: how steep the walls of a hole stand before they slide in, as a slope. Without it they stand upright. */
+  press(s: number, l: number, half: number, depth: number, share: number, slump?: number): void;
   /** Height of the water, or -Infinity on dry land. */
   water(s: number): number;
   /** Set on test pads: grip of dry asphalt (1), ice and so on. No sinking there. */
@@ -88,7 +94,7 @@ export class Ground implements Surface {
     const n = Math.ceil((this.course.LEN + 60 + BEFORE) / FINE), raw = Float64Array.from({ length: n }, (_, i) => this.point(i * FINE - BEFORE)), w = [0.028, 0.066, 0.122, 0.180, 0.208, 0.180, 0.122, 0.066, 0.028];
     this.line = raw.map((_, i) => w.reduce((y, k, j) => y + k * raw[clamp(i + (j - 4), 0, n - 1)], 0));
     // No face steeper than tyres can hold on that ground: soil has gathered at the foot of every edge
-    const h = this.line, low = this.course.obs.filter(o => o.need === '4L'), steep = (i: number) => { const s = i * FINE - BEFORE; return (low.some(o => Math.abs(s - o.s) < o.half) ? 0.85 : 0.70) * this.course.grip(s) * FINE; }; for (let i = n - 2; i >= 0; i--) h[i] = Math.max(h[i], h[i + 1] - steep(i)); for (let i = 1; i < n; i++) h[i] = Math.max(h[i], h[i - 1] - steep(i) * 1.5);
+    const h = this.line, low = this.course.obs.filter(o => o.need === '4L'), steep = (i: number) => { const s = i * FINE - BEFORE; return (this.cold(s) ? SNOW_FACE : (low.some(o => Math.abs(s - o.s) < o.half) ? 0.85 : 0.70) * this.course.grip(s)) * FINE; }; for (let i = n - 2; i >= 0; i--) h[i] = Math.max(h[i], h[i + 1] - steep(i)); for (let i = 1; i < n; i++) h[i] = Math.max(h[i], h[i - 1] - steep(i) * 1.5);
   }
   private point(s: number): number {
     for (const o of this.course.obs) if (Math.abs(s - o.s) < o.half && ALONG[o.kind]) return this.base(s) + ALONG[o.kind](s - o.s, o.half) + this.fine(s);
@@ -105,9 +111,16 @@ export class Ground implements Surface {
   height(s: number, l: number): number { return this.used ? this.fresh(s, l) - this.print(s, l) : this.fresh(s, l); }
   wet(s: number): number { return this.course.wet(s); }
   grip(s: number): number { return this.course.grip(s); }
+  /** 1 on packed snow, 2 on ice, for the tread of the tyres. The logs and planks of the snow course are swept clean. */
+  cold(s: number): number { return this.course.name !== 'snow' || this.course.obs.some(o => (o.kind === 'corduroy' || o.kind === 'bridge') && Math.abs(s - o.s) < o.half) ? 0 : this.course.grip(s) < 0.4 ? 2 : 1; }
   loose(s: number): number { return this.course.loose?.(s) ?? 1 - this.course.grip(s); }
   soft(s: number): number { return this.course.soft?.(s) ?? 0; }
   hard(s: number): number { return this.course.hard?.(s) ?? 0; }
+  /** Mud, deep sand and fresh snow of the flat game. The bog is deep; the puddles of the race and the banks of a ford have firm ground close below. */
+  bed(s: number): Bed | null {
+    if (!this.flat) return null; const own = this.course.bed?.(s); if (own) return own;
+    const wet = this.wet(s), bog = this.course.mud.some(m => m.deep && Math.abs(s - m.s) < m.len); return wet > 0.05 ? { soil: bog ? SOILS.bog : SOILS.mud, share: smooth(0, 0.8, wet), depth: bog ? 0.28 : 0.10 } : null;
+  }
 
   ford(s: number): Ford | undefined { return this.course.fords.find(f => Math.abs(s - f.s) < 13); }
   water(s: number): number { return this.ford(s)?.level ?? -Infinity; }
@@ -121,18 +134,18 @@ export class Ground implements Surface {
   }
 
   /** Move every cell under the tread towards `depth` by `share`, and squeeze up a lip of 22% beside it. */
-  press(s: number, l: number, half: number, depth: number, share: number): void {
+  press(s: number, l: number, half: number, depth: number, share: number, slump = 0): void {
     if (this.flat) { if (l < 0) return; l = TRACK; } // both tyres of an axle press the same rut, once
-    const P = this.prints;
-    const b0 = Math.max(0, Math.round((s - 0.16) / CELL_S)), b1 = Math.min(this.rows - 1, Math.round((s + 0.16) / CELL_S));
+    const P = this.prints, run = slump ? depth / slump : 0;
+    const b0 = Math.max(0, Math.round((s - 0.16 - run) / CELL_S)), b1 = Math.min(this.rows - 1, Math.round((s + 0.16 + run) / CELL_S));
     const a0 = Math.max(0, Math.ceil((l - half - 0.2 + HALF_WIDTH) / CELL_L)), a1 = Math.min(COLS - 1, Math.floor((l + half + 0.2 + HALF_WIDTH) / CELL_L));
     let any = false;
     for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
-      const q = b * COLS + a, old = P[q];
+      const q = b * COLS + a, old = P[q], deep = run ? depth - slump * Math.max(0, Math.abs(b * CELL_S - s) - 0.24) : depth;
       if (Math.abs(a * CELL_L - HALF_WIDTH - l) < half + 0.03) {
-        if (depth > old) { P[q] += (depth - old) * clamp(share, 0, 1); any = true; }
-      } else if (depth > 0.03) {
-        const lip = -0.22 * depth;
+        if (deep > old) { P[q] += (deep - old) * clamp(share, 0, 1); any = true; }
+      } else if (deep > 0.03) {
+        const lip = -0.22 * deep;
         if (lip < old && old <= 0) { P[q] += (lip - old) * clamp(share, 0, 1) * 0.6; any = true; }
       }
     }

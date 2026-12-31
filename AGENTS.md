@@ -14,7 +14,8 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 ## Rules of the code
 - `src/sim` never imports from `src/view` and never touches the page, the clock or chance, so it runs in Node and repeats exactly.
 - `src/sim/course2d.js`, `src/data/trucks.json` and `tests/driver2d.js` are given. Never edit them; `npm run check` compares them.
-- Every truck number comes from `trucks.json`. Never copy one into code.
+- Every truck number comes from `trucks.json` or, for trucks added since, from `src/data/own-trucks.json`. Never copy one into code. New trucks go to the end of the list: players' saved choices count from the front.
+- Real measurements and gears may be used; the drawing and the name of a truck are our own.
 - The truck's physics is our own, 240 slices per second. No physics engine for the truck.
 - It is a real 2D game: one line of ground, two wheels, no sideways lean. The four-wheel truck and `new Ground(name)` stay for the physics targets of the specification; the game uses `new Ground(name, true)` and `truck.planar`.
 - What the player sees is what the tyres feel. Change the ground, never only the picture.
@@ -26,6 +27,7 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 | --- | --- |
 | `src/sim/ground.ts` | The course plus the ruts tyres press into it |
 | `src/sim/lands.ts` | Desert, frozen pass and canyon |
+| `src/sim/soil.ts` | Soft ground: how deep a tyre sinks, what holds it back, how much push the soil takes |
 | `src/sim/truck.ts` | Forces, drivetrain, damage |
 | `src/sim/game.ts` | Rules, stars, medals, winch |
 | `src/view/themes.ts` | How each land looks |

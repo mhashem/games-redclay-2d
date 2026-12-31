@@ -107,3 +107,23 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **The winch gave no advice.** Five of the fifteen players hung at the same place for the rest of the game, though each obstacle can be passed. After a winch the game now says what to change, and something else each time in a row: range, tyres, run-up or more gas. After a snapped axle it says to go slower, or to use less gas.
 - **After a winch the truck was off the screen** for a moment. The camera now goes there at once.
 - **Bare rock ended in a wall, ice in a blue line down to the bottom, and the bridge in thin stripes.** Rock and ice now run out in a wedge.
+
+## Clash Monster (30 December)
+- **Two trucks in the list, not a switch:** with roof and with cage they differ in tyres, axles, springs, weight and best times, so each is a truck of its own.
+- **Real size and parts, our own shape.** Sizes, angles, gears and parts are facts. The body is drawn anew, without the maker's name, badge, slotted grille or tyre lettering, as for every truck here.
+- **`trucks.json` stays as given;** the new ones are in `own-trucks.json` and stand behind the first four, so saved choices still fit. A colour that is missing or damaged in the save becomes the first paint.
+- **Springs, dampers and arms are drawn by the game** (`rods.ts`, `rig.ts`) between a picture of what lies behind the wheels and the body, exactly as long as the simulation has them. The first four trucks keep their simpler springs.
+- **A tread can be good at something** (`tyre.tread`). Tyres without it, all of the first four trucks, grip as before.
+- **86 and 97 to 1 in first gear of 4L,** 1.6 to 1.9 times as low as the lowest truck of the specification (52). The four-wheel test truck then needs the same steady converter as the game, or its push flips from slice to slice; `truck.ts` uses it above 60 to 1, so the four given trucks are untouched.
+- **The front shafts of the hard top were set too weak at first** (5,600 Nm, a guess). With the shorter factory travel the four-wheel truck lifts wheels in the deep ruts of the trail (214 m), the locked front axle sends everything to one wheel, and the guess cost it 12% of its health. It was twist at crawling speed, neither a blow nor the bump stop. The limit now follows from the thickness of the real shafts (`docs/NUMBERS.md`): 6,300 Nm, and the axle comes through sound.
+- **The published angles fit each other:** approach, breakover, departure and clearance come out of one body on its real wheels.
+
+## Soft ground (31 December)
+- **Terramechanics in our own engine,** not a ready-made one: general 2D engines have joints and collisions but no soil. Mud, sand and fresh snow now push back by published soil numbers instead of one grip value; dry clay and rock keep theirs.
+- **Only the flat game uses it.** The four-wheel truck of the specification keeps the grip it was tuned with, or its targets would mean nothing.
+- **Soil gives way ahead of a tyre.** Without that every tyre would climb the front wall of its own rut and stop in 20 cm of fresh snow. What pressing the rut costs is added as drag.
+- **Snow and ice grip as measured,** 0.35 and 0.09 at best, where they had 0.59 and 0.19. The frozen climb and drop are gentler for it (at most 0.22 of rise per metre), the wind has filled the steps, and stones lie half buried. In exchange 2H does not get up, and most trucks hang there once when floored; Clash Monster gets up either way.
+- **Two stories about rushing on snow changed.** From a standstill nobody gets fast on snow any more, so the ruts are now entered at 29 km/h, with the same limit. Rushing the drifts no longer hurts an axle, since fresh snow is soft; now it digs in a player who floors it in 2H.
+- **`tests/player.ts` has a lighter foot on snow:** it remembers how much gas made the wheels spin and stays a little below, as a careful driver does. In deep fresh snow it stays on the gas like anywhere else.
+- **The winch says "less gas" only to someone whose wheels were spinning,** and never in deep fresh snow, where more slip gives more push.
+- **A hop over soft ground** used to lift the ground under the tyre and hit it on landing; a wheel in the air now remembers how deep it had sunk.

@@ -10,6 +10,7 @@
 //  forces across the road cancel out and only s and y have speed, unless the whole truck slides sideways.
 import { clamp, lerp } from './course2d.js';
 import type { Surface } from './ground';
+import { drag as pressing, push as shearing, sink } from './soil';
 import { G, stiffness, torqueAt, type AxleData, type Range, type TruckSpec } from './trucks';
 
 export const STEP = 1 / 120, SLICES = 2;
@@ -34,6 +35,10 @@ export interface Wheel {
   /** How far the tyre is squashed, m. */
   pen: number;
   s: number; y: number; l: number;
+  /** How far the tread has sheared soft soil, m. */
+  shear: number;
+  /** How far soft soil gives way before this tyre. It meets the road that much lower, instead of a wall of soil at the front of its own rut. */
+  settle: number;
   /** Depth of the rut under it, wetness, on rock, in water. */
   sunk: number; wet: number; rock: number; water: boolean; drive: number;
   /** Slope of the ground along the road where the tyre touches. */
@@ -47,7 +52,10 @@ export interface LooseThings { top(s: number, l: number): number; push(s: number
 // Bodywork against the ground: the specification's starting values, which held up. In wet mud the body slides more easily.
 const BODY_SPRING = 400000, BODY_DAMP = 12000, BODY_RUB = 0.3, BODY_RUB_WET = 0.2;
 
-interface Skin { mu: number; roll: number; wet: number; soft: number; loose: number; rock: number; water: boolean; pad: boolean }
+/** The walls of a hole in mud, sand or snow slide in until they stand at about 30 degrees. */
+const SLUMP = 0.6;
+
+interface Skin { mu: number; /** Part of the grip that is left when the tyre spins fast, and the slip it falls over, m/s. */ keep: number; fade: number; over: number; tread: number; roll: number; wet: number; soft: number; loose: number; rock: number; water: boolean; pad: boolean }
 /** Place, half width, and which way the bodywork faces there. A corner faces no way of its own. */
 interface BodyPoint { x: number; z: number; w: number; nx: number; nz: number; /** Slices until it is looked at again, left and right. A point far above the ground can wait. */ wait: number[] }
 
@@ -103,7 +111,7 @@ export class Truck {
     for (const r of this.body) for (const b of r) b.wait = [0, 0];
     Object.assign(this, { s, line, y: y + P.R - P.axleY + P.cgS + 0.03, vs: 0, vy: 0, pitch: 0, roll: 0, wp: 0, wr: 0, slide: 0, v: 0, gas: 0, stop: 0, ped: 0, eng: P.idle * Math.PI / 30, rpm: P.idle, gear: 1, dir: 1, shift: 0, sinceShift: 9, boost: 0, oil: 85, changing: 0, nextRange: null, cc: 0, ca: 0, cv: NaN, scrape: 0, belly: 0, air: 0, hurt: 0, slip: 0, wind: 0, road: 0, roadWas: 0 });
     this.axles = [0, 1].map(() => ({ d: 0, v: 0, t: 0, w: 0 }));
-    this.wheels = [0, 1, 2, 3].map(() => ({ om: 0, spin: 0, z: 0, load: 0, slip: 0, on: false, pen: 0, s, y, l: 0, sunk: 0, wet: 0, rock: 0, water: false, drive: 0, slope: 0 }));
+    this.wheels = [0, 1, 2, 3].map(() => ({ om: 0, spin: 0, z: 0, shear: 0, settle: 0, load: 0, slip: 0, on: false, pen: 0, s, y, l: 0, sunk: 0, wet: 0, rock: 0, water: false, drive: 0, slope: 0 }));
     this.twist = [0, 0]; this.blow = [0, 0]; this.strain = [0, 0]; this.peak = [0, 0];
   }
   repair(): void { this.health = [1, 1]; this.broken = [false, false]; }
@@ -203,8 +211,9 @@ export class Truck {
     let turbine = solid ? pump : sr < 1 ? pump * Math.max(1, 1.95 - 1.12 * Math.max(0, sr)) : Math.max(-140, pump);
     // Friction in the gears takes a tenth of the power that passes, whichever way it goes: it weakens the push and helps to hold back
     const work = (T: number, at: number) => lerp(0.9, 1 / 0.9, clamp(-at * Math.sign(T) / 5, 0, 1));
-    if (this.planar && !solid && this.changing <= 0) {
+    if ((this.planar || Math.abs(ratio) > 60) && !solid && this.changing <= 0) {
       // Low gears make the converter so stiff that its push would flip to and fro from slice to slice, by thousands of Nm that no real shaft feels.
+      // (The four-wheel trucks of the specification were tuned without this and none gears down further than 52 to 1.)
       // So find the push that fits the shaft speed at the end of this slice, where the shaft is turned by the push less what the road holds back
       const push = (x: number) => x < 1 ? P.stall * this.eng ** 2 * (1 - Math.max(0, x) ** 5) * Math.max(1, 1.95 - 1.12 * Math.max(0, x)) : Math.max(-140, -1.5 * this.eng * (x - 1));
       const turns = ratio * dt / ((four && only < 0 ? 4 : 2) * P.wheelI), held = (this.road + this.roadWas) / 2, most = 1.95 * P.stall * this.eng ** 2; let lo = -140, hi = most;
@@ -265,10 +274,14 @@ export class Truck {
 
   private skin(s: number, l: number): Skin {
     const g = this.ground, T = this.sp.tyre, low = Math.max(0, 35 / this.psi - 1);
-    if (g.pad) return { mu: g.pad(s, l) * T.asphalt, roll: 0.013 + 0.007 * low, wet: 0, soft: 0, loose: 0, rock: 0, water: false, pad: true };
-    const soft = clamp(1 - this.psi / 35, -0.2, 0.85), level = g.water(s), water = level > -Infinity && g.height(s, l) < level, rock = Math.max(clamp(g.stone(s, l) * 40, 0, 1), g.hard?.(s) ?? 0), wet = water ? 0 : g.wet(s), grip = rock ? 1 : g.grip(s);
+    if (g.pad) return { mu: g.pad(s, l) * T.asphalt, keep: 0.84, fade: 0.16, over: 3.5, tread: 1, roll: 0.013 + 0.007 * low, wet: 0, soft: 0, loose: 0, rock: 0, water: false, pad: true };
+    const soft = clamp(1 - this.psi / 35, -0.2, 0.85), level = g.water(s), water = level > -Infinity && g.height(s, l) < level, rock = Math.max(clamp(g.stone(s, l) * 40, 0, 1), g.hard?.(s) ?? 0), wet = water ? 0 : g.wet(s), grip = rock ? 1 : g.grip(s), K = T.tread, cold = K && g.cold?.(s) || 0;
+    const tread = !K || water ? 1 : lerp(cold > 1 ? K.ice : cold ? K.snow : lerp(K.dirt, K.mud, wet), K.rock, rock);
+    // Packed snow and ice, as measured: braked on snow 0.35, spinning 0.20; on ice 0.09 and 0.07
+    if (this.planar && !rock && !water && (g.cold?.(s) ?? 0)) { const ice = g.cold!(s) > 1; return { mu: (ice ? 0.09 : 0.35) * tread * (1 + 0.18 * soft), keep: ice ? 0.78 : 0.57, fade: ice ? 0.22 : 0.43, over: 1.5, tread, roll: (ice ? 0.015 : 0.03) + 0.008 * low, wet, soft: g.soft?.(s) ?? 0, loose: g.loose?.(s) ?? 0, rock, water, pad: false }; }
     return {
-      mu: (water ? 0.60 : lerp(lerp(0.80, 0.45, wet), 0.88, rock)) * grip * (1 + 0.18 * soft),
+      keep: 0.84, fade: 0.16, over: 3.5, tread,
+      mu: (water ? 0.60 : lerp(lerp(0.80, 0.45, wet), 0.88, rock)) * grip * tread * (1 + 0.18 * soft),
       roll: (water ? 0.024 : lerp(0.024, 0.05, wet)) + 0.008 * low, wet, soft: rock ? 0 : g.soft?.(s) ?? 0, loose: rock ? 0 : g.loose?.(s) ?? 1 - grip, rock, water, pad: false
     };
   }
@@ -310,7 +323,7 @@ export class Truck {
         for (const m of [-hw, hw]) {
           const l = o.l + m * cl; let best = -Infinity, level = 0;
           for (let j = 0; j < n; j++) {
-            let g = ground.height(o.s + T[j], l);
+            let g = ground.height(o.s + T[j], l); if (o.settle > 0) g -= Math.max(0, o.settle - ground.print(o.s + T[j], l));
             if (junk) { const h = junk.top(o.s + T[j], l); if (h > g) { g = h; const d = g + Math.sqrt(P.R * P.R - T[j] * T[j]) * cl - o.y - m * sl; if (d > deepest) { deepest = d; onJunk = 1; } } }
             g5[j] = g;
           }
@@ -329,7 +342,8 @@ export class Truck {
         let N = 0, Fx = 0, Fs = 0, Fy = 0; const reach = P.R - pen;
         // A leaning tyre rolls onto its shoulder, so it touches square to the ground and not in the plane of the wheel
         const foot = shelfSin;
-        const srf = this.skin(o.s, o.l); o.wet = srf.wet; o.rock = srf.rock; o.water = srf.water;
+        const srf = this.skin(o.s, o.l); if (onJunk && srf.keep < 0.8) Object.assign(srf, { mu: 0.5, keep: 0.84, fade: 0.16, over: 3.5 }); // a bare stone in the snow
+        o.wet = srf.wet; o.rock = srf.rock; o.water = srf.water;
         if (o.on) {
           down++;
           const c = clamp(at / sum / P.R, -0.84, 0.84), g1 = o.slope = c / Math.sqrt(1 - c * c), most = Math.min(gap0, gap1) > -0.07 ? 1.9 : 0.35, g2 = clamp((lev1 - lev0) / (2 * hw * Math.max(0.3, cl)), -most, most);
@@ -339,7 +353,12 @@ export class Truck {
           // Bristles bend with slip and are renewed as the tread rolls through the patch
           o.z += (slip - o.z * Math.abs(o.om * P.R) / P.relax) * dt;
           Fx = kb * clamp(N / 5000, 0.15, 1.6) * o.z + P.bristleC * slip * clamp(N / 5000, 0, 1);
-          const muE = Math.max(srf.mu * (0.84 + 0.16 * Math.exp(-((slip / 3.5) ** 2))) * (1.06 - 0.06 * N / 5000), 0.4 * srf.mu);
+          let muE = Math.max(srf.mu * (srf.keep + srf.fade * Math.exp(-((slip / srf.over) ** 2))) * (1.06 - 0.06 * N / 5000), 0.4 * srf.mu);
+          // Deep mud, sand and fresh snow: the soil decides, see soil.ts
+          const bed = this.planar && N > 1 && !srf.pad && !srf.rock && !srf.water && !onJunk ? ground.bed?.(o.s) ?? null : null, share = bed ? bed.share : 0, turn1 = Math.abs(o.om * P.R);
+          const tread = { b: P.tyre.foot / 1000, R: P.R, p: (this.psi + 4) * 6895 }, under = bed && sink(bed.soil, tread, N, slip / Math.max(turn1, Math.abs(vt), 0.25), bed.depth);
+          if (bed && under) { o.shear = clamp(o.shear + (slip - o.shear * turn1 / under.length) * dt, -0.4, 0.4); muE = lerp(muE, shearing(bed.soil, tread, N, under, o.shear) / N * srf.tread, share); } else o.shear = 0;
+          o.settle += ((under ? under.rest * share : 0) - o.settle) * Math.min(1, 15 * dt);
           // Grip already spent holding a side slope. The axle ties its two tyres, so the walls of a rut cancel out and only the shared slope counts
           const lean2 = this.shelf[a], spent = N * Math.abs(lean2), lim = Math.sqrt(Math.max(0, (muE * N) ** 2 - spent ** 2));
           push -= N * g2; hold += muE * N; shelfN += N; shelfG += N * g2;
@@ -350,15 +369,23 @@ export class Truck {
           if (!srf.pad && !srf.rock && !srf.water && !onJunk) {
             const q = Math.min((this.psi + 4) * 6895, N / (P.tyre.foot / 1000 * 0.22)), give = lerp(1 / 4.5e7, 1 / 1.35e6, Math.max(srf.wet, srf.soft)) + srf.loose * 6e-8;
             const dig = Math.min(Math.abs(slip), 5) * (0.0012 + 0.10 * srf.loose + 0.045 * srf.wet) * 0.6, want = Math.min(q * give + dig, 0.012 + 0.28 * srf.loose + 0.27 * srf.wet), have = ground.print(o.s, o.l);
-            if (want > have + 0.0015) ground.press(o.s, o.l, P.tyre.foot / 2000, want, Math.min(1, 11 * dt));
-            drag = 0.95 * Math.max(0, want - 0.7 * have); o.sunk = have;
+            const wide = P.tyre.foot / 2000;
+            if (share < 1 && want * (1 - share) > have + 0.0015) ground.press(o.s, o.l, wide, want * (1 - share), Math.min(1, 11 * dt));
+            drag = 0.95 * Math.max(0, want - 0.7 * have) * (1 - share); o.sunk = have;
+            if (bed && under) {
+              // Rolling presses the rut at once; spinning digs on, some 30 cm a second at most
+              if (under.rest * share > have + 0.0015) ground.press(o.s, o.l, wide, under.rest * share, Math.min(1, 11 * dt), SLUMP); else if (under.depth * share > have + 0.003) ground.press(o.s, o.l, wide, under.depth * share, Math.min(1, 0.3 * Math.min(1, Math.abs(slip)) * dt / (under.depth * share - have)), SLUMP);
+              // What pressing the rut takes, counted from the depth another wheel left ahead, beyond what slides into this one. The wall of a hole the tyre dug itself holds back too, and only the greater of the two counts
+              const way = Math.sign(vt), ahead = ground.print(o.s + way * Math.max(0.4, 0.3 + under.rest / SLUMP), o.l), natural = ground.fresh ? (ground.fresh(o.s + 0.2, o.l) - ground.fresh(o.s - 0.2, o.l)) / 0.4 : 0;
+              drag += share * Math.max(0, pressing(bed.soil, tread.b, ahead, under.rest) / N - Math.max(0, (g1 - natural) * way));
+            }
           }
           const Ft = Fx - (srf.roll + drag) * N * clamp(2 * vt, -1, 1);
           // Friction across the road answers the ground's push, as far as the grip goes
           const held = spent > muE * N ? muE * N / spent : 1;
           Fs = -N * g1 * ny + Ft * tx; Fy = N * ny * (1 + g2 * lean2 * held) + Ft * ty;
           if (onJunk) this.loose!.push(o.s, o.l, -0.6 * Fs, -0.6 * Fy);
-        } else { o.z = 0; o.slip = 0; o.sunk = 0; }
+        } else { o.z = 0; o.slip = 0; o.sunk = 0; o.shear = 0; if (o.settle > 0 && !ground.bed?.(o.s)) o.settle = 0; } // a hop over soft ground must not lift the ground
         o.load = N; o.drive = D[i];
 
         const along = Fs * cp + Fy * sp, up = -Fs * sp + Fy * cp; F0 += up; Ff += along; Tp -= along * Z;
