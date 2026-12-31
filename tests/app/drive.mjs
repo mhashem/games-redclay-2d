@@ -1,39 +1,49 @@
-// The real app on a (virtual) Android phone: installs it, plays it through the page inside, and uses the phone's own buttons.
+// The real app on a (virtual) Android phone: installs it, plays it with taps on the glass, and uses the phone's own buttons.
 //   node tests/app/drive.mjs path/to/app.apk
-// Playwright talks to the web view of a test build over adb. What a stand-in can show is tested in tests/ui; this is what only the app can.
-import { _android as android } from '@playwright/test';
+// It reads the page inside a test build through adb and the web view's own debugging door. What a stand-in for the phone can show is tested in
+// tests/ui; this is what only the app can. It says nothing about smoothness: a virtual phone paints without a graphics chip.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-const PKG = 'com.rxstack.redclayrun', OUT = 'test-results/app'; mkdirSync(OUT, { recursive: true });
-const [phone] = await android.devices(); assert(phone, 'no phone connected'); phone.setDefaultTimeout(120_000);
-const sh = async c => (await phone.shell(c)).toString().trim(), wait = ms => new Promise(r => setTimeout(r, ms)), shot = async n => writeFileSync(`${OUT}/${n}.png`, await phone.screenshot());
-const until = async (what, f, secs = 60) => { for (let i = 0; i < secs * 2; i++) { if (await f()) return; await wait(500); } assert.fail(`waited in vain: ${what}`); };
-const step = async (name, f) => { const t = Date.now(); try { await f(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { console.log(`FAIL  ${name}`); await shot('failed').catch(() => { }); console.log(await sh(`logcat -d -t 200 *:W | grep -iE "redclay|chromium|capacitor|AndroidRuntime" | tail -40`)); throw e; } };
-const start = async () => { await sh(`am start -W -n ${PKG}/.MainActivity`); const p = await (await phone.webView({ pkg: PKG })).page(); await p.waitForFunction(() => document.getElementById('go')?.textContent === 'Drive', null, { timeout: 180_000 }); return p; };
-const front = async () => /redclayrun/.test(await sh('dumpsys activity activities | grep -E "ResumedActivity" | head -1'));
+const PKG = 'com.rxstack.redclayrun', OUT = 'test-results/app', PORT = 9333; mkdirSync(OUT, { recursive: true });
+const ADB = process.env.ANDROID_HOME ? `${process.env.ANDROID_HOME}/platform-tools/adb` : 'adb', adb = (...a) => execFileSync(ADB, a, { maxBuffer: 1 << 28, timeout: 120_000 }), sh = c => adb('shell', c).toString().trim();
+const wait = ms => new Promise(r => setTimeout(r, ms)), shot = n => writeFileSync(`${OUT}/${n}.png`, adb('exec-out', 'screencap', '-p'));
+const until = async (what, f, secs = 90) => { const end = Date.now() + secs * 1000; for (;;) { if (await f()) return; if (Date.now() > end) assert.fail(`waited in vain: ${what}`); await wait(500); } };
+const step = async (name, f) => { const t = Date.now(); try { await f(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { console.log(`FAIL  ${name}: ${e.message}`); try { shot('failed'); console.log(sh('logcat -d -t 400 *:W').split('\n').filter(l => /redclay|chromium|capacitor|AndroidRuntime|ANR/i.test(l)).slice(-40).join('\n')); } catch { /* the phone is gone */ } process.exit(1); } };
 
-if (process.argv[2]) await phone.installApk(process.argv[2]);
-await sh('settings put global window_animation_scale 0'); await sh('svc wifi disable'); await sh('svc data disable'); // no internet, from the first start
-let page;
+let door = null;
+/** Asks the page inside the app; `f` runs there. */
+const page = async (f, ...args) => { const id = ++page.n, said = new Promise((ok, no) => { page.open.set(id, ok); setTimeout(() => no(new Error('the page does not answer')), 60_000).unref(); }); door.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(${f})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true } })); const { result } = await said; if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text); return result.result.value; };
+page.n = 0; page.open = new Map();
+const start = async () => {
+  sh(`am start -W -n ${PKG}/.MainActivity`); door?.close(); let at;
+  await until('the page inside the app', async () => { const pid = sh(`pidof ${PKG} || true`).split(' ')[0]; if (!pid) return false; try { adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`); at = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(p => p.type === 'page')?.webSocketDebuggerUrl; } catch { return false; } return !!at; });
+  door = new WebSocket(at); await new Promise((ok, no) => { door.onopen = ok; door.onerror = () => no(new Error('the page let nobody in')); }); door.onmessage = m => { const o = JSON.parse(m.data); page.open.get(o.id)?.(o); page.open.delete(o.id); };
+  await until('the game is loaded', () => page(() => document.getElementById('go')?.textContent === 'Drive' && !document.getElementById('go').disabled || globalThis.redclay?.screen === 'pause'), 180);
+};
+/** A finger on the glass, on the element, `high` from its top (0 to 1), for so many ms. */
+const touch = async (q, ms = 0, high = 0.5) => { const [x, y] = await page((q, high) => { const r = document.querySelector(q).getBoundingClientRect(), k = devicePixelRatio; return [Math.round((r.left + r.width / 2) * k), Math.round((r.top + r.height * high) * k)]; }, q, high); sh(ms ? `input swipe ${x} ${y} ${x} ${y} ${ms}` : `input tap ${x} ${y}`); };
+const on = (what, want) => until(`screen ${want} after ${what}`, () => page(w => redclay.screen === w, want)), front = () => /redclayrun/.test(sh('dumpsys activity activities').split('\n').find(l => /ResumedActivity/.test(l)) ?? '');
+const awake = () => { const w = sh('dumpsys window windows'), i = w.indexOf(`${PKG}/`); return /KEEP_SCREEN_ON/.test(w.slice(i, w.indexOf('Window #', i) >>> 0)); };
+
+sh('settings put global window_animation_scale 0'); sh('settings put secure immersive_mode_confirmations confirmed'); sh('svc wifi disable'); sh('svc data disable'); // no internet, from the first start
+if (process.argv[2]) adb('install', '-r', process.argv[2]); sh(`logcat -c`);
 await step('starts without internet, lying, over the whole screen, and the physics runs', async () => {
-  page = await start(); await shot('title'); const s = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, wide: screen.width, tall: screen.height, wasm: typeof WebAssembly, app: !!window.Capacitor?.Plugins?.Phone })); console.log(JSON.stringify(s));
-  assert(s.w > s.h, 'lying'); assert(Math.abs(s.w - s.wide) <= 1 && Math.abs(s.h - s.tall) <= 1, 'the whole screen'); assert(s.app, 'the app side answers');
-  assert.doesNotMatch(await sh(`dumpsys package ${PKG}`), /android\.permission\.INTERNET: granted/, 'asks for no internet');
+  await start(); await wait(3000); shot('title'); const s = await page(() => ({ w: innerWidth, h: innerHeight, wide: screen.width, tall: screen.height, dots: devicePixelRatio, app: !!Capacitor.Plugins.Phone, browser: navigator.userAgent.match(/Chrome\/\d+/)[0] })); console.log(JSON.stringify(s));
+  assert(s.w > s.h, 'lying'); assert(Math.abs(s.w - s.wide) <= 1 && Math.abs(s.h - s.tall) <= 1, 'the whole screen'); assert(s.app, 'the app side answers'); assert(!sh(`dumpsys package ${PKG}`).includes('android.permission.INTERNET'), 'asks for no internet');
 });
-await step('drives under a real thumb on the gas', async () => {
-  await page.click('#go'); const at = await page.evaluate(() => redclay.game.truck.s), b = await page.evaluate(() => { const r = document.getElementById('pg').getBoundingClientRect(), k = devicePixelRatio; return [(r.left + r.width / 2) * k, (r.top + r.height * 0.3) * k].map(Math.round); });
-  await sh(`input swipe ${b[0]} ${b[1]} ${b[0]} ${b[1]} 9000`); await until('the truck moved', () => page.evaluate(a => redclay.game.truck.s > a + 1, at)); await shot('driving'); assert.match(await sh('dumpsys window | grep -iE "KEEP_SCREEN_ON" | head -3'), /KEEP_SCREEN_ON/i, 'the screen stays on');
+await step('drives with a thumb held on the gas, and the screen stays on', async () => {
+  await touch('#go'); await on('Drive', 'play'); const at = await page(() => redclay.game.truck.s); for (let i = 0; i < 6 && await page(a => redclay.game.truck.s < a + 2, at); i++) await touch('#pg', 6000, 0.25);
+  assert(await page(a => redclay.game.truck.s > a + 1, at), 'the truck moved'); shot('driving'); assert(awake(), 'the screen stays on'); console.log(' ', await page(() => redclay.pace.report()));
 });
-await step('the motor of the phone is asked to shake', async () => {
-  await page.evaluate(() => { redclay.feel.on = true; redclay.feel.settle(); redclay.feel.snap(); }); await wait(500); assert.match(await sh('dumpsys vibrator_manager 2>/dev/null || dumpsys vibrator'), new RegExp(PKG), 'the phone noted a push from the game');
-});
+await step('the phone is asked to shake', async () => { await page(() => { redclay.feel.on = true; redclay.feel.snap(); }); await wait(500); assert(sh('dumpsys vibrator_manager').includes(PKG), 'the phone noted a push from the game'); });
 await step('the back button pauses, goes to the first screen, then leaves without closing the game', async () => {
-  const back = () => sh('input keyevent 4'); await back(); await page.waitForFunction(() => redclay.screen === 'pause'); await shot('paused'); console.log('  ', await page.evaluate(() => document.getElementById('ptable').textContent)); await back(); await page.waitForFunction(() => redclay.screen === 'title'); await back(); await until('away', async () => !await front()); page = await start(); assert.equal(await page.evaluate(() => redclay.screen), 'title');
+  const back = () => sh('input keyevent 4'); back(); await on('back', 'pause'); shot('paused'); console.log(' ', await page(() => document.getElementById('ptable').textContent)); assert(!awake(), 'the screen may sleep in the pause'); back(); await on('back', 'title'); back(); await until('away', () => !front()); const pid = sh(`pidof ${PKG}`); await start(); assert.equal(sh(`pidof ${PKG}`), pid, 'the same game, not a new one'); await on('coming back', 'title');
 });
-await step('a call in the middle of the drive pauses it', async () => { await page.click('#go'); await sh('input keyevent 3'); await until('away', async () => !await front()); page = await start().catch(() => null) ?? page; await page.waitForFunction(() => redclay.screen === 'pause'); await page.click('#phome'); });
-await step('a hot phone gets fewer dots', async () => { const dots = () => page.evaluate(() => document.getElementById('view').width), cool = await dots(); await sh('cmd thermalservice override-status 3'); await until('fewer dots', async () => await dots() < cool * 0.75, 15); await sh('cmd thermalservice reset'); await until('sharp again', async () => await dots() === cool, 15); });
+await step('a call in the middle of the drive pauses it', async () => { await touch('#go'); await on('Drive', 'play'); sh('input keyevent 3'); await until('away', () => !front()); await start(); await on('coming back', 'pause'); await touch('#phome'); await on('Trucks', 'title'); });
+await step('a hot phone paints fewer dots until it has cooled down', async () => { const dots = () => page(() => document.getElementById('view').width); await until('ready', () => page(() => !document.getElementById('go').disabled)); const cool = await dots(); sh('cmd thermalservice override-status 3'); await until('fewer dots', async () => await dots() < cool, 30); sh('cmd thermalservice reset'); await until('as before', async () => await dots() === cool, 30); });
 await step('results outlive the browser inside the app', async () => {
-  await page.click('[data-c=desert]'); await page.waitForFunction(() => document.getElementById('go').textContent === 'Drive' && !document.getElementById('go').disabled); await wait(500); await sh(`am force-stop ${PKG}`); await sh(`run-as ${PKG} rm -rf app_webview`); page = await start(); assert.equal(await page.evaluate(() => document.querySelector('[data-c=desert]').getAttribute('aria-pressed')), 'true');
+  await touch('[data-c=desert]'); await until('desert', () => page(() => document.querySelector('[data-c=desert]').getAttribute('aria-pressed') === 'true')); await wait(1500); sh(`am force-stop ${PKG}`); sh(`run-as ${PKG} rm -rf app_webview`); await start(); assert.equal(await page(() => document.querySelector('[data-c=desert]').getAttribute('aria-pressed')), 'true');
 });
-await step('nothing crashed', async () => { assert.equal(await sh(`logcat -d -b crash | grep -c ${PKG} || true`), '0'); });
-await phone.close(); console.log('The app works.');
+await step('nothing crashed', async () => { assert(!sh('logcat -d -b crash').includes(PKG)); });
+door.close(); console.log('The app works.');

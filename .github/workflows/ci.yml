@@ -88,6 +88,7 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21, cache: gradle }
       - run: rustup toolchain install
+      - run: pip install --quiet --break-system-packages pillow
       - run: npm ci
       - run: npm run app
       # Gradle fetches the platform and the build tools it needs by itself
@@ -113,8 +114,11 @@ jobs:
         run: node tests/app/drive.mjs android/app/build/outputs/apk/debug/app-debug.apk
       - name: Android's own rules (lint)
         if: always()
-        run: ./gradlew lintDebug || { sed -e 's/<[^>]*>//g' app/build/reports/lint-results-debug.html | grep -vE '^[[:space:]]*$' | cut -c1-400 | sed -n '/Issue Types/,$p' | head -250; exit 1; }
+        run: ./gradlew lintDebug || { sed -e 's/<[^>]*>//g' app/build/reports/lint-results-debug.html | grep -vE '^[[:space:]]*$' > lint.txt; head -c 20000 lint.txt; exit 1; }
         working-directory: android
+      - name: Small pictures in the log, for who cannot open the files
+        if: always()
+        run: for f in test-results/app/*.png; do python3 -c "import sys,base64,io; from PIL import Image; i=Image.open(sys.argv[1]).convert('RGB'); i.thumbnail((900,900)); b=io.BytesIO(); i.save(b,'JPEG',quality=60); print('PICTURE',sys.argv[1].split('/')[-1],base64.b64encode(b.getvalue()).decode())" "$f"; done
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: app-pictures, path: test-results/app, if-no-files-found: ignore }

@@ -2,7 +2,7 @@
 import '@fontsource/saira-condensed/latin-500.css'; import '@fontsource/saira-condensed/latin-600.css'; import '@fontsource/saira-condensed/latin-700.css'; import '@fontsource/saira-stencil-one/latin-400.css';
 import './style.css';
 import { phone } from './phone';
-import { KEY } from './store';
+import { recall } from './store';
 
 /** Turns the start button into a way out when something the game needs did not come. */
 function trouble(): void {
@@ -12,4 +12,4 @@ function trouble(): void {
 
 addEventListener('trouble', trouble); // the game says so when its pictures do not come
 // In the app the results come from the app's own store, which outlives the browser's
-phone.load().then(text => { if (text) localStorage.setItem(KEY, text); return import('./main'); }).catch((e: unknown) => { console.warn(e); trouble(); });
+phone.load().then(recall, (e: unknown) => console.warn(e)).then(() => import('./main')).catch((e: unknown) => { console.warn(e); trouble(); });

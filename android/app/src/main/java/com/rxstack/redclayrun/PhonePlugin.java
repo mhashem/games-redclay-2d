@@ -25,6 +25,8 @@ public class PhonePlugin extends Plugin {
     private static final String KEY = "saved";
     private Vibrator vibrator;
     private SharedPreferences store;
+    /** Of the type PowerManager.OnThermalStatusChangedListener, which Android 8 and 9 do not know. */
+    private Object heat;
 
     @Override
     public void load() {
@@ -42,7 +44,19 @@ public class PhonePlugin extends Plugin {
         });
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             PowerManager power = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
-            power.addThermalStatusListener(c.getMainExecutor(), this::warm);
+            PowerManager.OnThermalStatusChangedListener listener = this::warm;
+            power.addThermalStatusListener(c.getMainExecutor(), listener);
+            heat = listener;
+        }
+    }
+
+    /** Otherwise the phone would keep calling, and holding on to, a game that is gone. */
+    @Override
+    protected void handleOnDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && heat != null) {
+            PowerManager power = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+            power.removeThermalStatusListener((PowerManager.OnThermalStatusChangedListener) heat);
+            heat = null;
         }
     }
 

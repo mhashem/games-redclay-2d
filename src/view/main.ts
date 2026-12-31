@@ -59,7 +59,7 @@ const flip = (d: number) => { pick = (pick + d + TRUCKS.length) % TRUCKS.length;
 // ---------- Driving ----------
 function begin(): void {
   loading++; // a truck still on its way must not replace the one that drives off
-  if (screen !== 'title' || game.time > 0 || game.phase === 'done') newGame(); $('title').hidden = true; $('panel').hidden = true; $('hud').hidden = false; $('toast').hidden = true; $('big').textContent = ''; screen = 'play'; scene.showcase = false; scene.view = 'side'; doneIn = 0; last = 0; pace.start(); feel.settle(); sharpen(); phone.awake(true); controls.release(); (document.activeElement as HTMLElement | null)?.blur();
+  if (screen !== 'title' || game.time > 0 || game.phase === 'done') newGame(); $('title').hidden = true; $('panel').hidden = true; $('hud').hidden = false; $('toast').hidden = true; $('big').textContent = ''; screen = 'play'; scene.showcase = false; scene.view = 'side'; doneIn = 0; last = 0; pace.start(); write('sharp', pace.level); feel.settle(); sharpen(); phone.awake(true); controls.release(); (document.activeElement as HTMLElement | null)?.blur();
   layout(); hud.update(game, 0, true); layout(); if (game.trail) hud.toast('Softer tyres grip better: tap Tyres before you go'); else { hud.big('3', 1); sound.count(false); }
 }
 function pause(): void { if (screen !== 'play' || game.phase === 'done') return; screen = 'pause'; controls.release(); sound.silence(); phone.awake(false); card('Paused', clock(game.time), game.trail ? `${game.passed} of ${game.ground.course.obs.length} obstacles, ${game.tows} tow${game.tows === 1 ? '' : 's'}` : `${Math.round(game.progress * 100)}% of the course`, phone.test ? [['This phone', pace.report()]] : [], 'Keep driving'); }
@@ -95,8 +95,8 @@ function tick(seconds: number): void { owed = Math.min(owed + seconds, 0.12); le
   for (const e of game.events.splice(0)) hear(e); }
 
 function frame(now: number): void {
-  requestAnimationFrame(frame); if (!game || !ready) return; const dt = last ? Math.min((now - last) / 1000, 0.1) : 0; last = now; 
-  if (screen === 'play' && pace.frame(dt * 1000)) { write('sharp', pace.level); sharpen(); }
+  requestAnimationFrame(frame); if (!game || !ready) return; const gap = last ? now - last : 0, dt = Math.min(gap / 1000, 0.1); last = now; 
+  if (screen === 'play' && pace.frame(gap)) { write('sharp', pace.level); sharpen(); }
   if (screen === 'play' || screen === 'done') { tick(dt); feel.update(game.truck, screen === 'play' && game.phase === 'drive', dt); hud.update(game, dt); if (doneIn && (doneIn -= dt) <= 0) { doneIn = 0; finished(); } } const b = performance.now();
   sound.update(game.truck, screen === 'play' || screen === 'done', dt); scene.draw(screen === 'pause' ? 0 : dt, screen === 'play' ? owed : 0); const c = performance.now(); cost.draw += (c - b - cost.draw) * 0.05; cost.frames++;
 }
