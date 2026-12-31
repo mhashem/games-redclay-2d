@@ -95,7 +95,7 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" emulator "system-images;android-35;google_apis;x86_64" > /dev/null
-      - run: ./gradlew assembleDebug lintDebug
+      - run: ./gradlew assembleDebug
         working-directory: android
       - uses: actions/upload-artifact@v7
         with: { name: red-clay-run-app, path: android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 30 }
@@ -108,6 +108,10 @@ jobs:
           "$ANDROID_HOME/platform-tools/adb" wait-for-device
           timeout 300 bash -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
       - run: node tests/app/drive.mjs android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Android's own rules (lint)
+        if: always()
+        run: ./gradlew lintDebug || { sed -e 's/<[^>]*>//g' app/build/reports/lint-results-debug.html | grep -vE '^[[:space:]]*$' | cut -c1-400 | sed -n '/Issue Types/,$p' | head -250; exit 1; }
+        working-directory: android
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: app-pictures, path: test-results/app, if-no-files-found: ignore }

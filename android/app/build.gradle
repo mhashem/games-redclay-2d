@@ -22,11 +22,6 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // What lint finds goes into the log of CI, where it can be read
-    lint {
-        textReport = true
-        textOutput = file('stdout')
-    }
     buildTypes {
         release {
             minifyEnabled true
