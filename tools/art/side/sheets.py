@@ -29,13 +29,13 @@ def main():
         bg = Image.open(f'{RAW}/scene-{n}.png').convert('RGBA'); i = meta[n]; k = s['zoom'] / i['dots']; q = fit(full[n], k=k); x0 = 800 + (i['x0'] + i['box'][0] / i['dots']) * s['zoom']; y0 = 690 - (i['ground'] - i['box'][1]) * k + .02 * s['zoom'] - (s['front'] + s['rear']) / 2 * s['zoom']; Z = s['zoom']; L = i['wheelbase']; y = 690 - (s['front'] + s['rear']) / 2 * Z
         bg.alpha_composite(shadow(bg.size, [(800 - (L / 2 + .7) * Z, y - .02 * Z, 800 + (L / 2 + .7) * Z, y + .12 * Z)] + [(800 + e * L / 2 * Z - .38 * i['tyre'][1] * Z, y - .035 * Z, 800 + e * L / 2 * Z + .38 * i['tyre'][1] * Z, y + .07 * Z) for e in (-1, 1)], 125, 9)); bg.alpha_composite(q, (round(x0), round(y0))); bg.convert('RGB').save(f'{OUT}/scene-{n}.jpg', quality=92)
     # ---- One sheet: two columns, then all at one scale ----
-    W, C, H = 1800, 900, 760; S = Image.new('RGB', (W, 150 + H * 4 + 1010), PAPER); d = ImageDraw.Draw(S); d.text((50, 38), 'RED CLAY RUN 2D: NEW VEHICLES', font=font(74), fill=DARK)
+    W, C, H = 1800, 900, 760; S = Image.new('RGB', (W, 150 + H * 3 + 520 + 900), PAPER); d = ImageDraw.Draw(S); d.text((50, 38), 'RED CLAY RUN 2D: NEW VEHICLES', font=font(74), fill=DARK)
     for j, (n, name, kind, facts) in enumerate(CARS):
-        x, y = (j % 2) * C, 150 + (j // 2) * H; wide = j == 6; cw = W if wide else C; q = fit(full[n], w=(C if not wide else 1080) - 70, h=430); d.rectangle((x + 14, y + 10, x + cw - 14, y + H - 14), fill=(245, 236, 218), outline=LINE, width=3)
+        x, y = (j % 2) * C, 150 + (j // 2) * H; wide = j == 6; HH = 520 if wide else H; cw = W if wide else C; q = fit(full[n], w=(C if not wide else 1080) - 70, h=430); d.rectangle((x + 14, y + 10, x + cw - 14, y + HH - 14), fill=(245, 236, 218), outline=LINE, width=3)
         bx = x + (C - q.width) // 2 if not wide else 40; gy = y + 470; s = shadow(S.size, [(bx + 20, gy - 10, bx + q.width - 20, gy + 12)], 110, 8); S.paste(s, (0, 0), s); S.paste(q, (bx, gy - q.height), q); tx, ty = (x + 44, y + 492) if not wide else (1180, y + 150)
         d.text((tx, ty), name, font=font(66), fill=DARK); d.text((tx + d.textlength(name, font=font(66)) + 22, ty + 22) if not wide else (tx, ty + 74), kind, font=font(42), fill=(181, 68, 31)); [d.text((tx, ty + (80 if not wide else 140) + i * 52), f, font=font(43), fill=SOFT) for i, f in enumerate(facts)]
-    y = 150 + H * 4 + 20; d.text((50, y), 'ALL AT ONE SCALE', font=font(60), fill=DARK); K = 108; rows = [['utv', 'crawler', 'rally', 'buggy'], ['baja', 'monster', 'mog']]; gy = y + 90
-    for row, hh in zip(rows, (330, 440)):
+    y = 150 + H * 3 + 520 + 20; d.text((50, y), 'ALL AT ONE SCALE', font=font(60), fill=DARK); K = 90; rows = [['utv', 'crawler', 'rally', 'buggy'], ['baja', 'monster', 'mog']]; gy = y + 90
+    for row, hh in zip(rows, (270, 390)):
         gy += hh; w = [full[n].width * K / meta[n]['dots'] for n in row]; gap = (W - 80 - sum(w)) / max(1, len(row) - 1); x = 40; d.line((30, gy, W - 30, gy), fill=(150, 126, 98), width=4)
         for n, ww in zip(row, w): q = fit(full[n], k=K / meta[n]['dots']); S.paste(q, (round(x), gy - q.height + 2), q); label = dict((c[0], c[2]) for c in CARS)[n]; d.text((x + ww / 2 - d.textlength(label, font=font(36)) / 2, gy + 8), label, font=font(36), fill=SOFT); x += ww + gap
         gy += 50
