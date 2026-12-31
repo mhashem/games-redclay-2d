@@ -90,10 +90,11 @@ jobs:
       - run: rustup toolchain install
       - run: npm ci
       - run: npm run app
+      # Gradle fetches the platform and the build tools it needs by itself
       - name: Android tools
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "platform-tools" emulator "system-images;android-35;google_apis;x86_64" > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" emulator "system-images;android-35;google_apis;x86_64" > /dev/null
       - run: ./gradlew lintDebug assembleDebug --stacktrace
         working-directory: android
       - uses: actions/upload-artifact@v7
