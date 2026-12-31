@@ -6,8 +6,8 @@ import type { Range } from '../src/sim/trucks';
 export interface PlayerMemory { gas: number; still: number; back: number; most?: number; spun?: boolean }
 export const player = (g: Game, m: PlayerMemory): Pedals => {
   const t = g.truck, dt = 1 / 120, o = g.trail ? g.ground.course.obs.find(o => t.s > o.s - o.half - 22 && t.s < o.s + o.half + 4) : undefined;
-  let want = g.trail ? 6 : 17, range: Range = g.trail ? '4H' : g.sp.modes.includes('2H') ? '4H' : '4H';
-  if (o) { want = o.v * 1.05; range = o.need as Range; } else if (g.trail) for (const q of g.ground.course.obs) if (q.s > t.s) { const room = q.s - q.half - 10 - t.s; want = Math.min(want, Math.sqrt(q.v * q.v + 2 * 1.4 * Math.max(0, room))); break; }
+  let want = g.trail ? 6 : 17, range: Range = g.fit('4H');
+  if (o) { want = o.v * 1.05; range = g.fit(o.need as Range); if (range !== o.need) want = Math.max(want, range === '2H' && o.kind === 'climb' ? 7 : 2.3); /* no low range, or no driven front wheels: roll through, with a run-up */ } else if (g.trail) for (const q of g.ground.course.obs) if (q.s > t.s) { const room = q.s - q.half - 10 - t.s; want = Math.min(want, Math.sqrt(q.v * q.v + 2 * 1.4 * Math.max(0, room))); break; }
   if (!g.trail) for (const q of g.ground.course.obs) { const room = q.s - q.half - 6 - t.s; if (t.s < q.s + q.half) { want = Math.min(want, Math.sqrt(q.v * q.v + 2 * 3 * Math.max(0, room))); break; } }
   if ((t.nextRange ?? t.range) !== range && Math.abs(t.v) < g.sp.lowBelow * 0.9) g.setRange(range); else if ((t.nextRange ?? t.range) !== range) want = Math.min(want, g.sp.lowBelow * 0.8);
   if (m.back > 0) { m.back -= dt; m.gas = 0.1; return { gas: 0, brake: m.back > 0.3 ? 0.35 : 0, hand: false }; }

@@ -12,7 +12,7 @@ use crate::ground::Surface;
 use crate::loose::Loose;
 use crate::math::*;
 use crate::soil::{self, Print};
-use crate::spec::{End, Spec};
+use crate::spec::{End, Spec, Tyre, Whole};
 use crate::state::{Axle, Event, State, Wheel};
 use std::f64::consts::PI;
 
@@ -64,6 +64,7 @@ struct Skin {
     rock: f64,
     water: bool,
     pad: bool,
+    cold: bool,
 }
 
 /// Forces on the frame along the truck and up, and their twist in pitch and roll.
@@ -101,7 +102,7 @@ fn half_turn(a: f64) -> f64 {
 
 impl Truck {
     pub fn new(sp: Spec, g: &mut impl Surface, s: f64, range: f64, psi: f64) -> Self {
-        let g5 = vec![0.0; sp.touch.len()];
+        let g5 = vec![0.0; sp.touch[0].len()];
         let mut t = Truck { st: State::default(), sp, shelf: [0.0; 2], drive: [0.0; 4], g5, pad_gas: 0.0, pad_brake: 0.0, hand: false };
         let f = &mut t.st.f;
         (f.range, f.next_range, f.psi, f.tc, f.down) = (range, -1.0, psi, 1.0, 4.0);
@@ -114,21 +115,22 @@ impl Truck {
     pub fn place(&mut self, g: &mut impl Surface, s: f64, line: f64) {
         let p = &self.sp.p;
         let mut y = f64::NEG_INFINITY;
-        for x in [p.lf_s, -p.lr_s] {
+        for (x, o) in [p.lf_s, -p.lr_s].into_iter().zip(&self.sp.tyres) {
             for e in [-1.0, 1.0] {
-                y = y.max(g.height(s + x, line + e * p.track));
+                y = y.max(g.height(s + x, line + e * p.track) + o.r - o.axle_y);
             }
         }
         for b in self.sp.body.iter_mut().flatten() {
             b.wait = [0, 0];
         }
         let f = &mut self.st.f;
-        (f.s, f.line, f.y) = (s, line, y + p.r - p.axle_y + p.cg_s + 0.03);
+        (f.s, f.line, f.y) = (s, line, y + p.cg_s + 0.03);
         (f.vs, f.vy, f.pitch, f.roll, f.wp, f.wr, f.slide, f.v) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         (f.gas, f.stop, f.ped, f.eng, f.rpm, f.gear, f.dir) = (0.0, 0.0, 0.0, p.idle * PI / 30.0, p.idle, 1.0, 1.0);
         (f.shift, f.since_shift, f.boost, f.oil, f.changing, f.next_range) = (0.0, 9.0, 0.0, 85.0, 0.0, -1.0);
         (f.cc, f.ca, f.cv, f.scrape, f.belly, f.air, f.hurt, f.slip) = (0.0, 0.0, f64::NAN, 0.0, 0.0, 0.0, 0.0, 0.0);
         (f.wind, f.road, f.road_was) = (0.0, 0.0, 0.0);
+        f.belt = if p.belt > 0.0 { self.sp.gears[0] } else { 0.0 };
         let y = f.y;
         self.st.axles = [Axle::default(); 2];
         self.st.wheels = [Wheel { s, y, ..Wheel::default() }; 4];
@@ -227,11 +229,20 @@ impl Truck {
     pub fn power(&mut self, dt: f64) {
         let p = &self.sp.p;
         let gears = &self.sp.gears;
+        let heavy = self.sp.tyres.map(|o| o.wheel_i);
         let w = &self.st.wheels;
         let broken = [yes(self.st.broken[0]), yes(self.st.broken[1])];
         let f = &mut self.st.f;
         let (planar, low, four, back, speed) = (yes(f.planar), yes(f.low), f.range > 0.0, f.dir < 0.0, f.v.abs());
-        let ratio = (if back { -p.reverse } else { gears[f.gear as usize - 1] }) * (if low { p.low } else { 1.0 }) * p.last;
+        let belted = p.belt > 0.0;
+        let ratio = (if back {
+            -p.reverse
+        } else if belted {
+            f.belt
+        } else {
+            gears[f.gear as usize - 1]
+        }) * (if low { p.low } else { 1.0 })
+            * p.last;
         // A centre differential turns at the mean of its two outputs, weighted as it shares the torque, or power would come from nowhere
         let open = four && p.centre > 0.0 && !yes(f.centre_lock);
         let ft = if open { p.centre / 2.0 } else { 0.25 };
@@ -286,24 +297,35 @@ impl Truck {
         } else {
             pump.max(-140.0)
         };
+        // A friction clutch instead: worked by the driver's assistant or, in a belt drive, by weights that fly out. It lets the engine idle, bites
+        // as the engine speeds up, and stays closed while the wheels turn the engine. It never gives more than it takes
+        let clutch = p.clutch > 0.0;
+        let grip = if clutch { p.clutch * sq(clamp((rpm.max(shaft * 30.0 / PI) - p.bite) / (p.grab - p.bite), 0.0, 1.0)) } else { 0.0 };
         // Friction in the gears takes a tenth of the power that passes, whichever way it goes: it weakens the push and helps to hold back
         let work = |torque: f64, at: f64| lerp(0.9, 1.0 / 0.9, clamp(-at * sign(torque) / 5.0, 0.0, 1.0));
-        if (planar || ratio.abs() > 60.0) && !solid && f.changing <= 0.0 {
+        if (planar || ratio.abs() > 60.0 || clutch) && !solid && f.changing <= 0.0 {
             // Low gears make the converter so stiff that its push would flip to and fro from slice to slice, by thousands of Nm that no real shaft feels.
             // (The four-wheel trucks of the specification were tuned without this and none gears down further than 52 to 1.)
             // So find the push that fits the shaft speed at the end of this slice, where the shaft is turned by the push less what the road holds back
             let eng = f.eng;
             let push = |x: f64| {
-                if x < 1.0 {
+                if clutch {
+                    grip * clamp((1.0 - x) / 0.04, -1.0, 1.0)
+                } else if x < 1.0 {
                     let on = x.max(0.0);
                     p.stall * ee * (1.0 - pow(on, 5.0)) * (1.95 - 1.12 * on).max(1.0)
                 } else {
                     (-1.5 * eng * (x - 1.0)).max(-140.0)
                 }
             };
-            let turns = ratio * dt / ((if four && only.is_none() { 4.0 } else { 2.0 }) * p.wheel_i);
+            let turned = match only {
+                Some(a) => 2.0 * heavy[a],
+                None if four => 2.0 * (heavy[0] + heavy[1]),
+                None => 2.0 * heavy[1],
+            };
+            let turns = ratio * dt / turned;
             let held = (f.road + f.road_was) / 2.0;
-            let (mut lo, mut hi) = (-140.0, 1.95 * p.stall * ee);
+            let (mut lo, mut hi) = if clutch { (-grip, grip) } else { (-140.0, 1.95 * p.stall * ee) };
             for _ in 0..18 {
                 let t = (lo + hi) / 2.0;
                 let at = shaft + turns * (t * ratio * work(t, shaft) - held);
@@ -314,12 +336,15 @@ impl Truck {
                 }
             }
             turbine = (lo + hi) / 2.0;
+        } else if clutch {
+            turbine = 0.0;
         }
-        f.oil = (f.oil + ((pump * (f.eng - shaft)).max(0.0) / 9000.0 - (f.oil - 85.0) * (0.010 + 0.0012 * speed)) * dt).min(150.0);
+        let pump = if clutch { turbine } else { pump };
+        f.oil = (f.oil + ((pump * (f.eng - shaft)).max(0.0) / (9000.0 * p.cool) - (f.oil - 85.0) * (0.010 + 0.0012 * speed)) * dt).min(150.0);
         let hot = 1.0 - 0.6 * clamp((f.oil - 130.0) / 12.0, 0.0, 1.0);
         let held = if p.launch < 1.0 && !low && !back && f.gear < 5.0 { lerp(p.launch, 1.0, clamp(speed / 22.0, 0.0, 1.0)) } else { 1.0 };
         let mut te = held * hot * self.sp.torque_at(rpm) * (1.0 - p.turbo * (1.0 - (f.boost / gas.max(0.05)).min(1.0))) * gas * clamp((p.redline + 150.0 - rpm) / 150.0, 0.0, 1.0)
-            - (12.0 + 0.011 * rpm) * (1.0 - gas);
+            - p.engine_drag * (12.0 + 0.011 * rpm) * (1.0 - gas);
         if rpm < p.idle {
             te += 1.2 * (p.idle - rpm);
         }
@@ -328,7 +353,13 @@ impl Truck {
         f.load = gas;
         let out = if f.changing > 0.0 { 0.0 } else { turbine * ratio * work(turbine, shaft) };
 
-        if !back && f.shift <= 0.0 && f.changing <= 0.0 {
+        if belted {
+            // Weights and spring pull the belt to the ratio that keeps the engine at the speed that fits the pedal. Backing up it stays low
+            let after = shaft / f.belt * 30.0 / PI;
+            let want = if back { gears[0] } else { clamp(lerp(p.belt_slow, p.belt_fast, f.ped) / after.max(1.0), p.belt, gears[0]) };
+            f.belt += (want - f.belt) * 6.0 * dt;
+            f.ask = 0.0;
+        } else if !back && f.shift <= 0.0 && f.changing <= 0.0 {
             self.choose(shaft * 30.0 / PI, asked, pedal, slip);
         } else if back {
             f.ask = 0.0;
@@ -341,6 +372,7 @@ impl Truck {
         let d = &mut self.drive;
         if four {
             let diff = ((w[0].om + w[1].om) - (w[2].om + w[3].om)) / 2.0;
+            let mean = (heavy[0] + heavy[1]) / 2.0;
             let tie;
             if let Some(a) = only {
                 f.wind = 0.0;
@@ -349,11 +381,11 @@ impl Truck {
                 // as specified
                 f.wind = 0.0;
                 let max = if open { 80.0 + 0.33 * out.abs() } else { 2600.0 + 0.4 * p.mass };
-                tie = clamp(diff * 65.0 * p.wheel_i, -max, max) / 2.0;
+                tie = clamp(diff * 65.0 * mean, -max, max) / 2.0;
             } else {
                 // the game: chain and shafts of steel, which twist a little, so front and rear turn as one however the load is shared
-                f.wind += diff * 2000.0 * p.wheel_i * dt;
-                tie = f.wind + diff * 45.0 * p.wheel_i;
+                f.wind += diff * 2000.0 * mean * dt;
+                tie = f.wind + diff * 45.0 * mean;
             }
             let (front, rear) = (out * ft - tie, out * (0.5 - ft) + tie);
             *d = [front, front, rear, rear];
@@ -362,15 +394,16 @@ impl Truck {
             *d = [0.0, 0.0, out / 2.0, out / 2.0];
         }
         // Axle differentials: locked, open, or open with a braked spinning wheel
-        let which = if yes(f.locks) { self.sp.lockers[f.locks as usize - 1] } else { 0 };
+        let which = p.spool as u8 | if yes(f.locks) { self.sp.lockers[f.locks as usize - 1] } else { 0 };
         for (a, &snapped) in broken.iter().enumerate() {
             let (i, j) = (a * 2, a * 2 + 1);
             let (one, two) = (w[i].om, w[j].om);
             let diff = one - two;
-            let over = diff.abs() * p.r;
+            let r = self.sp.tyres[a].r;
+            let over = diff.abs() * r;
             let locked = which & (1 << a) != 0;
-            let most = if locked { 1.5 * p.mass * p.r / 0.42 } else { 140.0 };
-            let t = clamp(diff * if locked { 80.0 * p.wheel_i } else { 14.0 }, -most, most);
+            let most = if locked { 1.5 * p.mass * r / 0.42 } else { 140.0 };
+            let t = clamp(diff * if locked { 80.0 * heavy[a] } else { 14.0 }, -most, most);
             let nip =
                 if !locked && yes(p.atrac) && low && asked > 0.0 && over > 1.3 { clamp((over - 1.3) * 900.0, 0.0, if a == 1 { 1500.0 } else { 1000.0 }) * sign(diff) } else { 0.0 };
             // the faster wheel is braked, its partner gets 80% of that
@@ -410,6 +443,10 @@ impl Truck {
                 to = gear + 1;
             } else if gear > 1 && lower < up * 0.78 {
                 to = gear - 1;
+                // Whoever works a clutch goes straight to the gear that fits, or the engine dies on the way down
+                while p.clutch > 0.0 && to > 1 && sh * gears[to - 2] / gears[gear - 1] < up * 0.78 {
+                    to -= 1;
+                }
             }
         }
         let f = &mut self.st.f;
@@ -426,11 +463,12 @@ impl Truck {
     // ---------- The ground's grip under one tyre ----------
 
     pub fn mu(&self, g: &mut impl Surface, s: f64, l: f64) -> f64 {
-        self.skin(g, s, l).mu
+        self.skin(1, g, s, l).mu
     }
-    fn skin(&self, g: &mut impl Surface, s: f64, l: f64) -> Skin {
-        let p = &self.sp.p;
-        let psi = self.st.f.psi;
+    /// For a tyre of axle `a`.
+    fn skin(&self, a: usize, g: &mut impl Surface, s: f64, l: f64) -> Skin {
+        let p: &Tyre = &self.sp.tyres[a];
+        let psi = self.st.f.psi * p.air;
         let low = (35.0 / psi - 1.0).max(0.0);
         if let Some(mu) = g.pad(s, l) {
             return Skin {
@@ -446,6 +484,7 @@ impl Truck {
                 rock: 0.0,
                 water: false,
                 pad: true,
+                cold: false,
             };
         }
         let soft = clamp(1.0 - psi / 35.0, -0.2, 0.85);
@@ -483,6 +522,7 @@ impl Truck {
                 rock,
                 water,
                 pad: false,
+                cold: true,
             };
         }
         Skin {
@@ -498,6 +538,7 @@ impl Truck {
             rock,
             water,
             pad: false,
+            cold: cold > 0.0,
         }
     }
 
@@ -506,7 +547,7 @@ impl Truck {
     #[allow(clippy::too_many_lines)]
     fn slice<S: Surface>(&mut self, dt: f64, side: f64, ground: &mut S, mut loose: Option<&mut Loose>) {
         self.power(dt);
-        let p = self.sp.p;
+        let p: Whole = self.sp.p;
         let planar = yes(self.st.f.planar);
         let f0 = self.st.f; // the frame as it was when this slice began
         let broken = self.st.broken.map(yes);
@@ -514,11 +555,9 @@ impl Truck {
         let (wp, wr) = (f0.wp, f0.wr);
         let speed = f0.v.abs();
         let (gf, g0) = (-G * sp, -G * cp);
-        let kz = self.sp.stiffness(f0.psi);
-        let kb = p.bristle * (0.55 + 0.45 * clamp(f0.psi / 35.0, 0.2, 1.1));
-        let pressure = (f0.psi + WALL_PSI) * PSI;
-        let hw = 0.62 * p.foot / 2000.0;
         let across = side + f0.slide;
+        // Dampers and stops, frame and housings of a heavy truck are stronger
+        let (most_pull, stout) = ((2.5 * p.sprung).max(9000.0), (p.mass / 3000.0).max(1.0));
         self.st.f.road_was = f0.road;
         let mut road = 0.0;
         // Sums: along the truck, up on the frame, across; twist in pitch and roll. m12, m22 build the pitch and forward equation
@@ -530,9 +569,15 @@ impl Truck {
         for a in 0..2 {
             let ax = self.st.axles[a];
             let e: End = self.sp.ends[a];
+            let tyre: Tyre = self.sp.tyres[a];
+            let psi = f0.psi * tyre.air;
+            let kz = tyre.stiffness(psi);
+            let kb = tyre.bristle * (0.55 + 0.45 * clamp(psi / 35.0, 0.2, 1.1));
+            let pressure = (psi + WALL_PSI) * PSI;
+            let hw = 0.62 * tyre.foot / 2000.0;
             let xa = if a == 1 { -p.lr_s } else { p.lf_s };
             let live = !yes(e.ifs);
-            let zc = p.axle_y - p.cg_s + ax.d;
+            let zc = tyre.axle_y - p.cg_s + ax.d;
             let sway = (if a == 0 && yes(f0.bar_open) { 0.0 } else { e.sway }) * ax.t / (2.0 * e.base);
             let lean = if live { f0.roll + ax.t } else { f0.roll };
             let (cl, sl) = (cos(lean), sin(lean));
@@ -540,14 +585,14 @@ impl Truck {
             let (mut lift, mut bend) = (0.0, 0.0);
             for k in [-1.0, 1.0] {
                 let (x, v) = (ax.d + k * e.base * ax.t, ax.v + k * e.base * ax.w);
-                let mut f = (e.spring * (e.rest + x)).max(0.0) + (if v > 0.0 { e.bump * if x > 0.55 * e.up { 1.8 } else { 1.0 } } else { e.rebound }) * v;
+                let mut f = e.push(x) + (if v > 0.0 { e.bump * if x > 0.55 * e.up { 1.8 } else { 1.0 } } else { e.rebound }) * v;
                 if x > e.up {
                     f += e.stop * (x - e.up) + 5000.0 * v.max(0.0);
                 }
                 if x < -e.down {
                     f += 0.6 * e.stop * (x + e.down) + 3000.0 * v;
                 }
-                f = clamp(f, -9000.0, 70000.0) + k * sway;
+                f = clamp(f, -most_pull, 70000.0) + k * sway;
                 lift += f;
                 bend += k * e.base * f;
             }
@@ -567,8 +612,8 @@ impl Truck {
                 let vs = f0.vs - wp * (o.y - f0.y) - sp * dz;
                 let vy = f0.vy + wp * (o.s - f0.s) + cp * dz;
                 // Two strips of feelers. Where the ground really touches lies between them, where its slope matches the curve of the tyre
-                let touch = &self.sp.touch;
-                let rim = &self.sp.rim;
+                let touch = &self.sp.touch[a];
+                let rim = &self.sp.rim[a];
                 let n = touch.len();
                 let g5 = &mut self.g5;
                 let junk = loose.as_deref().filter(|q| q.near(o.s));
@@ -607,7 +652,7 @@ impl Truck {
                             let (lo, up) = (j.saturating_sub(1), (j + 1).min(n - 1));
                             let q = (g5[up] - g5[lo]) / (touch[up] - touch[lo]);
                             sum += d;
-                            at += d * clamp(p.r * q / sqrt(1.0 + q * q), (touch[j] + touch[lo]) / 2.0, (touch[j] + touch[up]) / 2.0);
+                            at += d * clamp(tyre.r * q / sqrt(1.0 + q * q), (touch[j] + touch[lo]) / 2.0, (touch[j] + touch[up]) / 2.0);
                         }
                     }
                     (gap[m], lev[m], two[m]) = (best, level, best.max(0.0));
@@ -618,8 +663,8 @@ impl Truck {
                 o.on = flag(on);
                 o.pen = pen;
                 let (mut load, mut fx, mut fs, mut fy) = (0.0, 0.0, 0.0, 0.0);
-                let reach = p.r - pen;
-                let mut srf = self.skin(ground, o.s, o.l);
+                let reach = tyre.r - pen;
+                let mut srf = self.skin(a, ground, o.s, o.l);
                 if on_junk && srf.keep < 0.8 {
                     // a bare stone in the snow
                     (srf.mu, srf.keep, srf.fade, srf.over) = (0.5, 0.84, 0.16, 3.5);
@@ -627,7 +672,7 @@ impl Truck {
                 (o.wet, o.rock, o.water) = (srf.wet, srf.rock, flag(srf.water));
                 if on {
                     down += 1.0;
-                    let c = clamp(at / sum / p.r, -0.84, 0.84);
+                    let c = clamp(at / sum / tyre.r, -0.84, 0.84);
                     let g1 = c / sqrt(1.0 - c * c);
                     o.slope = g1;
                     let most = if gap[0].min(gap[1]) > -0.07 { 1.9 } else { 0.35 };
@@ -636,27 +681,29 @@ impl Truck {
                     // A leaning tyre rolls onto its shoulder, so it touches square to the ground and not in the plane of the wheel
                     let vc = vy + reach * shelf_sin * if live { wr + ax.w } else { wr };
                     let vn = (vc - g1 * vs - g2 * across) * ny;
-                    load = clamp(kz * pen * ny + (if hard > 0.8 * p.wall { 700000.0 * (hard - 0.8 * p.wall) } else { 0.0 }) - p.tyre_c * vn, 0.0, 20.0 * p.mass);
+                    load = clamp(kz * pen * ny + (if hard > 0.8 * tyre.wall { 700000.0 * (hard - 0.8 * tyre.wall) } else { 0.0 }) - tyre.tyre_c * vn, 0.0, 20.0 * p.mass);
                     let n = load;
                     let tx = 1.0 / sqrt(1.0 + g1 * g1);
                     let ty = g1 * tx;
                     let vt = vs * tx + vc * ty;
-                    let slip = o.om * p.r - vt;
+                    let slip = o.om * tyre.r - vt;
                     o.slip = slip;
                     // Bristles bend with slip and are renewed as the tread rolls through the patch
-                    let turns = (o.om * p.r).abs();
-                    o.z += (slip - o.z * turns / p.relax) * dt;
-                    fx = kb * clamp(n / 5000.0, 0.15, 1.6) * o.z + p.bristle_c * slip * clamp(n / 5000.0, 0.0, 1.0);
-                    let mut mu = (srf.mu * (srf.keep + srf.fade * exp(-sq(slip / srf.over))) * (1.06 - 0.06 * n / 5000.0)).max(0.4 * srf.mu);
+                    let turns = (o.om * tyre.r).abs();
+                    o.z += (slip - o.z * turns / tyre.relax) * dt;
+                    fx = kb * clamp(n / tyre.bears, 0.15, 1.6) * o.z + tyre.bristle_c * slip * clamp(n / tyre.bears, 0.0, 1.0);
+                    let mut mu = (srf.mu * (srf.keep + srf.fade * exp(-sq(slip / srf.over))) * (1.06 - 0.06 * n / tyre.bears)).max(0.4 * srf.mu);
                     // Deep mud, sand and fresh snow: the soil decides, see soil.rs
                     let soft = !srf.pad && !yes(srf.rock) && !srf.water && !on_junk;
                     let bed = if planar && n > 1.0 && soft { ground.bed(o.s) } else { None };
                     let share = bed.map_or(0.0, |b| b.share);
-                    let tread = Print { b: p.foot / 1000.0, r: p.r, p: pressure };
+                    let tread = Print { b: tyre.foot / 1000.0, r: tyre.r, p: pressure };
                     let under = bed.map(|b| (b.soil, soil::sink(&b.soil, tread, n, slip / turns.max(vt.abs()).max(0.25), b.depth)));
                     if let Some((earth, u)) = &under {
                         o.shear = clamp(o.shear + (slip - o.shear * turns / u.length) * dt, -0.4, 0.4);
-                        mu = lerp(mu, soil::push(earth, tread, n, u, o.shear) / n * srf.tread, share);
+                        // Paddles bite in dry sand, which is neither wet nor cold
+                        let bite = if yes(tyre.tread) && srf.wet == 0.0 && !srf.cold { tyre.tread_sand } else { srf.tread };
+                        mu = lerp(mu, soil::push(earth, tread, n, u, o.shear) / n * bite, share);
                     } else {
                         o.shear = 0.0;
                     }
@@ -678,8 +725,8 @@ impl Truck {
                     let mut drag = 0.0;
                     o.sunk = 0.0;
                     if soft {
-                        let wide = p.foot / 2000.0;
-                        let q = pressure.min(n / (p.foot / 1000.0 * 0.22));
+                        let wide = tyre.foot / 2000.0;
+                        let q = pressure.min(n / (tyre.foot / 1000.0 * 0.22));
                         let give = lerp(1.0 / 4.5e7, 1.0 / 1.35e6, srf.wet.max(srf.soft)) + srf.loose * 6e-8;
                         let dig = slip.abs().min(5.0) * (0.0012 + 0.10 * srf.loose + 0.045 * srf.wet) * 0.6;
                         let want = (q * give + dig).min(0.012 + 0.28 * srf.loose + 0.27 * srf.wet);
@@ -737,26 +784,26 @@ impl Truck {
                 }
 
                 // Wheel spin: what the engine gives, less what the road takes, then the brakes
-                let gain = |om: f64| (drive - fx * p.r - if on { 0.0 } else { 0.4 * om }) / p.wheel_i * dt;
+                let gain = |om: f64| (drive - fx * tyre.r - if on { 0.0 } else { 0.4 * om }) / tyre.wheel_i * dt;
                 o.om += gain(o.om);
                 let mut br = (if f0.dir < 0.0 { f0.gas } else { f0.stop }) * e.brakes;
                 if speed > 3.0 && on {
-                    br *= clamp(1.0 - (1.0 - (o.om * p.r).abs() / speed - 0.07) / 0.09, 0.1, 1.0);
+                    br *= clamp(1.0 - (1.0 - (o.om * tyre.r).abs() / speed - 0.07) / 0.09, 0.1, 1.0);
                 }
                 if self.hand && a == 1 {
-                    br = br.max(3400.0);
+                    br = br.max(3400.0 * p.park);
                 }
                 if self.pad_gas <= 0.0 && self.pad_brake <= 0.0 && speed < 0.4 {
-                    br = br.max(700.0);
+                    br = br.max(700.0 * p.park);
                 }
                 let before = o.om - gain(o.om);
-                let (lose, was) = (br / p.wheel_i * dt, o.om);
+                let (lose, was) = (br / tyre.wheel_i * dt, o.om);
                 o.om = if o.om.abs() <= lose { 0.0 } else { o.om - sign(o.om) * lose };
                 o.spin += o.om * dt;
                 if (a == 1 || f0.range != 0.0) && !(broken[a] && broken[0] != broken[1]) {
-                    road += drive - (o.om - before) / dt * p.wheel_i;
+                    road += drive - (o.om - before) / dt * tyre.wheel_i;
                 }
-                tp += drive - (was - o.om) / dt * p.wheel_i; // turning effort lifts the nose, braking drops it
+                tp += drive - (was - o.om) / dt * tyre.wheel_i; // turning effort lifts the nose, braking drops it
                 self.st.wheels[i] = o;
             }
             let tyres_up = up_sum; // the housing's own weight on the ground is no blow to the shafts
@@ -778,7 +825,7 @@ impl Truck {
                     let vs = f0.vs - wp * (y - f0.y) - sp * dz;
                     let vy = f0.vy + wp * (s - f0.s) + cp * dz;
                     let (vn, vt) = (vs * nx + vy * ny, vs * ny - vy * nx);
-                    let n = clamp(BODY_SPRING * deep * ny - BODY_DAMP * vn, 0.0, 150000.0);
+                    let n = stout * clamp(BODY_SPRING * deep * ny - BODY_DAMP * vn, 0.0, 150000.0);
                     let rub = -lerp(BODY_RUB, BODY_RUB_WET, ground.wet(s)) * n * clamp(vt * 5.0, -1.0, 1.0);
                     let (fs, fy) = (n * nx + rub * ny, n * ny - rub * nx);
                     let (along, up) = (fs * cp + fy * sp, -fs * sp + fy * cp);
@@ -849,7 +896,7 @@ impl Truck {
             let e = &self.sp.ends[a];
             let xa = if a == 1 { -p.lr_s } else { p.lf_s };
             let side1 = f0i[a] * sr + e.m * (g0 * sr - ar);
-            let zc = p.axle_y - p.cg_s + self.st.axles[a].d;
+            let zc = self.sp.tyres[a].axle_y - p.cg_s + self.st.axles[a].d;
             tp += (lifts[a] * cr + side1 * sr) * xa;
             tr -= side1 * zc;
         }
@@ -919,11 +966,12 @@ impl Truck {
         let share = [p.lr / (p.lf + p.lr), p.lf / (p.lf + p.lr)];
         let (mut c, mut arm) = ([0.0; 2], 0.0);
         for a in 0..2 {
-            arm += share[a] * (p.cg_s - p.axle_y - self.st.axles[a].d) * cr;
+            let o = &self.sp.tyres[a];
+            arm += share[a] * (p.cg_s - o.axle_y - self.st.axles[a].d) * cr;
             if yes(ends[a].ifs) {
-                arm += share[a] * p.r * cr;
+                arm += share[a] * o.r * cr;
             } else {
-                c[a] = share[a] * p.r * cr;
+                c[a] = share[a] * o.r * cr;
             }
         }
         let swing = arm * roll0 + c[0] * tilt[0] + c[1] * tilt[1];
@@ -937,6 +985,8 @@ impl Truck {
     /// The body's outline against the ground, on both sides. Its force is shared by the points that touch.
     fn touch_body(&mut self, [cp, sp, cr, sr]: [f64; 4], dt: f64, mut touch: bool, g: &mut impl Surface) -> Push {
         let p = &self.sp.p;
+        let feet = self.sp.tyres[0];
+        let stout = (p.mass / 3000.0).max(1.0);
         let f = &mut self.st.f;
         let mut out = Push::default();
         let mut fast = 0.0f64;
@@ -957,7 +1007,7 @@ impl Truck {
                     let bz0 = cr * b.z + e * b.w * sr;
                     let y = f.y + sp * b.x + cp * bz0;
                     let bs = f.s + cp * b.x - sp * bz0;
-                    let bl = f.line + e * b.w * cr - (b.z + p.cg_s - p.axle_y + p.r) * sr;
+                    let bl = f.line + e * b.w * cr - (b.z + p.cg_s - feet.axle_y + feet.r) * sr;
                     let raw = g.height(bs, bl) - y;
                     let d = raw - 0.15 * g.wet(bs); // soft mud only holds a body up lower down
                     b.wait[k] = if raw > -0.1 { 0 } else { floor((-raw - 0.04) / 0.02).min(12.0) as i32 };
@@ -1005,7 +1055,7 @@ impl Truck {
                 let vs = f.vs - f.wp * y - sp * dz;
                 let vy = f.vy + f.wp * xs + cp * dz;
                 let (vn, vt) = (vs * nx + vy * ny, vs * ny - vy * nx);
-                let n = clamp(BODY_SPRING * deep * ny - BODY_DAMP * vn, 0.0, 150000.0);
+                let n = stout * clamp(BODY_SPRING * deep * ny - BODY_DAMP * vn, 0.0, 150000.0);
                 let rub = -lerp(BODY_RUB, BODY_RUB_WET, g.wet(s)) * n * clamp(vt * 5.0, -1.0, 1.0);
                 let (fs, fy) = (n * nx + rub * ny, n * ny - rub * nx);
                 let (along, up) = (fs * cp + fy * sp, -fs * sp + fy * cp);

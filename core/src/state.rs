@@ -77,6 +77,8 @@ numbers!(
         /// The game itself is flat: left and right wheels meet the same ground, so nothing leans or rolls over sideways. Nose and tail can
         /// still go right over. The tests of the specification drive the same truck with this off, on ground that differs from side to side.
         planar,
+        /// Ratio of a belt drive just now, or 0.
+        belt,
     }
 );
 numbers!(Axle { d, v, t, w });

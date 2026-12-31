@@ -6,7 +6,7 @@
 use crate::ground::{Layer, PROPS, Strip, Surface};
 use crate::loose::{Loose, THING, Thing};
 use crate::soil::{self, Bed, Print, Soil};
-use crate::spec::{End, Spec, Whole};
+use crate::spec::{End, Spec, Tyre, Whole};
 use crate::state::{Axle, Frame, State, Wheel};
 use crate::truck::{Input, Truck};
 
@@ -137,7 +137,7 @@ fn give<T>(v: T) -> *mut T {
 /// Writes a text to the desk and returns its length in bytes.
 #[unsafe(no_mangle)]
 pub extern "C" fn names(which: u32) -> usize {
-    let t = [Frame::NAMES, Axle::NAMES, Wheel::NAMES, Whole::NAMES, End::NAMES][which as usize];
+    let t = [Frame::NAMES, Axle::NAMES, Wheel::NAMES, Whole::NAMES, End::NAMES, Tyre::NAMES][which as usize];
     unsafe { std::ptr::copy_nonoverlapping(t.as_ptr(), desk() as *mut u8, t.len()) };
     t.len()
 }

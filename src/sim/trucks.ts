@@ -5,11 +5,16 @@ import own from '../data/own-trucks.json';
 import housings from '../data/housings.json';
 
 export type Range = '2H' | '4H' | '4L';
-export interface AxleData { ifs?: boolean; m: number; I: number; base: number; spring: number; bump: number; rebound: number; up: number; down: number; stop: number; sway: number; shaft: number; blow: number }
+export interface AxleData { ifs?: boolean; m: number; I: number; base: number; spring: number; bump: number; rebound: number; up: number; down: number; stop: number; sway: number; shaft: number; blow: number;
+  /** The spring is a column of nitrogen this high at rest, m. */ gas?: number }
 export interface TyreData { size: string; foot: number; od: number; rim: number; road: number; trail: number; floor: number; asphalt: number; bead?: boolean;
   /** Size class in inches, where makers round the real diameter. */ inch?: number;
-  /** What the tread is good at, against an ordinary tyre: 1 is the same grip. */ tread?: Tread }
-export interface Tread { dirt: number; mud: number; rock: number; snow: number; ice: number }
+  /** What the tread is good at, against an ordinary tyre: 1 is the same grip. */ tread?: Tread;
+  /** Snow chains, worn on the frozen pass: their grip on packed snow and on ice, against an ordinary tyre. */ chains?: number[] }
+export interface Tread { dirt: number; mud: number; rock: number; snow: number; ice: number; /** Dry sand, where that differs from dirt. */ sand?: number }
+/** The wheels of one axle. */
+export interface WheelData { R: number; axleY: number; tyre: TyreData; feel?: number[]; tyreC: number; wheelI: number; bristle: number; bristleC: number; relax: number;
+  /** Load the tyre is made for, N. Without it 5,000, a car's. */ bears?: number }
 /** Springs, dampers and arms as they are seen. Each pair is front, rear. Coil and shock: [ahead of the axle, above the wheel centre] below, [ahead of the axle, height from the zero of `cg`] above.
  * Arms: [above the wheel centre, how far towards the middle of the truck, height] of the end on the frame. */
 export interface Rods { coilover?: boolean; coil: number[][]; shock: number[][]; lower: number[][]; upper: number[][] }
@@ -17,7 +22,19 @@ export interface TruckData {
   id: string; basedOn?: string; name: string; kind?: string;
   mass: number; sprung: number; I: number[]; Lf: number; Lr: number; cg: number; axleY: number; track: number; R: number; tilt: number; cda: number;
   front: AxleData; rear: AxleData; tyre: TyreData; feel?: number[];
-  tyreC: number; wheelI: number; bristle: number; bristleC: number; relax: number;
+  tyreC: number; wheelI: number; bristle: number; bristleC: number; relax: number; bears?: number;
+  /** Other wheels at the back. Without it all four are the same. */
+  rearTyre?: WheelData;
+  /** Friction clutch instead of a converter: Nm it carries, rpm where it bites and where it holds fully. */
+  clutch?: number[];
+  /** Belt drive instead of gears: tallest ratio (the lowest is the one entry of `gears`), rpm with the pedal up and on full gas. */
+  belt?: number[];
+  /** Drag of the engine and hold of the parked brakes, against an ordinary truck. */
+  drag?: number; park?: number;
+  /** Heat that gearbox oil, clutch or belt can take, against an ordinary truck. */
+  cool?: number;
+  /** Axles without a differential, or with one that is always locked. */
+  spool?: string;
   idle: number; redline: number; engineI: number; firing: number; turbo: number; stall: number; launch?: number; lockup: boolean;
   torque: number[][]; gears: number[]; reverse: number; final: number; low: number; shiftTime: number; shiftCut?: number;
   modes: Range[]; lowBelow: number; lowTime: number; centre?: number; lockers: string[]; lockLow: boolean;
@@ -34,10 +51,16 @@ export interface TruckSpec extends TruckData {
   LfS: number; LrS: number; cgS: number; back: number;
   restF: number; restR: number; Ipitch: number; Iroll: number;
   housing: (Housing | null)[];
+  /** The wheels of the front and of the rear axle. */
+  ends: [WheelSpec, WheelSpec];
+}
+export interface WheelSpec extends WheelData {
   /** Side wall height, m. */
   wall: number;
   /** Where the tread feels the ground, metres from the wheel centre. */
   touch: number[];
+  /** Its pressure against the one the driver chose. */
+  air: number;
 }
 
 export const G = 9.81;
@@ -51,18 +74,21 @@ export function torqueAt(points: number[][], rpm: number): number {
 
 const housingOf = (id: string, end: 'front' | 'rear'): Housing | null => (housings as unknown as Record<string, Partial<Record<'front' | 'rear', Housing>>>)[id]?.[end] ?? null;
 
+const wheel = (w: WheelData, road: number): WheelSpec => ({ ...w, wall: (w.tyre.od - w.tyre.rim) / 2000, touch: w.feel ?? [-0.84, -0.5, 0, 0.5, 0.84].map(k => k * w.R), air: w.tyre.road / road });
+/** The best a vehicle has for a place that asks for `need`: 4H where there is no low range, 2H where only the rear wheels drive. */
+export const fit = (modes: Range[], need: Range): Range => modes.includes(need) ? need : modes.includes('4H') ? '4H' : modes[0];
+
 export function derive(v: TruckData): TruckSpec {
   const f = v.front, r = v.rear, L = v.Lf + v.Lr, back = (f.m * v.Lf - r.m * v.Lr) / v.sprung;
   return {
     ...v, back, LfS: v.Lf + back, LrS: v.Lr - back,
-    cgS: (v.mass * v.cg - (f.m + r.m) * v.axleY) / v.sprung,
+    cgS: (v.mass * v.cg - (f.m + r.m) * v.axleY - r.m * ((v.rearTyre?.axleY ?? v.axleY) - v.axleY)) / v.sprung,
     restF: (v.mass * v.Lr / L - f.m) * G / 2 / f.spring,
     restR: (v.mass * v.Lf / L - r.m) * G / 2 / r.spring,
     Ipitch: Math.max(v.I[0] - f.m * v.Lf ** 2 - r.m * v.Lr ** 2, 0.55 * v.I[0]),
     Iroll: Math.max(v.I[2] - f.I - r.I, 0.55 * v.I[2]),
     housing: [f.ifs ? null : housingOf(v.id, 'front'), r.ifs ? null : housingOf(v.id, 'rear')],
-    wall: (v.tyre.od - v.tyre.rim) / 2000,
-    touch: v.feel ?? [-0.84, -0.5, 0, 0.5, 0.84].map(k => k * v.R)
+    ends: [wheel(v, v.tyre.road), wheel(v.rearTyre ?? v, v.tyre.road)]
   };
 }
 
