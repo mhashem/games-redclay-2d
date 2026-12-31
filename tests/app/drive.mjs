@@ -24,9 +24,11 @@ const start = async () => {
   door = new WebSocket(at); await new Promise((ok, no) => { door.onopen = ok; door.onerror = () => no(new Error('the page let nobody in')); }); door.onmessage = m => { const o = JSON.parse(m.data); page.open.get(o.id)?.(o); page.open.delete(o.id); };
   await until('the game is loaded', () => page(() => document.getElementById('go')?.textContent === 'Drive' && !document.getElementById('go').disabled || globalThis.redclay?.screen === 'pause'), 180);
 };
+/** From wherever the step before left it, to the first screen. */
+const home = async () => { await start(); if (await page(() => redclay.screen) !== 'title') await page(() => document.getElementById('phome').click()); await until('the first screen', () => page(() => redclay.screen === 'title' && !document.getElementById('go').disabled)); };
 /** A finger on the glass, on the element, `high` from its top (0 to 1), for so many ms: a real one stays for a tenth of a second or two. */
 const touch = async (q, ms = 150, high = 0.5) => { const [x, y] = await page((q, high) => { const r = document.querySelector(q).getBoundingClientRect(), k = devicePixelRatio; return [Math.round((r.left + r.width / 2) * k), Math.round((r.top + r.height * high) * k)]; }, q, high); sh(`input swipe ${x} ${y} ${x} ${y} ${ms}`); };
-const on = (what, want) => until(`screen ${want} after ${what}`, () => page(w => redclay.screen === w, want)), front = () => /redclayrun/.test(sh('dumpsys activity activities').split('\n').find(l => /ResumedActivity/.test(l)) ?? '');
+const on = (what, want) => until(`screen ${want} after ${what}`, () => page(w => redclay.screen === w, want)), front = () => sh('dumpsys window').split('\n').some(l => /mCurrentFocus/.test(l) && l.includes(PKG));
 const awake = () => { const w = sh('dumpsys window windows').split(/(?=Window #\d)/).find(q => new RegExp(`^Window #\\d+ Window\\{[^}]*${PKG}/`).test(q)) ?? ''; return /KEEP_SCREEN_ON/.test(w); };
 
 sh('wm size 540x1200'); sh('wm density 210'); // the same shape as ever, with a quarter of the dots: it paints without a graphics chip
@@ -46,13 +48,13 @@ await step('the back button pauses, goes to the first screen, then leaves withou
   const back = () => sh('input keyevent 4'); back(); await on('back', 'pause'); await wait(2500); shot('paused'); console.log(' ', await page(() => document.getElementById('ptable').textContent));  back(); await on('back', 'title'); back(); await until('away', () => !front()); const pid = sh(`pidof ${PKG}`); await start(); assert.equal(sh(`pidof ${PKG}`), pid, 'the same game, not a new one'); await on('coming back', 'title');
 });
 await step('the screen may sleep in the pause and on the first screen', async () => {
-  const flags = () => sh('dumpsys window windows').split('\n').filter(l => /Window #|fl=|KEEP_SCREEN_ON|mHoldScreen/.test(l)).map(l => l.trim().slice(0, 220)).join('\n    '); console.log('  on the first screen:', awake()); await touch('#go'); await on('Drive', 'play'); await until('on while driving', awake, 15); await touch('#pause'); await on('pause', 'pause');
+  const flags = () => sh('dumpsys window windows').split('\n').filter(l => /Window #|fl=|KEEP_SCREEN_ON|mHoldScreen/.test(l)).map(l => l.trim().slice(0, 220)).join('\n    '); await home(); console.log('  on the first screen:', awake()); await touch('#go'); await on('Drive', 'play'); await until('on while driving', awake, 15); await touch('#pause'); await on('pause', 'pause');
   await until('off in the pause', () => !awake(), 20).catch(async e => { console.log('  asked for:', await page(async () => { await Capacitor.Plugins.Phone.awake({ on: false }); return 'off, once more'; }), awake(), '\n    ' + flags()); throw e; }); await touch('#phome'); await on('Trucks', 'title');
 });
-await step('a call in the middle of the drive pauses it', async () => { await touch('#go'); await on('Drive', 'play'); sh('input keyevent 3'); await until('away', () => !front()); await start(); await on('coming back', 'pause'); await touch('#phome'); await on('Trucks', 'title'); });
+await step('a call in the middle of the drive pauses it', async () => { await home(); await touch('#go'); await on('Drive', 'play'); sh('input keyevent 3'); await until('away', () => !front()); await start(); await on('coming back', 'pause'); await touch('#phome'); await on('Trucks', 'title'); });
 await step('a hot phone paints fewer dots until it has cooled down', async () => { const dots = () => page(() => document.getElementById('view').width); await until('ready', () => page(() => !document.getElementById('go').disabled)); const cool = await dots(); sh('cmd thermalservice override-status 3'); await until('fewer dots', async () => await dots() < cool, 30); sh('cmd thermalservice reset'); await until('as before', async () => await dots() === cool, 30); });
 await step('results outlive the browser inside the app', async () => {
-  await touch('[data-c=desert]'); await until('desert', () => page(() => document.querySelector('[data-c=desert]').getAttribute('aria-pressed') === 'true')); await wait(1500); sh(`am force-stop ${PKG}`); sh(`run-as ${PKG} rm -rf app_webview`); await start(); assert.equal(await page(() => document.querySelector('[data-c=desert]').getAttribute('aria-pressed')), 'true');
+  await home(); await touch('[data-c=desert]'); await until('desert', () => page(() => document.querySelector('[data-c=desert]').getAttribute('aria-pressed') === 'true')); await wait(1500); sh(`am force-stop ${PKG}`); sh(`run-as ${PKG} rm -rf app_webview`); await start(); assert.equal(await page(() => document.querySelector('[data-c=desert]').getAttribute('aria-pressed')), 'true');
 });
 await step('nothing crashed', async () => { assert(!sh('logcat -d -b crash').includes(PKG)); });
 door.close(); if (bad) { console.log(`${bad} steps failed.`); process.exit(1); } console.log('The app works.'); process.exit(0);
