@@ -96,7 +96,7 @@ async function boot(): Promise<void> {
   void title(); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.sleep(true); } else sound.sleep(false); }); // from the start: a tap while it loads already wakes the sound
   try {
     Assets.setPreferences({ preferWorkers: false }); const app = new Application(); await app.init({ canvas: $('view') as HTMLCanvasElement, resizeTo: window, preference: 'webgl', antialias: true, autoDensity: true, resolution: Math.min(devicePixelRatio || 1, 2), background: 0x9fb49a, autoStart: false, sharedTicker: false, powerPreference: 'high-performance' });
-    scene = new Scene(app); scene.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; hud = new Hud(); const go = $('go'); await Promise.all([scene.load(p => { if (!broken) go.textContent = `Loading ${Math.round(p * 100)}%`; }), document.fonts.load('700 20px "Saira Condensed"').catch(() => [])]);
+    scene = new Scene(app); scene.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; hud = new Hud(); scene.load(); await document.fonts.load('700 20px "Saira Condensed"').catch(() => []);
     ready = true; await title(); const fit = () => { app.resize(); layout(); }; addEventListener('resize', fit); addEventListener('orientationchange', fit); addEventListener('pagehide', pause); requestAnimationFrame(frame);
   } catch (e) { failed(e); }
 }

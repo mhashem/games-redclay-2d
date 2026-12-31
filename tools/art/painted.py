@@ -3,6 +3,7 @@ A folder of drawings holds vehicles.json and <id>.svg or <id>/<id>.svg, with the
 (frame, main-paint, trim), wheel-rear and wheel-front, and a gradient called paint. vehicles.json gives, in pixels from the top left, the hub,
 the diameter of the tyre, the upper end of the spring (shockTop) and the pivot of the arms (linkMount or armMount) of each axle. A spring may
 also be drawn at full length, as a hidden layer extended-shock-rear that ends at extendedBase, and it may end at shockBase instead of the hub.
+tail is the middle of the rear lamp, where that is not in the truck's own data; closed says that the wheel arches are dark inside.
 Where everything belongs goes into src/data/painted.json, in metres from the middle between the wheels, heights from the front wheel's centre.
 The paints are those of the truck in src/data. A changed drawing needs nothing else than this; a vehicle listed in painted.json is drawn this way.
 Needs rsvg-convert and the font DejaVu Sans Bold. Usage: python3 tools/art/painted.py [folder] [names]"""
@@ -40,6 +41,7 @@ for id, v in listed.items():
         x, y = place((box[0] / scale, box[1] / scale)); return [x, y, round(im.width / scale / per, 4), round(im.height / scale / per, 4)]
     k = BODY / per; mine = out[id] = {'body': None, 'wheel': [], 'axle': [], 'spring': [], 'hub': [], 'link': [], 'mount': [], 'foot': [], 'drawn': []}
     if v.get('closed'): mine['closed'] = True
+    if 'tail' in v: mine['tail'] = place(v['tail'])
     for i, colour in enumerate(paints[id]): mine['body'] = save(draw(painted(only(svg, 'body'), colour), k), f'body{i}', k)
     size = [e.get('diameter', v.get('tyreDiameter')) for _, e in ends]
     for i, (end, e) in enumerate(ends):

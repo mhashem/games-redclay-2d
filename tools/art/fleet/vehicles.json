@@ -1,0 +1,414 @@
+{
+ "pixelsPerMetre": 400,
+ "vehicles": [
+  {
+   "id": "ridge",
+   "name": "Ridge 2.4T",
+   "canvas": [
+    2395,
+    933
+   ],
+   "wheelbase": 1340,
+   "tyreDiameter": 322,
+   "paint": "#b7402b",
+   "ground": 853,
+   "rear": {
+    "hub": [
+     568,
+     692
+    ],
+    "armMount": [
+     888,
+     644
+    ],
+    "shockTop": [
+     632,
+     480
+    ],
+    "shockBase": [
+     568,
+     676
+    ],
+    "extendedBase": [
+     568,
+     732
+    ]
+   },
+   "front": {
+    "hub": [
+     1908,
+     692
+    ],
+    "armMount": [
+     1688,
+     644
+    ],
+    "shockTop": [
+     1872,
+     480
+    ],
+    "shockBase": [
+     1908,
+     676
+    ],
+    "extendedBase": [
+     1908,
+     716
+    ]
+   },
+   "gamePaints": [
+    "#7d2f1d",
+    "#6f7462",
+    "#c9c6bb",
+    "#23323d"
+   ],
+   "tail": [
+    113,
+    485
+   ],
+   "closed": true
+  },
+  {
+   "id": "atlas",
+   "name": "Atlas 3.5TT Portal",
+   "canvas": [
+    2204,
+    1170
+   ],
+   "wheelbase": 1140,
+   "tyreDiameter": 371,
+   "paint": "#e6ddc0",
+   "ground": 1089.5,
+   "rear": {
+    "hub": [
+     580,
+     904
+    ],
+    "armMount": [
+     900,
+     856
+    ],
+    "shockTop": [
+     644,
+     652
+    ],
+    "shockBase": [
+     580,
+     888
+    ],
+    "extendedBase": [
+     580,
+     964
+    ]
+   },
+   "front": {
+    "hub": [
+     1720,
+     904
+    ],
+    "armMount": [
+     1500,
+     856
+    ],
+    "shockTop": [
+     1684,
+     652
+    ],
+    "shockBase": [
+     1720,
+     888
+    ],
+    "extendedBase": [
+     1720,
+     940
+    ]
+   },
+   "gamePaints": [
+    "#c8c2b0",
+    "#4a5240",
+    "#1d1f21",
+    "#7a1f1a"
+   ],
+   "tail": [
+    145,
+    633
+   ],
+   "closed": true
+  },
+  {
+   "id": "mesa",
+   "name": "Mesa 4.0 Crawler",
+   "canvas": [
+    2160,
+    1190
+   ],
+   "wheelbase": 1219,
+   "tyreDiameter": 403,
+   "paint": "#87a5aa",
+   "ground": 1109.5,
+   "rear": {
+    "hub": [
+     484,
+     908
+    ],
+    "armMount": [
+     804,
+     860
+    ],
+    "shockTop": [
+     548,
+     636
+    ],
+    "shockBase": [
+     484,
+     892
+    ],
+    "extendedBase": [
+     484,
+     980
+    ]
+   },
+   "front": {
+    "hub": [
+     1703,
+     908
+    ],
+    "armMount": [
+     1383,
+     860
+    ],
+    "shockTop": [
+     1639,
+     636
+    ],
+    "shockBase": [
+     1703,
+     892
+    ],
+    "extendedBase": [
+     1703,
+     980
+    ]
+   },
+   "gamePaints": [
+    "#8c8f86",
+    "#b9a26c",
+    "#23343a",
+    "#a8421f"
+   ],
+   "tail": [
+    145,
+    625
+   ],
+   "closed": true
+  },
+  {
+   "id": "clay",
+   "name": "Clay Classic",
+   "canvas": [
+    1983,
+    1316
+   ],
+   "wheelbase": 1120,
+   "tyreDiameter": 368,
+   "paint": "#eea31c",
+   "ground": 1236,
+   "rear": {
+    "hub": [
+     436,
+     1052
+    ],
+    "armMount": [
+     756,
+     1004
+    ],
+    "shockTop": [
+     500,
+     796
+    ],
+    "shockBase": [
+     436,
+     1036
+    ],
+    "extendedBase": [
+     436,
+     1112
+    ]
+   },
+   "front": {
+    "hub": [
+     1556,
+     1052
+    ],
+    "armMount": [
+     1236,
+     1004
+    ],
+    "shockTop": [
+     1492,
+     796
+    ],
+    "shockBase": [
+     1556,
+     1036
+    ],
+    "extendedBase": [
+     1556,
+     1112
+    ]
+   },
+   "gamePaints": [
+    "#d08a10",
+    "#3f5a3a",
+    "#c9c2ac",
+    "#5d1f18"
+   ],
+   "tail": [
+    129,
+    777
+   ],
+   "closed": true
+  },
+  {
+   "id": "clash",
+   "name": "Clash Monster",
+   "canvas": [
+    2094,
+    919
+   ],
+   "wheelbase": 1203,
+   "tyreDiameter": 350,
+   "paint": "#74a58a",
+   "ground": 839,
+   "rear": {
+    "hub": [
+     524,
+     664
+    ],
+    "armMount": [
+     804,
+     616
+    ],
+    "shockTop": [
+     544,
+     396
+    ],
+    "shockBase": [
+     524,
+     648
+    ],
+    "extendedBase": [
+     524,
+     698
+    ]
+   },
+   "front": {
+    "hub": [
+     1727,
+     664
+    ],
+    "armMount": [
+     1463,
+     616
+    ],
+    "shockTop": [
+     1691,
+     400
+    ],
+    "shockBase": [
+     1727,
+     648
+    ],
+    "extendedBase": [
+     1727,
+     700
+    ]
+   },
+   "gamePaints": [
+    "#8ca395",
+    "#e4e4e0",
+    "#dfa400",
+    "#5b5f60",
+    "#c9500f",
+    "#4c5638",
+    "#a3161a",
+    "#141516"
+   ],
+   "tail": [
+    241,
+    457
+   ],
+   "closed": true
+  },
+  {
+   "id": "clashcage",
+   "name": "Clash Monster Caged",
+   "canvas": [
+    1919,
+    949
+   ],
+   "wheelbase": 1203,
+   "tyreDiameter": 401,
+   "paint": "#ffad19",
+   "ground": 868.5,
+   "rear": {
+    "hub": [
+     388,
+     668
+    ],
+    "armMount": [
+     808,
+     620
+    ],
+    "shockTop": [
+     456,
+     348
+    ],
+    "shockBase": [
+     388,
+     652
+    ],
+    "extendedBase": [
+     388,
+     714
+    ]
+   },
+   "front": {
+    "hub": [
+     1591,
+     668
+    ],
+    "armMount": [
+     1183,
+     620
+    ],
+    "shockTop": [
+     1531,
+     336
+    ],
+    "shockBase": [
+     1591,
+     652
+    ],
+    "extendedBase": [
+     1591,
+     714
+    ]
+   },
+   "gamePaints": [
+    "#dfa400",
+    "#8ca395",
+    "#e4e4e0",
+    "#5b5f60",
+    "#c9500f",
+    "#4c5638",
+    "#a3161a",
+    "#141516"
+   ],
+   "tail": [
+    101,
+    425
+   ]
+  }
+ ]
+}
