@@ -1,3 +1,5 @@
+<p align="center"><img src="store/logo-480.png" width="260" alt="Red Clay Run logo: a green 4x4 climbing red rock"></p>
+
 # Red Clay Run 2D
 
 A side-view off-road simulator for phone and desktop. Crawl one of six trucks through the jungle, over dunes, across a frozen pass or up a red canyon with the right range, speed and tyre pressure, or race 2.4 km of red dirt against the clock.
