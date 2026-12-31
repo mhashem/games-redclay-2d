@@ -188,6 +188,11 @@ const inApp = (page: Page, saved: object | null, buzzes = true) => page.addInitS
 }, [saved, buzzes] as const);
 const app = <T>(page: Page, f: string): Promise<T> => page.evaluate(`(app => ${f})(window.app)`);
 
+test('on a screen that shows 30 pictures a second whatever the game does, the picture ends the drive as sharp as it began', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone'); await open(page, { course: 'trail', truck: 0 }); await page.click('#go');
+  expect(await page.evaluate(() => { const { pace } = window.redclay as unknown as { pace: { frame(ms: number): boolean; level: number } }; const seen: number[] = []; for (let i = 0; i < 1500; i++) if (pace.frame(33.3)) seen.push(pace.level); return seen; })).toEqual([1, 2, 3, 0]);
+});
+
 test('in the app a player keeps the results, feels the truck, leaves with the back button, and the screen stays on only while driving', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone'); await inApp(page, { course: 'canyon', truck: 1, 'canyon:atlas': { stars: 2, time: 300, tows: 1, splits: [] } }); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await drawing(page, false);
   await expect(page.locator('[data-c=canyon]')).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('#goal')).toContainText('2 of 3 stars'); await page.click('#go'); expect(await app(page, "app.calls.filter(c => c[0] === 'awake').at(-1)")).toEqual(['awake', { on: true }]);
