@@ -29,12 +29,12 @@ describe('against road tests', () => {
 
 describe('driving on the road', () => {
   test('in every gear the truck goes as fast as its published ratios say', () => {
-    for (const P of TRUCKS) {
-      const t = run(new Truck(P, asphalt(), 0), {}, 1); t.setRange('4H'); let worst = 0;
+    for (const P of TRUCKS.filter(P => !P.belt)) { // a belt has no gears, see tests/seven.test.ts
+      const t = run(new Truck(P, asphalt(), 0), {}, 1), R = (P.rearTyre ?? P).R; t.setRange('4H'); let worst = 0;
       for (let g = 1; g <= P.gears.length; g++) {
         let n = 0; while (t.gear < g && n++ < 120 * 60) { if (t.shift <= 0 && t.rpm > (g > 5 ? 2200 : 3000)) t.askGear(1); t.step(input({ manual: true, gas: 1 })); }
         expect(t.gear, `${P.id} reaches gear ${g}`).toBe(g); run(t, { manual: true, gas: 0.35 }, 1.2); expect(t.gear).toBe(g);
-        const road = t.v / P.R * P.gears[g - 1] * P.final; worst = Math.max(worst, Math.abs(t.shaft / road - 1));
+        const road = t.v / R * P.gears[g - 1] * P.final; worst = Math.max(worst, Math.abs(t.shaft / road - 1));
       }
       say(P.id, P.gears.length, 'gears, largest gap between gearbox and road', (worst * 100).toFixed(2), '%'); expect(worst).toBeLessThan(0.02);
     }

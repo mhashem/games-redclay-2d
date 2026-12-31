@@ -77,4 +77,4 @@ describe('what the parts do on the trail', () => {
   });
 });
 
-test('new trucks stand behind the first four, so the choice and the colours an old player saved still fit', () => { expect(TRUCKS.map(t => t.id)).toEqual(['ridge', 'atlas', 'mesa', 'clay', 'clash', 'clashcage']); });
+test('new trucks stand behind the first four, so the choice and the colours an old player saved still fit', () => { expect(TRUCKS.slice(0, 6).map(t => t.id)).toEqual(['ridge', 'atlas', 'mesa', 'clay', 'clash', 'clashcage']); });
