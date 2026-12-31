@@ -70,7 +70,7 @@ describe('drives for the tests in Rust', () => {
       if (i === 5000) { g.heal(); o.reset(); t.repair(); t.place(g.course.obs[3].s); } if (i === 6200) t.y += 3; // and dropped once
       o.wake(t.s); t.step(way(t, i)); t.events.length = 0; o.step();
     }
-    g.heal(); g.heal(); g.press(300, 0, 0, 0.1, 1, 0.6); g.press(300, 0, 0, 0.02, 1); g.print(300); g.print(1e5); expect(g.version).toBeGreaterThan(0); for (let what = 0; what < 12; what++) for (const s of [-60, 200, 300, 500]) raw_ask(g.handle, what, s); t.mu(200); keep(`${name}-${id}`);
+    g.heal(); g.heal(); g.press(-5, 0, 0, 0.1, 1); g.press(300, 0, 0, 0.1, 1, 0.6); g.press(300, 0, 0, 0.02, 1); g.print(300); g.print(1e5); expect(g.version).toBeGreaterThan(0); for (let what = 0; what < 12; what++) for (const s of [-60, 200, 300, 500]) raw_ask(g.handle, what, s); t.mu(200); keep(`${name}-${id}`);
   });
   test.each([['trail', 'ridge', 3], ['race', 'clay', 16]] as const)('%s with %s, four wheels wide as in the specification', (name, id, v) => {
     const g = new sim.wide.Wide(name), t = new sim.Truck(sim.spec(id), g, g.course.START), o = new sim.Loose(g), way = busy(v); t.loose = o;
