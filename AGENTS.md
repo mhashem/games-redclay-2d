@@ -9,7 +9,7 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 - Every line of `src/sim` and `src/view` runs in a test: `npm run cover` and `npm run cover:ui` hold that, and CI asks for it.
 - `docs/SANITY.md`: whole games before a release. They run on a pull request into `release` or `release/...`, or by hand, never on ordinary pull requests.
 - `docs/DEPLOY.md`: `main` deploys a free draft, a release branch deploys the live site and costs credits.
-- Never merge or push to a release branch unless the owner asks for that deploy in so many words. Test first, report, then wait. One yes is one deploy.
+- **Nothing goes to Netlify unless the owner asks for it in so many words.** That means no merge or push to a release branch (the live site, costs credits), and none to `main` either, since that deploys a draft. Finish the work on its branch, get every check green, report, then wait. One yes is one deploy.
 - A new behaviour comes with a test written as a user story: "a player who rushes the steps damages an axle".
 
 ## Rules of the code
