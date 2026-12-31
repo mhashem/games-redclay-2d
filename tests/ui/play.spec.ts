@@ -188,6 +188,14 @@ const inApp = (page: Page, saved: object | null, buzzes = true) => page.addInitS
 }, [saved, buzzes] as const);
 const app = <T>(page: Page, f: string): Promise<T> => page.evaluate(`(app => ${f})(window.app)`);
 
+test('a busy phone that sends no click still starts the drive; a phone that sends one starts it once; a finger that slides away starts nothing', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone'); await open(page, { course: 'trail', truck: 0 });
+  const finger = (q: string, ends: [string, number][], id = 7) => page.evaluate(([q, ends, id]) => { const el = document.querySelector(q)!, r = el.getBoundingClientRect(); let at: Element = el; for (const [type, dx] of ends) { const x = r.left + r.width / 2 + dx, y = r.top + r.height / 2; if (type === 'click') at = document.elementFromPoint(x, y)!; at.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType: 'touch', clientX: x, clientY: y })); } return window.redclay.screen; }, [q, ends, id] as const);
+  expect(await finger('#go', [['pointerdown', 0], ['pointerup', 400]]), 'slid away').toBe('title'); expect(await finger('#go', [['pointerdown', 0], ['pointercancel', 0], ['pointerup', 0]]), 'the page scrolled').toBe('title'); expect(await finger('#go', [['pointerdown', 0], ['pointerup', 0]])).toBe('play');
+  await page.evaluate(() => { window.redclay.game.phase = 'drive'; }); await page.click('#pause'); const truck = await page.evaluate(() => JSON.parse(localStorage.getItem('red-clay-run-2d')!).truck as number); expect(await finger('#phome', [['pointerdown', 0], ['pointerup', 0], ['click', 0]]), 'the late click hits nothing on the screen that came').toBe('title'); await expect(page.locator('#go')).toHaveText('Drive'); expect(await page.evaluate(() => JSON.parse(localStorage.getItem('red-clay-run-2d')!).truck as number)).toBe(truck);
+  await expect(page.locator('#go')).toBeEnabled(); await page.focus('#go'); await page.keyboard.press('Enter'); expect((await state(page)).screen).toBe('play');
+});
+
 test('on a screen that shows 30 pictures a second whatever the game does, the picture ends the drive as sharp as it began', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone'); await open(page, { course: 'trail', truck: 0 }); await page.click('#go');
   expect(await page.evaluate(() => { const { pace } = window.redclay as unknown as { pace: { frame(ms: number): boolean; level: number } }; const seen: number[] = []; for (let i = 0; i < 1500; i++) if (pace.frame(33.3)) seen.push(pace.level); return seen; })).toEqual([1, 2, 3, 0]);

@@ -6,7 +6,7 @@ import { STEP } from '../sim/truck';
 import { torqueAt, TRUCKS } from '../sim/trucks';
 import { Feel } from './feel';
 import { clock, Hud, percent } from './hud';
-import { Controls } from './input';
+import { Controls, press } from './input';
 import { Pace } from './pace';
 import { phone } from './phone';
 import { Scene, type View } from './scene';
@@ -50,11 +50,11 @@ async function title(): Promise<void> {
   const b = bestOf(course, P.id), m = P.medals2D ?? []; $('tname').textContent = P.name; $('tkind').textContent = P.kind ?? '';
   const power = Math.max(...Array.from({ length: 140 }, (_, i) => i * 50 * torqueAt(P.torque, i * 50) / 7120.9)), SPEC: [string, string][] = [['Power', `${Math.round(power)} hp`], ['Torque', `${Math.max(...P.torque.map(q => q[1]))} Nm`], ['Tyres', `${P.tyre.inch ?? Math.round(P.tyre.od / 25.4)} in`], ['Weight', `${(P.mass / 1000).toFixed(1)} t`]];
   $('specs').innerHTML = SPEC.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''); $('goal').textContent = course !== 'race' ? b ? `Best: ${b.stars} of 3 stars in ${clock(b.time)}, ${b.tows} tow${b.tows === 1 ? '' : 's'}` : 'Three stars: no winch, both axles at 75% or better' : b ? `Best: ${clock(b.time)}. Gold ${clock(m[0])}` : `Gold ${clock(m[0])}, silver ${clock(m[1])}, bronze ${clock(m[2])}`;
-  $('paints').replaceChildren(...(P.paints ?? []).map((c, i) => { const q = document.createElement('button'); q.style.setProperty('--c', c); q.setAttribute('aria-label', `Paint ${i + 1}`); q.setAttribute('aria-pressed', String(i === paints[pick])); q.onclick = () => { paints[pick] = i; write('paints', paints); void title(); }; return q; }));
+  $('paints').replaceChildren(...(P.paints ?? []).map((c, i) => { const q = document.createElement('button'); q.style.setProperty('--c', c); q.setAttribute('aria-label', `Paint ${i + 1}`); q.setAttribute('aria-pressed', String(i === paints[pick])); press(q, () => { paints[pick] = i; write('paints', paints); void title(); }); return q; }));
   if (!ready || broken) return; const go = $('go') as HTMLButtonElement; go.disabled = true; try { await Promise.all([scene.loadTruck(P.id, paints[pick]), scene.loadLand(course)]); } catch (e) { if (turn === loading) failed(e); return; } if (turn !== loading) return; newGame(); scene.showcase = true; go.disabled = false; go.textContent = 'Drive'; layout();
 }
-for (const b of document.querySelectorAll<HTMLElement>('#events button')) b.onclick = () => { course = b.dataset.c as CourseName; write('course', course); void title(); };
-const flip = (d: number) => { pick = (pick + d + TRUCKS.length) % TRUCKS.length; write('truck', pick); void title(); }; $('prev').onclick = () => flip(-1); $('next').onclick = () => flip(1); $('go').onclick = () => begin();
+for (const b of document.querySelectorAll<HTMLElement>('#events button')) press(b, () => { course = b.dataset.c as CourseName; write('course', course); void title(); });
+const flip = (d: number) => { pick = (pick + d + TRUCKS.length) % TRUCKS.length; write('truck', pick); void title(); }; press($('prev'), () => flip(-1)); press($('next'), () => flip(1)); press($('go'), () => { if (broken) location.reload(); else begin(); });
 
 // ---------- Driving ----------
 function begin(): void {
@@ -65,9 +65,9 @@ function begin(): void {
 function pause(): void { if (screen !== 'play' || game.phase === 'done') return; screen = 'pause'; controls.release(); sound.silence(); phone.awake(false); card('Paused', clock(game.time), game.trail ? `${game.passed} of ${game.ground.course.obs.length} obstacles, ${game.tows} tow${game.tows === 1 ? '' : 's'}` : `${Math.round(game.progress * 100)}% of the course`, phone.test ? [['This phone', pace.report()]] : [], 'Keep driving'); }
 function resume(): void { $('panel').hidden = true; screen = 'play'; last = 0; owed = 0; phone.awake(true); controls.release(); }
 function card(head: string, big: string, sub: string, rows: [string, string][], go: string): void { $('phead').textContent = head; $('ptime').innerHTML = big; $('psub').textContent = sub; $('ptable').innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join(''); $('pgo').textContent = go; $('pagain').hidden = go !== 'Keep driving'; $('pfeel').hidden = go !== 'Keep driving' || !phone.buzzes; $('panel').hidden = false; }
-$('pgo').onclick = () => screen === 'pause' ? resume() : begin(); $('pagain').onclick = () => begin(); $('phome').onclick = () => void title();
+press($('pgo'), () => screen === 'pause' ? resume() : begin()); press($('pagain'), begin); press($('phome'), () => void title());
 const tellFeel = (): void => { $('pfeel').textContent = feel.on ? 'Vibration on' : 'Vibration off'; $('pfeel').setAttribute('aria-pressed', String(feel.on)); }; tellFeel();
-$('pfeel').onclick = () => { feel.on = !feel.on; write('feel', feel.on); tellFeel(); feel.clunk(); };
+press($('pfeel'), () => { feel.on = !feel.on; write('feel', feel.on); tellFeel(); feel.clunk(); });
 phone.onBack(() => screen === 'play' ? pause() : screen === 'title' ? phone.leave() : void title()); phone.onHeat(hot => { pace.heat(hot); if (ready) sharpen(); });
 
 function finished(): void {
