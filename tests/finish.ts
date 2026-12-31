@@ -39,3 +39,11 @@ export function crosses(name: LandName): void {
     test.each(['ridge', 'atlas', 'mesa', 'clay'])('in the flat game: finishes in %s with three stars, using gas, brake and range only', id => { expect(plays(id, name).stars).toBe(3); });
   });
 }
+
+/** "A careful player finishes every course", for vehicles that only the flat game has. */
+export function all(...ids: string[]): void {
+  describe.each(ids)('a careful player in %s', id => {
+    test.each(['trail', 'desert', 'snow', 'canyon'] as const)('finishes the %s course with three stars and healthy axles, with no tow', course => { const g = plays(id, course); expect(g.stars).toBe(3); expect(g.health).toBeGreaterThan(0.95); });
+    test('wins a medal in the race', () => { expect(plays(id, 'race').medal).toBeGreaterThan(0); });
+  });
+}

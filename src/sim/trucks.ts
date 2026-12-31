@@ -15,9 +15,6 @@ export interface Tread { dirt: number; mud: number; rock: number; snow: number; 
 /** The wheels of one axle. */
 export interface WheelData { R: number; axleY: number; tyre: TyreData; feel?: number[]; tyreC: number; wheelI: number; bristle: number; bristleC: number; relax: number;
   /** Load the tyre is made for, N. Without it 5,000, a car's. */ bears?: number }
-/** Springs, dampers and arms as they are seen. Each pair is front, rear. Coil and shock: [ahead of the axle, above the wheel centre] below, [ahead of the axle, height from the zero of `cg`] above.
- * Arms: [above the wheel centre, how far towards the middle of the truck, height] of the end on the frame. */
-export interface Rods { coilover?: boolean; coil: number[][]; shock: number[][]; lower: number[][]; upper: number[][] }
 export interface TruckData {
   id: string; basedOn?: string; name: string; kind?: string;
   mass: number; sprung: number; I: number[]; Lf: number; Lr: number; cg: number; axleY: number; track: number; R: number; tilt: number; cda: number;
@@ -41,7 +38,7 @@ export interface TruckData {
   swayOff: boolean; atrac: boolean; gradeHold?: boolean; portal?: number; brakes: number[];
   half: number[]; paints?: string[]; medals2D?: number[]; hull?: number[][];
   /** Tail lamps, in the axes of the hull, where they are not at the very end of the picture. */
-  lamps?: number[]; rods?: Rods;
+  lamps?: number[];
 }
 /** The round housing in the middle of a live axle: metres right of the middle, radius, above the wheel centre. */
 export interface Housing { x: number; r: number; up: number }

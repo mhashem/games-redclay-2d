@@ -131,8 +131,8 @@ export class Scene {
   private haze(dt: number): void {
     const t = this.game.truck, c = this.lens, g = this.game.ground, P = this.game.sp; let drawn = 0; this.dust.step(dt, t.s - (t.vs < 0 ? -P.LfS : P.LrS), P.LfS + P.LrS, t.vs, -0.35, s => g.height(s, 0));
     this.dust.puffs.forEach((p, i) => {
-      const f = this.clouds[i], a = p.on ? cover(p) * (p.front ? 0.55 : 0.9) : 0, half = p.r * 1.45 * c.zoom, x = X(c, p.s); f.visible = a > 0.02 && x > -half && x < c.w + half; /* what nobody sees is not drawn */ if (!f.visible) return; const to = p.front ? this.air : this.behind; if (f.parent !== to) to.addChild(f);
-      f.texture = this.billows[p.shape]; f.alpha = a; f.rotation = p.turn; f.position.set(x, Y(c, p.y)); f.width = f.height = half * 2; drawn += (Math.min(c.w, x + half) - Math.max(0, x - half)) * half * 2;
+      const f = this.clouds[i], a = p.on ? Math.min(1, cover(p) * 2.6) : 0, half = p.r * 1.45 * c.zoom * (0.5 + 0.5 * a), x = X(c, p.s); /* a drawn cloud thins out by getting smaller, more than by getting clear */ f.visible = a > 0.02 && x > -half && x < c.w + half; /* what nobody sees is not drawn */ if (!f.visible) return; const to = p.front ? this.air : this.behind; if (f.parent !== to) to.addChild(f);
+      f.texture = this.billows[p.shape]; f.alpha = a * (p.front ? 0.30 : 0.80); f.rotation = p.turn; f.position.set(x, Y(c, p.y)); f.width = f.height = half * 2; drawn += (Math.min(c.w, x + half) - Math.max(0, x - half)) * half * 2;
     }); this.dust.crowd = drawn / c.w / c.H;
   }
 
