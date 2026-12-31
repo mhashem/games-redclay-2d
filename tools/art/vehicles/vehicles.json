@@ -1,0 +1,230 @@
+{
+ "pixelsPerMetre": 400,
+ "vehicles": {
+  "rockspider": {
+   "rear": {
+    "hub": [
+     256,
+     647
+    ],
+    "diameter": 406,
+    "shockTop": [
+     398,
+     330
+    ],
+    "linkMount": [
+     690,
+     578
+    ]
+   },
+   "front": {
+    "hub": [
+     1344,
+     647
+    ],
+    "diameter": 406,
+    "shockTop": [
+     1276,
+     326
+    ],
+    "linkMount": [
+     905,
+     578
+    ]
+   }
+  },
+  "gravelfox": {
+   "rear": {
+    "hub": [
+     388,
+     760
+    ],
+    "diameter": 260,
+    "shockTop": [
+     396,
+     596
+    ],
+    "linkMount": [
+     560,
+     768
+    ]
+   },
+   "front": {
+    "hub": [
+     1412,
+     760
+    ],
+    "diameter": 260,
+    "shockTop": [
+     1396,
+     596
+    ],
+    "linkMount": [
+     1236,
+     768
+    ]
+   },
+   "closed": true
+  },
+  "sandhopper": {
+   "rear": {
+    "hub": [
+     482,
+     660
+    ],
+    "diameter": 325,
+    "shockTop": [
+     592,
+     352
+    ],
+    "linkMount": [
+     770,
+     622
+    ]
+   },
+   "front": {
+    "hub": [
+     1538,
+     680
+    ],
+    "diameter": 285,
+    "shockTop": [
+     1424,
+     428
+    ],
+    "linkMount": [
+     1302,
+     634
+    ]
+   }
+  },
+  "ranchhand": {
+   "rear": {
+    "hub": [
+     268,
+     674
+    ],
+    "diameter": 254,
+    "shockTop": [
+     302,
+     478
+    ],
+    "linkMount": [
+     474,
+     617
+    ]
+   },
+   "front": {
+    "hub": [
+     1092,
+     674
+    ],
+    "diameter": 254,
+    "shockTop": [
+     1035,
+     475
+    ],
+    "linkMount": [
+     883,
+     617
+    ]
+   }
+  },
+  "bigrumble": {
+   "rear": {
+    "hub": [
+     468,
+     1078
+    ],
+    "diameter": 670,
+    "shockTop": [
+     656,
+     609
+    ],
+    "linkMount": [
+     1000,
+     996
+    ]
+   },
+   "front": {
+    "hub": [
+     1892,
+     1078
+    ],
+    "diameter": 670,
+    "shockTop": [
+     1704,
+     609
+    ],
+    "linkMount": [
+     1360,
+     996
+    ]
+   }
+  },
+  "dustchaser": {
+   "rear": {
+    "hub": [
+     526,
+     775
+    ],
+    "diameter": 406,
+    "shockTop": [
+     645,
+     406
+    ],
+    "linkMount": [
+     1030,
+     742
+    ]
+   },
+   "front": {
+    "hub": [
+     1786,
+     775
+    ],
+    "diameter": 406,
+    "shockTop": [
+     1714,
+     440
+    ],
+    "linkMount": [
+     1430,
+     742
+    ]
+   }
+  },
+  "irongoat": {
+   "rear": {
+    "hub": [
+     510,
+     1094
+    ],
+    "diameter": 472,
+    "shockTop": [
+     504,
+     774
+    ],
+    "linkMount": [
+     1029,
+     851
+    ]
+   },
+   "front": {
+    "hub": [
+     2050,
+     1094
+    ],
+    "diameter": 472,
+    "shockTop": [
+     2050,
+     763
+    ],
+    "linkMount": [
+     1586,
+     851
+    ]
+   }
+  }
+ }
+}

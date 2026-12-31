@@ -10,6 +10,7 @@ import { cover, dryness, Dust } from './dust';
 import { thrown } from './mud';
 import { Rig } from './rig';
 import sprites from '../data/sprites.json';
+import { isPainted, partsOf } from './painted';
 import { Terrain } from './terrain';
 import { picturesOf, themeOf, type Theme } from './themes';
 
@@ -85,13 +86,15 @@ export class Scene {
 
   /** Pictures of one truck; loaded when it is chosen. */
   async loadTruck(id: string, paint: number): Promise<void> {
-    const base = import.meta.env.BASE_URL + 'art/', names = [`${id}-wheel`, `${id}-wheel-sun`, `${id}-wheel-face`, `${id}-axle0`, `${id}-axle1`, `${id}-body${paint}`, `${id}-body${paint}-sun`, `${id}-body-face`, ...'well' in (sprites as Record<string, object>)[id] ? [`${id}-well`] : []]; const got = await Assets.load(names.map(n => ({ alias: n, src: `${base}${n}.webp` })));
+    const base = import.meta.env.BASE_URL + 'art/', names = isPainted(id) ? partsOf(id, paint) : [`${id}-wheel`, `${id}-wheel-sun`, `${id}-wheel-face`, `${id}-axle0`, `${id}-axle1`, `${id}-body${paint}`, `${id}-body${paint}-sun`, `${id}-body-face`, ...'well' in (sprites as Record<string, object>)[id] ? [`${id}-well`] : []]; const got = await Assets.load(names.map(n => ({ alias: n, src: `${base}${n}.webp` })));
     for (const n of names) { if (!got[n]) throw new Error(`Missing picture: ${n}`); this.art[n] = got[n]; got[n].source.autoGenerateMipmaps = true; got[n].source.style.mipmapFilter = 'linear'; got[n].source.updateMipmaps(); }
   }
 
+  /** How much further back the camera stands for a vehicle that is longer or higher than a large pickup. */
+  private big = 1;
   /** Set the stage for a run. */
   setGame(game: Game, paint: number): void {
-    const sameGround = this.game?.ground.course.name === game.ground.course.name; this.game = game; this.app.stage.removeChildren(); for (const o of [this.verge, this.fore, this.marks, this.logs]) if (!sameGround) for (const q of o.removeChildren()) q.destroy();
+    const sameGround = this.game?.ground.course.name === game.ground.course.name; this.game = game; { const P = game.sp; this.big = Math.max(1, (P.half[1] + P.half[2]) / 5.5, (Math.max(...P.hull!.map(p => p[1])) - P.axleY + P.R) / 2.6); } this.app.stage.removeChildren(); for (const o of [this.verge, this.fore, this.marks, this.logs]) if (!sameGround) for (const q of o.removeChildren()) q.destroy();
     this.dress(themeOf(game.course)); if (this.terrain) this.terrain.reset(); if (!this.terrain || this.terrain.ground !== game.ground) this.terrain = new Terrain(game.ground, this.art, this.look);
     const old = this.rig as Rig | undefined; this.world.removeChildren(); old?.destroy(); this.rig = new Rig(game.sp, paint, this.art, this.look); if (!sameGround || !this.verge.children.length) this.plant();
     this.things.removeChildren(); this.thingSprites.length = 0;
@@ -136,6 +139,7 @@ export class Scene {
     const v = Math.hypot(t.vs, t.vy), [low, high] = this.cover, free = H * (1 - low - high); let across = lerp(9, w > H ? 45 : 24, clamp((v - 1.5) / (27.8 - 1.5), 0, 1)), look = clamp(t.vs, -4, 28) * 0.30, up = 0.35, tall = 4.7;
     if (this.view === 'close') { across = 6.4; look *= 0.25; up = 0.05; tall = 3.2; }
     if (this.showcase) { across = w > H ? H < 480 ? 11 : 9.6 : 6.6; look = w > H ? H < 480 ? -2.9 : -1.7 : 0; tall = w > H ? H < 480 ? 5 : 5.4 : 8.5; }
+    across *= this.big; tall *= this.big;
     const want = Math.min(w / across, free / tall * Math.max(1, across / 9) ** -0.2), ease = this.zoom && !(dt === 0 && resized) ? 1 - Math.exp(-(this.view === 'side' ? 1.6 : 5) * dt) : 1;
     this.zoom += (want - this.zoom) * ease; this.lead += (look - this.lead) * (ease < 1 ? 1 - Math.exp(-2.2 * dt) : 1); c.zoom = this.zoom;
     const h = t.y + dy + up; const put = Math.abs(t.s - this.wasAt) > 4; this.wasAt = t.s; c.h = ease === 1 || put /* the winch: go there with it, or the truck is off the screen for a moment */ ? h : c.h + (h - c.h) * (1 - Math.exp(-9 * dt)); c.s = t.s + ds + this.lead + (P.half[1] - P.half[2]) / 2 * 0.4; c.cx = w / 2; c.cy = H * high + free * (this.showcase ? 0.62 : w > H ? 0.60 : 0.74);
@@ -147,10 +151,10 @@ export class Scene {
     b.sprite.texture = soft ? this.puff : this.clod; b.sprite.tint = { mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4 }[kind]; b.sprite.rotation = Math.random() * 6; b.sprite.visible = true;
   }
   /** One wheel throws `n` bits of mud or water: at the angle at which it went in, see `thrown`. */
-  private throw(n: number, water: boolean, s: number, y: number, along: number, into: number, slope: number): void {
+  private throw(n: number, water: boolean, s: number, y: number, wheel: number, along: number, into: number, slope: number): void {
     const R = Math.random, t = this.game.truck; this.thrown += n; for (let i = 0; i < n; i++) {
       const { vs, vy } = thrown(along, into, slope, R);
-      if (!water) { const q = (vs - t.vs) / Math.max(1, vy), far = (0.15 + R() ** 1.7 * 1.3) / Math.hypot(1, q), [x, h] = this.rig.local(t, s + q * far + (R() - 0.5) * 0.3, y + this.game.sp.R * 0.6 + far * (0.35 + 0.65 * R())); this.rig.mud.splat(x, h, 0.05 + R() * 0.18, 0.07 + 0.16 * R()); } /* the mist that flies with the clods */
+      if (!water) { const q = (vs - t.vs) / Math.max(1, vy), far = (0.15 + R() ** 1.7 * 1.3) / Math.hypot(1, q), [x, h] = this.rig.local(t, s + q * far + (R() - 0.5) * 0.3, y + wheel * 0.6 + far * (0.35 + 0.65 * R())); this.rig.mud.splat(x, h, 0.05 + R() * 0.18, 0.07 + 0.16 * R()); } /* the mist that flies with the clods */
       const fine = water && R() < 0.3; this.puffAt(water ? fine ? 'spray' : 'drop' : 'mud', s + (R() - 0.5) * 0.35, y + 0.03, vs, Math.max(0.3, vy), fine ? 0.12 + R() * 0.12 : water ? 0.012 + R() * 0.022 : 0.014 + R() ** 2.5 * 0.075);
     }
   }
@@ -165,19 +169,19 @@ export class Scene {
   }
 
   private particles(dt: number): void {
-    const t = this.game.truck, R = Math.random, c = this.lens, g = this.game.ground, wheel = this.game.sp.R;
+    const t = this.game.truck, R = Math.random, c = this.lens, g = this.game.ground;
     if (dt > 0) for (const i of [0, 1]) {
-      const o = t.wheels[i * 2 + 1], was = this.last[i], foot = o.y - wheel, water = o.water, wet = o.on && (water || o.wet > 0.35), vs = t.vs - t.wp * (o.y - t.y), vy = t.vy + t.wp * (o.s - t.s), dir = Math.sign(vs || 1);
+      const o = t.wheels[i * 2 + 1], was = this.last[i], wheel = this.game.sp.ends[i].R, foot = o.y - wheel, water = o.water, wet = o.on && (water || o.wet > 0.35), vs = t.vs - t.wp * (o.y - t.y), vy = t.vy + t.wp * (o.s - t.s), dir = Math.sign(vs || 1);
       // The angle of entry is measured against the surface as it lies ahead: water is level, mud follows the road over the next two metres
       const lie = water ? 0 : (g.height(o.s + 2 * dir, 0) - g.height(o.s, 0)) / (2 * dir), len = Math.hypot(1, lie), along = (vs + vy * lie) / len, into = Math.max(0, (vs * lie - vy) / len);
-      const y = water ? Math.max(foot, g.water(o.s)) : foot; if (wet && !was.wet && Math.hypot(vs, vy) > 0.4) this.throw(Math.round(clamp(8 + 7 * Math.abs(along) + 16 * into, 0, 110)), water, o.s + wheel * 0.35 * dir, y, along, into, lie);
+      const y = water ? Math.max(foot, g.water(o.s)) : foot; if (wet && !was.wet && Math.hypot(vs, vy) > 0.4) this.throw(Math.round(clamp(8 + 7 * Math.abs(along) + 16 * into, 0, 110)), water, o.s + wheel * 0.35 * dir, y, wheel, along, into, lie);
       const drop = o.on && was.air > 0.1 ? was.fall : 0; was.air = o.on ? 0 : was.air + dt; was.fall = into; /* a jolt over a stone is no landing */ was.wet = wet; const damp = this.dust.carried(i, wet, o.on ? Math.abs(along) * dt : 0); if (!o.on) continue;
       const slip = clamp(o.slip, -4, 8), spin = Math.abs(slip), v = Math.abs(along);
       was.due += dt * (water ? 26 * clamp(v / 3, 0, 1.6) : wet ? 60 * clamp(v / 3, 0, 1.8) + 14 * clamp(spin - 0.3, 0, 5) : spin > 1.5 ? 9 * clamp((v - 3) / 11, 0, 1) * (0.4 + i * 0.6) + 5 * clamp(spin - 0.8, 0, 5) * (o.rock > 0.5 ? 0.3 : 1) : 0);
       if (!wet) this.dust.tread(i, { s: o.s, foot, along, slip: o.slip, load: o.load, dry: dryness(this.look.dry, o, damp, g.cold(o.s) > 1, this.look.id === 'snow' ? g.bed(o.s)?.share ?? 0 : 0) * (this.calm ? 0.4 : 1) }, t.vs, dt, drop);
       for (; was.due >= 1; was.due--) {
         if (wet) { // the bow of mud or water in front of the tyre, and what the tread flings off behind
-          if (R() < (water ? 0.75 : 0.45)) this.throw(1, water, o.s + wheel * 0.45 * dir, y, along * 0.8, into, lie);
+          if (R() < (water ? 0.75 : 0.45)) this.throw(1, water, o.s + wheel * 0.45 * dir, y, wheel, along * 0.8, into, lie);
           else { const a = 0.35 + R() * 1.1, p = (v * 0.55 + spin * 0.9) * (0.5 + R() * 0.6), back = -Math.sign(slip || along || 1); this.puffAt(water ? 'drop' : 'mud', o.s + back * wheel * Math.sin(a) * 0.95, foot + wheel * (1 - Math.cos(a)), t.vs * 0.8 + back * Math.cos(a) * p, Math.sin(a) * p + 0.5, water ? 0.012 + R() * 0.015 : 0.014 + R() ** 2 * 0.06); }
         } else { const back = -Math.sign(slip || along || 1); this.puffAt('mud', o.s + back * wheel * 0.5, foot + 0.08, t.vs * 0.6 + back * spin * 0.7, 0.8 + R() * 2, 0.010 + R() * 0.02); }
       }
