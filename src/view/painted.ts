@@ -1,6 +1,6 @@
 // The drawn vehicles: their pictures come from tools/art/painted.py, which also measures where every part belongs. In here is what lies
 // behind the bodywork, the axles with their arms and the springs, which follow the wheels of the simulation.
-import { Container, Matrix, Sprite, Texture } from 'pixi.js';
+import { Container, Graphics, Matrix, Sprite, Texture } from 'pixi.js';
 import type { TruckSpec } from '../sim/trucks';
 import pictures from '../data/painted.json';
 
@@ -31,6 +31,9 @@ export class Under {
   readonly view = new Container(); private readonly parts: { box: Container; pin: Spot; end: Spot; rest: Spot; axle: number; bend: boolean }[] = [];
   constructor(P: TruckSpec, art: Record<string, Texture>) {
     const Q = PAINTINGS[P.id], [x, y] = zero(P); this.view.position.set(x, -y);
+    // The skid plates: the lowest edge of the body that touches the ground, a little below what the drawings show
+    const low = P.hull!.map(p => p[1]).reduce((a, b) => Math.min(a, b)), keel = P.hull!.filter(p => p[1] < low + 0.01).map(p => p[0] + P.back - x), [a, b] = [Math.min(...keel), Math.max(...keel)], h = low - P.axleY;
+    if (b - a > 0.5) this.view.addChild(new Graphics().poly([a - 0.16, -h - 0.17, a, -h, b, -h, b + 0.16, -h - 0.17]).fill(0x46444a).stroke({ width: 0.014, color: 0x17161a, join: 'round' }));
     const down = ([a, b]: Spot): Spot => [a, -b]; // the picture counts downwards
     for (const a of [1, 0]) for (const [name, box, pin, end, rest] of [['axle', Q.axle[a], Q.link[a], Q.hub[a], Q.hub[a]], ['spring', Q.spring[a], Q.mount[a], Q.drawn[a], Q.foot[a]]] as const) {
       const s = new Sprite(art[`${P.id}-${name}${a}`]), hold = new Container(); s.position.set(box[0], -box[1]); s.width = box[2]; s.height = box[3]; s.tint = 0xdcdcdc; /* they lie in the shade of the body */ hold.addChild(s); this.view.addChild(hold); this.parts.push({ box: hold, pin: down(pin), end: down(end), rest: down(rest), axle: a, bend: name === 'axle' });

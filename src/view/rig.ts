@@ -54,11 +54,12 @@ class Tyre {
 const clod = (look: Theme, more = {}): UniformGroup => new UniformGroup({ uClod: { value: new Float32Array([look.clod >> 16 & 255, look.clod >> 8 & 255, look.clod & 255, 255].map(v => v / 255)), type: 'vec4<f32>' as const }, ...more });
 
 export class Rig {
+  /** Where the bodywork is, as its frame sees it: left, top, width, height. */ readonly box: Box;
   private readonly feet: ReturnType<typeof wheelsOf>; readonly body = new Container(); readonly wheels = new Container(); readonly mud: Mud;
   private readonly tyres: Tyre[]; private readonly skin: Mesh<MeshGeometry, Shader>; private readonly map: BufferImageSource; private readonly glow = new Graphics(); private readonly liner: Sprite | null = null; private readonly under: Under;
 
   constructor(readonly sp: TruckSpec, paint: number, art: Record<string, Texture>, look: Theme) {
-    this.feet = wheelsOf(sp); const id = sp.id, b = boxOf(sp), picture = art[`${id}-body${paint}`];
+    this.feet = wheelsOf(sp); const id = sp.id, b = this.box = boxOf(sp), picture = art[`${id}-body${paint}`];
     this.mud = new Mud(b, outline(picture)); this.map = new BufferImageSource({ resource: this.mud.data, width: COLS, height: ROWS, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha' }); this.map.style.scaleMode = 'linear';
     this.tyres = [0, 1].map(a => new Tyre(id, a, art, look)); this.wheels.addChild(...this.tyres.map(t => t.mesh));
     this.skin = new Mesh({ geometry: new MeshGeometry({ positions: new Float32Array([b[0], -b[1], b[0] + b[2], -b[1], b[0] + b[2], -b[1] + b[3], b[0], -b[1] + b[3]]), uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) }), shader: Shader.from({ gl: { vertex: VERT, fragment: FRAG(false) }, resources: { coat: clod(look), uSkin: picture.source, uMud: this.map } }) });
