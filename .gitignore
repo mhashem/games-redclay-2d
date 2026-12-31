@@ -7,3 +7,4 @@ coverage
 tools/icon/*.ttf
 core/target/
 src/sim/core.gen.ts
+__pycache__/
