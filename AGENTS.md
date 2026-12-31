@@ -13,12 +13,16 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 - A new behaviour comes with a test written as a user story: "a player who rushes the steps damages an axle".
 
 ## Rules of the code
+- The physics is Rust, in `core/`, and runs as WebAssembly. Everything that happens 240 times a second belongs there; courses, rules, screens and drawing stay in TypeScript. `npm run core` builds it, and `dev`, `build`, `check` and `test` do that by themselves. `src/sim/core.gen.ts` is made by it and not kept in git.
+- In `core/` take sine, power and the like from `math.rs`, never from `f64` itself: a drive has to repeat to the last bit on every machine. No clock, no chance.
+- A new number that the game shall see goes into `core/src/state.rs`; the TypeScript side finds it by its name (`src/sim/core.ts`).
+- A truck's data is handed over when the truck is made. Changing `truck.sp` afterwards does not reach the physics.
 - `src/sim` never imports from `src/view` and never touches the page, the clock or chance, so it runs in Node and repeats exactly.
 - `src/sim/course2d.js`, `src/data/trucks.json` and `tests/driver2d.js` are given. Never edit them; `npm run check` compares them.
 - Every truck number comes from `trucks.json` or, for trucks added since, from `src/data/own-trucks.json`. Never copy one into code. New trucks go to the end of the list: players' saved choices count from the front.
 - Real measurements and gears may be used; the drawing and the name of a truck are our own.
 - The truck's physics is our own, 240 slices per second. No physics engine for the truck.
-- It is a real 2D game: one line of ground, two wheels, no sideways lean. The four-wheel truck and `new Ground(name)` stay for the physics targets of the specification; the game uses `new Ground(name, true)` and `truck.planar`.
+- It is a real 2D game: one line of ground, two wheels, no sideways lean. The four-wheel truck stays for the physics targets of the specification; the game uses `new Ground(name)` and `truck.planar`, those tests use `Wide` in `tests/wide.ts`.
 - What the player sees is what the tyres feel. Change the ground, never only the picture.
 - `docs/NUMBERS.md` says for each number whether it is published, measured or estimated.
 - Only our own or CC0 art and sound. No car maker's names, badges or body copies.
@@ -26,17 +30,24 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 ## Where things are
 | Place | Holds |
 | --- | --- |
-| `src/sim/ground.ts` | The course plus the ruts tyres press into it |
+| `core/src/truck.rs` | Forces, drivetrain, damage |
+| `core/src/soil.rs` | Soft ground: how deep a tyre sinks, what holds it back, how much push the soil takes |
+| `core/src/ground.rs` | The ground as the tyres feel it, and the ruts they press into it |
+| `core/src/loose.rs` | Loose stones and branches |
+| `core/src/web.rs` | What the browser may call |
+| `src/sim/core.ts` | Loads the physics, reads and writes its numbers |
+| `src/sim/ground.ts` | The course as one line, handed over to the physics |
 | `src/sim/lands.ts` | Desert, frozen pass and canyon |
-| `src/sim/soil.ts` | Soft ground: how deep a tyre sinks, what holds it back, how much push the soil takes |
-| `src/sim/truck.ts` | Forces, drivetrain, damage |
+| `src/sim/soil.ts` | The soils and their numbers |
+| `src/sim/truck.ts` | The truck as the game sees it: its data, switches, events |
 | `src/sim/game.ts` | Rules, stars, medals, winch |
 | `src/view/themes.ts` | How each land looks |
 | `src/view/mud.ts` | Mud on the truck: how it is thrown, sticks and washes off |
 | `src/view/dust.ts` | Dust behind the wheels: what raises it, how it spreads, drifts and thins |
+| `src/view/start.ts` | Runs first, loads the game, says so when it cannot |
 | `src/view/` | Drawing, camera, gauges, sound, input |
 | `tests/player.ts` | A careful player for the game as it is played |
 | `tests/` | Physics, courses and browser tests |
 
 ## Before a pull request
-`npm run ci`. After a change to the picture or the controls, also `npm run test:ui`, and look at the pictures in `test-results/`.
+`npm run ci`. After a change in `core/`, also `npm run test:core`, `cargo fmt` and `cargo clippy --release --all-targets -- -D warnings`. After a change to the picture or the controls, also `npm run test:ui`, and look at the pictures in `test-results/`.

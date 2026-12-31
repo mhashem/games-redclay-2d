@@ -4,17 +4,19 @@
   "private": true,
   "description": "Red Clay Run 2D: side-view 4x4 off-road driving in the browser",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "core": "node tools/core.mjs",
+    "dev": "npm run core && vite",
+    "build": "npm run core && vite build",
     "preview": "vite preview",
-    "check": "tsc --noEmit && node tools/check.mjs",
-    "test": "vitest run",
+    "check": "npm run core && tsc --noEmit && node tools/check.mjs",
+    "test": "npm run core && vitest run",
     "ci": "npm run check && npm test && npm run build",
+    "test:core": "npm run core && vitest run tests/tape.test.ts && cd core && cargo test --release --locked",
     "test:ui": "playwright test",
     "art": "python3 tools/art/jungle.py ../games-redclay/web/img public/art",
-    "cover": "vitest run --exclude 'tests/finish-*' --exclude '**/node_modules/**' --testTimeout 120000 --coverage.enabled",
-    "cover:ui": "node -e \"fs.rmSync('coverage/ui',{recursive:true,force:true})\" && vite build --sourcemap && COVER=1 playwright test --project=laptop --project=phone && node tools/lines.mjs",
-    "sanity": "vite build && playwright test -c playwright.sanity.config.ts"
+    "cover": "npm run core && vitest run --exclude 'tests/finish-*' --exclude '**/node_modules/**' --testTimeout 120000 --coverage.enabled",
+    "cover:ui": "node -e \"fs.rmSync('coverage/ui',{recursive:true,force:true})\" && npm run core && vite build --sourcemap && COVER=1 playwright test --project=laptop --project=phone && node tools/lines.mjs",
+    "sanity": "npm run build && playwright test -c playwright.sanity.config.ts"
   },
   "engines": {
     "node": ">=22"

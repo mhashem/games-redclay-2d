@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { Game } from '../src/sim/game';
-import { Ground } from '../src/sim/ground';
+import { Wide } from './wide';
 import { drive } from './drive';
 import { asphalt, DEG, input, pad, run, say, spec, STEP, Truck, TRUCKS } from './kit';
 
@@ -103,14 +103,7 @@ describe('damage and the belly', () => {
     const drop = (course: 'trail' | 'race') => { const g = new Game(course, spec('ridge')); for (let i = 0; i < 400; i++) g.step({ gas: 0, brake: 0, hand: true }); g.truck.y += 2.2; for (let i = 0; i < 240; i++) g.step({ gas: 0, brake: 0, hand: true }); return g.health; };
     expect(drop('trail')).toBeLessThan(1); expect(drop('race')).toBe(1);
   });
-  test('in reverse, too, braking a spinning wheel never adds push of its own', () => {
-    // Two equal trucks back up with one side on ice; for one single moment the second has no such brakes
-    const ice = pad(undefined, (_, l) => l < 0 ? 0.03 : 0.9), after = (brakes: boolean): number => {
-      const t = run(new Truck({ ...spec('ridge') }, ice, 0), {}, 1); t.setRange('4L'); run(t, {}, 1.2); run(t, { brake: 0.4 }, 1.1);
-      expect(t.dir).toBe(-1); expect(Math.abs(t.wheels[2].om - t.wheels[3].om) * t.sp.R).toBeGreaterThan(1.5); (t.sp as { atrac?: boolean }).atrac = brakes; const inside = t as unknown as { power(dt: number): void; drive: number[] }; inside.power(1 / 240); return -inside.drive.reduce((a, d) => a + d, 0); // backwards counts as plus
-    };
-    const w = after(true), wo = after(false); expect(wo).toBeGreaterThan(500); expect(w).toBeLessThan(wo - 50);
-  });
+  // That braking a spinning wheel adds no push of its own in reverse is tested in core/tests/replay.rs, where one slice can be looked at
 });
 
 describe('it always holds together', () => {
@@ -120,7 +113,7 @@ describe('it always holds together', () => {
   });
   test.each(TRUCKS.map((P, i) => [P.id, i] as const))('random hands on every control of %s for three minutes: the maths holds and nobody falls through the ground', (_id, i0) => {
     const P = TRUCKS[i0]; let x = 7 + 1000 * i0; const rnd = () => (x = x * 16807 % 2147483647) / 2147483647;
-    const g = new Ground('trail'), t = new Truck(P, g, 60); t.wear = true; let o = input();
+    const g = new Wide('trail'), t = new Truck(P, g, 60); t.wear = true; let o = input();
     for (let i = 0; i < 120 * 180; i++) {
       if (i % 40 === 0) {
         o = input({ gas: rnd() < 0.6 ? rnd() : 0, brake: rnd() < 0.25 ? rnd() : 0, steer: rnd() * 2 - 1, hand: rnd() < 0.05, locks: Math.floor(rnd() * 3), manual: rnd() < 0.5, crawl: rnd() < 0.1 ? 2 : 0 });

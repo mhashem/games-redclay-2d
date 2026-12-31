@@ -5,3 +5,5 @@ playwright-report
 *.tmp
 coverage
 tools/icon/*.ttf
+core/target/
+src/sim/core.gen.ts

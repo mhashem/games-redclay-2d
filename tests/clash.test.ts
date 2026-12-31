@@ -2,10 +2,10 @@
 // and from a road test, all named in docs/NUMBERS.md; none of them is read from our own data.
 import { describe, expect, test } from 'vitest';
 import sprites from '../src/data/sprites.json';
-import { derive, G, stiffness, type TruckSpec } from '../src/sim/trucks';
+import { derive, G, type TruckSpec } from '../src/sim/trucks';
 import { Game } from '../src/sim/game';
 import { rods } from '../src/view/rods';
-import { asphalt, DEG, input, MPH, pad, run, say, spec, STEP, Truck, TRUCKS } from './kit';
+import { asphalt, DEG, input, MPH, pad, run, say, spec, STEP, Truck, TRUCKS, stiffness } from './kit';
 
 /** The hard top is the factory's own 35-inch version. */
 const SHEET = { wheelbase: 3.008, length: 4.890, width: 2.014, height: 1.918, front: 0.7416, track: 1.699, clearance: 0.3277, approach: 47.4, breakover: 26.7, departure: 40.4, tyre: 874 };
@@ -72,7 +72,7 @@ describe('what the parts do on the trail', () => {
     for (const id of IDS) { const P = spec(id), long = ([a, b]: readonly [readonly number[], readonly number[]]) => Math.hypot(b[0] - a[0], b[1] - a[1]); for (const a of [0, 1]) { const S = a ? P.rear : P.front, rest = rods(P, a, 0); for (const d of [-S.down, -0.05, 0.05, S.up]) { const r = rods(P, a, d); for (const k of ['coil', 'shock'] as const) expect(Math.abs(long(rest[k]) - long(r[k]) - d), `${id} ${k}`).toBeLessThan(0.012); for (const k of ['lower', 'upper'] as const) expect(Math.abs(long(r[k]) / long(rest[k]) - 1), `${id} ${k} arm`).toBeLessThan(0.045); } expect(a ? P.restR : P.restF, 'the spring still carries at full droop').toBeGreaterThan(S.down); expect(long(rods(P, a, S.up).coil), 'room for the coil at full bump').toBeGreaterThan(0.15); } }
   });
   test('the mud tread pulls harder in mud and on rock, the all-terrain tread on snow, ice and asphalt', () => {
-    const grip = (id: string, course: 'trail' | 'snow' | 'canyon', kind: string) => { const g = new Game(course, spec(id)), o = g.ground.course.obs.find(o => o.kind === kind)!, skin = (g.truck as unknown as { skin(s: number, l: number): { mu: number } }).skin; g.truck.psi = 35; return skin.call(g.truck, o.s, 0.8).mu; }, better = (course: 'trail' | 'snow' | 'canyon', kind: string) => grip('clashcage', course, kind) / grip('clash', course, kind);
+    const grip = (id: string, course: 'trail' | 'snow' | 'canyon', kind: string) => { const g = new Game(course, spec(id)), o = g.ground.course.obs.find(o => o.kind === kind)!; g.truck.psi = 35; return g.truck.mu(o.s); }, better = (course: 'trail' | 'snow' | 'canyon', kind: string) => grip('clashcage', course, kind) / grip('clash', course, kind);
     const q = { bog: better('trail', 'bog'), slab: better('canyon', 'slab'), ice: better('snow', 'ice'), drift: better('snow', 'drift') }; say(JSON.stringify(q)); expect(q.bog).toBeGreaterThan(1.05); expect(q.slab).toBeGreaterThan(1.02); expect(q.ice).toBeLessThan(0.9); expect(q.drift).toBeLessThan(0.95); expect(better('snow', 'corduroy'), 'logs are no snow').toBeGreaterThan(0.95); expect(better('snow', 'bridge'), 'nor are planks').toBeGreaterThan(0.95); expect(spec('clashcage').tyre.asphalt).toBeLessThan(spec('clash').tyre.asphalt);
   });
 });

@@ -42,10 +42,7 @@ export interface TruckSpec extends TruckData {
 
 export const G = 9.81;
 
-/** Vertical stiffness of a radial tyre from its size and pressure (Rhyne, 2005), N/m. */
-export const stiffness = (t: { foot: number; od: number }, psi: number): number => (0.00028 * psi * 6.895 * Math.sqrt(t.foot * t.od) + 3.45) * 9806.65;
-
-/** Engine torque at full gas: straight lines between the points of the data. */
+/** Engine torque at full gas: straight lines between the points of the data. For the card in the garage; the engine itself has its own in core/src/spec.rs. */
 export function torqueAt(points: number[][], rpm: number): number {
   if (rpm <= points[0][0]) return points[0][1];
   for (let i = 1; i < points.length; i++) if (rpm <= points[i][0]) { const [a, x] = points[i - 1], [b, y] = points[i]; return x + (y - x) * (rpm - a) / (b - a); }

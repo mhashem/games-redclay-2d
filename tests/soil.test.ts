@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import type { Surface } from '../src/sim/ground';
 import { Game } from '../src/sim/game';
 import { drag, push, rigid, sink, SOILS, type Bed, type Print, type Soil } from '../src/sim/soil';
-import { G } from '../src/sim/trucks';
+import { G, type TruckSpec } from '../src/sim/trucks';
 import { player } from './player';
 import { DEG, pad, run, say, spec, STEP, Truck } from './kit';
 
@@ -16,7 +16,7 @@ function field(bed: Bed | null, slope = 0): Surface & { ruts: Float64Array } {
   const ruts = new Float64Array(4000), at = (s: number) => Math.max(0, Math.min(3999, Math.round((s + 50) * 10))), fresh = (s: number) => slope * s;
   return { ...pad(), ruts, bed: () => bed, fresh, height: s => fresh(s) - ruts[at(s)], print: s => ruts[at(s)], press: (s, _l, _h, depth, share, slump = 1) => { for (let i = at(s - 0.16 - depth / slump); i <= at(s + 0.16 + depth / slump); i++) { const d = depth - slump * Math.max(0, Math.abs(i / 10 - 50 - s) - 0.2); if (d > ruts[i]) ruts[i] += (d - ruts[i]) * share; } } };
 }
-const on = (id: string, ground: Surface, s = 10): Truck => { const t = new Truck(spec(id), ground, s); t.planar = true; return t; };
+const on = (id: string, ground: Surface, s = 10, other: Partial<TruckSpec> = {}): Truck => { const t = new Truck({ ...spec(id), ...other }, ground, s); t.planar = true; return t; };
 const rolling = (t: Truck, v: number): Truck => { t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R; return t; };
 
 describe('the formulas', () => {
@@ -57,7 +57,7 @@ describe('the truck on soft ground', () => {
     }
   });
   test.each([['sand', 0.02], ['sand', 0.2], ['mud', 0.1], ['bog', 0.1], ['snow', 0.1]] as const)('%s: a truck whose wheels turn faster than it drives by a share of %s is pushed as hard as the soil allows, less what the ruts take', (name, i) => {
-    const S = SOILS[name], f = field({ soil: S, depth: 0.5, share: 1 }), t = on('ridge', f), v = 1.5; t.sp.wheelI = 1e6; /* so heavy that the road cannot slow them within a step */ rolling(t, v); let got = 0, want = 0, n = 0;
+    const S = SOILS[name], f = field({ soil: S, depth: 0.5, share: 1 }), t = on('ridge', f, 10, { wheelI: 1e6 /* so heavy that the road cannot slow them within a step */ }), v = 1.5; rolling(t, v); let got = 0, want = 0, n = 0;
     for (let k = 0; k < 120 * 6; k++) {
       t.v = t.vs = v; for (const w of t.wheels) w.om = v / (1 - i) / t.sp.R; t.step({ gas: 0, brake: 0, manual: true }); if (k < 360) continue; n++; got += (t.vs - v) * 120 * t.sp.mass;
       t.wheels.forEach((w, j) => { const T = { b: t.sp.tyre.foot / 1000, R: t.sp.R, p: (t.psi + 4) * 6895 }, at = sink(S, T, w.load, i, 0.5), shear = Math.min(0.4, i * at.length); want += push(S, T, w.load, at, shear) - 0.03 * w.load - (j < 2 ? drag(S, T.b, 0, at.rest) : 0); });
@@ -74,7 +74,7 @@ describe('the truck on soft ground', () => {
   });
   test('the hole a spinning tyre digs in a real course has walls of loose sand, no steeper than 0.6 and a little', () => {
     const g = new Game('desert', spec('ridge')), t = g.truck, o = g.ground.course.obs.find(o => o.kind === 'sand')!; t.place(o.s); t.range = '2H'; run(t, { hand: true }, 1); for (let k = 0; k < 120 * 5; k++) { t.vs = t.v = 0; t.step({ gas: 1, brake: 0 }); }
-    let deep = 0, steep = 0; const at = (x: number) => g.ground.print(x, 0.8); for (let x = t.wheels[2].s - 2; x < t.wheels[2].s + 2; x += 0.05) { deep = Math.max(deep, at(x)); steep = Math.max(steep, Math.abs(at(x + 0.1) - at(x)) / 0.1); } say('hole', (deep * 100).toFixed(0), 'cm, wall', steep.toFixed(2)); expect(deep).toBeGreaterThan(0.2); expect(steep).toBeLessThan(0.85);
+    let deep = 0, steep = 0; const at = (x: number) => g.ground.print(x); for (let x = t.wheels[2].s - 2; x < t.wheels[2].s + 2; x += 0.05) { deep = Math.max(deep, at(x)); steep = Math.max(steep, Math.abs(at(x + 0.1) - at(x)) / 0.1); } say('hole', (deep * 100).toFixed(0), 'cm, wall', steep.toFixed(2)); expect(deep).toBeGreaterThan(0.2); expect(steep).toBeLessThan(0.85);
   });
   test('wheels know what they stand on: mud, bare rock and water, which the sound, the splashes and the dirt on the truck follow', () => {
     const g = new Game('trail', spec('ridge')), c = g.ground.course, bog = c.obs.find(o => o.kind === 'bog')!, red = new Game('canyon', spec('ridge')), ledge = red.ground.course.obs.find(o => o.kind === 'ledge')!, look = (s: number, d: number, t = g.truck) => { let wet = 0, rock = 0, water = false; for (let x = s - d; x < s + d; x += 0.5) { t.place(x); run(t, { hand: true }, 0.1); for (const w of t.wheels) { wet = Math.max(wet, w.wet); rock = Math.max(rock, w.rock); water ||= w.water; } } return { wet, rock, water }; };

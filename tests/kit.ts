@@ -1,9 +1,11 @@
 // Tools shared by the physics tests: endless test surfaces and a stopwatch.
 import { STEP, Truck, type Input } from '../src/sim/truck';
 import type { Surface } from '../src/sim/ground';
-import { G, spec, stiffness, TRUCKS } from '../src/sim/trucks';
+import { G, spec, TRUCKS } from '../src/sim/trucks';
 
 export { TRUCKS, spec, STEP, Truck };
+/** Vertical stiffness of a radial tyre from its size and pressure (Rhyne, 2005), N/m. */
+export const stiffness = (t: { foot: number; od: number }, psi: number): number => (0.00028 * psi * 6.895 * Math.sqrt(t.foot * t.od) + 3.45) * 9806.65;
 export const DEG = 180 / Math.PI, MPH = 2.23694;
 export const NONE: Input = { gas: 0, brake: 0 };
 export const input = (o: Partial<Input> = {}): Input => ({ ...NONE, ...o });
