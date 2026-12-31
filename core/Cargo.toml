@@ -1,0 +1,21 @@
+[package]
+name = "redclay-core"
+version = "1.0.0"
+edition = "2024"
+description = "The physics of Red Clay Run 2D: truck, drivetrain, soil, ruts and loose stones"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Sine, power and the rest come from here on every machine, so a drive repeats to the last bit wherever it runs
+libm = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

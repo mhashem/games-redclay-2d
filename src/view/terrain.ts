@@ -62,7 +62,7 @@ export class Terrain {
   }
   private build(first: number, ds: number): Slice {
     const g = this.ground, data = new Float32Array((COLS + 1) * R * F);
-    for (let c = 0; c <= COLS; c++) { const s = (first + c) * ds, wet = g.wet(s), [hard, wood, ice] = this.made(s), rock = g.stone(s, 0); for (let r = 0; r < R; r++) { const k = (c * R + r) * F; data[k] = s; data[k + 2] = DEPTH[r]; data[k + 3] = rock; data[k + 5] = wet; data[k + 6] = hard; data[k + 8] = wood; data[k + 9] = ice; } }
+    for (let c = 0; c <= COLS; c++) { const s = (first + c) * ds, wet = g.wet(s), [hard, wood, ice] = this.made(s), rock = g.stone(s); for (let r = 0; r < R; r++) { const k = (c * R + r) * F; data[k] = s; data[k + 2] = DEPTH[r]; data[k + 3] = rock; data[k + 5] = wet; data[k + 6] = hard; data[k + 8] = wood; data[k + 9] = ice; } }
     const buffer = new Buffer({ data, usage: BufferUsage.VERTEX | BufferUsage.COPY_DST }), at = (location: number, offset: number) => ({ buffer, location, format: (location === 2 ? 'float32x2' : 'float32x4') as 'float32x2' | 'float32x4', stride: F * 4, offset: offset * 4 }), state = State.for2d(); state.blend = false;
     const mesh = new Mesh({ geometry: new Geometry({ attributes: { aPlace: at(0, 0), aSoil: at(1, 4), aMade: at(2, 8) }, indexBuffer: QUADS.slice() }), shader: this.shader, state }); this.view.addChild(mesh); return { first, ds, data, buffer, mesh, version: -1 };
   }

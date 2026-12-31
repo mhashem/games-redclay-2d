@@ -3,7 +3,7 @@ import { clamp } from './course2d.js';
 import { Ground, type CourseName } from './ground';
 import { Loose } from './loose';
 import type { Range, TruckSpec } from './trucks';
-import { CRAWL, SLICES, STEP, Truck, type TruckEvent } from './truck';
+import { CRAWL, STEP, Truck, type TruckEvent } from './truck';
 
 export type { CourseName };
 export type Phase = 'count' | 'drive' | 'done';
@@ -45,7 +45,7 @@ export class Game {
   private towedAt = -1; private told: string[] = []; private snap: '' | 'blow' | 'twist' = '';
 
   constructor(readonly course: CourseName, readonly sp: TruckSpec, readonly best: Best | null = null, ground?: Ground) {
-    this.ground = ground ?? new Ground(course, true); this.ground.heal();
+    this.ground = ground ?? new Ground(course); this.ground.heal();
     this.loose = new Loose(this.ground); this.truck = new Truck(sp, this.ground, this.ground.course.START); this.truck.planar = true;
     this.truck.loose = this.loose; this.truck.wear = course !== 'race'; this.loose.wake(this.truck.s);
     this.phase = course === 'race' ? 'count' : 'drive';
@@ -151,7 +151,7 @@ export class Game {
   private move(p: Pedals): void {
     this.loose.wake(this.truck.s);
     this.truck.step({ gas: p.gas, brake: p.brake, hand: p.hand, locks: this.locks, manual: this.manual, crawl: this.crawl });
-    this.loose.step(STEP, SLICES);
+    this.loose.step();
     for (const e of this.truck.events.splice(0)) { this.events.push(e); if (e.type === 'break') this.snap = e.why; }
   }
   private finish(): void {

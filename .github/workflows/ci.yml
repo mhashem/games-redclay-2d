@@ -18,10 +18,28 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
+      - run: rustup toolchain install
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm run build
+  core:
+    name: The physics in Rust, line by line
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: rustup toolchain install && rustup component add llvm-tools
+      - run: npm ci
+      - run: cargo fmt --check && cargo clippy --release --all-targets --locked -- -D warnings
+        working-directory: core
+      # Records drives in WebAssembly, then the same code runs as an ordinary program and has to give the same numbers to the last bit
+      - run: npm run test:core
+      - run: cargo install cargo-llvm-cov --version 0.9.4 --locked
+      - run: cargo llvm-cov --release --locked --show-missing-lines --fail-uncovered-lines 0
+        working-directory: core
   lines:
     name: Every line runs in a test
     needs: sim
@@ -31,6 +49,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
+      - run: rustup toolchain install
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run cover
@@ -48,6 +67,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
+      - run: rustup toolchain install
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
