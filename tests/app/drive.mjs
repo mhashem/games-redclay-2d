@@ -8,22 +8,32 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 const PKG = 'com.rxstack.redclayrun', OUT = 'test-results/app', PORT = 9333; mkdirSync(OUT, { recursive: true });
 const ADB = process.env.ANDROID_HOME ? `${process.env.ANDROID_HOME}/platform-tools/adb` : 'adb', run = a => execFileSync(ADB, a, { maxBuffer: 1 << 28, timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'] });
 /** A virtual phone under load drops off the line now and then and comes back. */
-const adb = (...a) => { for (let i = 0; ; i++) try { return run(a); } catch (e) { if (i > 4 || !/offline|closed|no devices|not found/.test(String(e.stderr))) throw e; console.log('  (the phone dropped off the line)'); execFileSync('sleep', ['3']); try { run(['wait-for-device']); } catch { /* once more */ } } }, sh = c => adb('shell', c).toString().trim();
+const adb = (...a) => { for (let i = 0; ; i++) try { return run(a); } catch (e) { if (i > 4 || e.code !== 'ETIMEDOUT' && !/offline|closed|no devices|not found/.test(String(e.stderr))) throw e; console.log('  (the phone dropped off the line)'); execFileSync('sleep', ['3']); try { run(['wait-for-device']); } catch { /* once more */ } } }, sh = c => adb('shell', c).toString().trim();
 const wait = ms => new Promise(r => setTimeout(r, ms)), shot = n => writeFileSync(`${OUT}/${n}.png`, adb('exec-out', 'screencap', '-p'));
 const until = async (what, f, secs = 90) => { const end = Date.now() + secs * 1000; for (;;) { if (await f()) return; if (Date.now() > end) assert.fail(`waited in vain: ${what}`); await wait(500); } };
 const step = async (name, f) => { const t = Date.now(); try { await f(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; console.log(`FAIL  ${name}: ${e.message}`); try { shot('failed'); console.log(sh('logcat -d -t 400 *:W').split('\n').filter(l => /redclay|chromium|capacitor|AndroidRuntime|ANR/i.test(l)).slice(-40).join('\n')); } catch { console.log('The phone is gone: nothing said about the app.'); process.exit(3); } if (!door || bad > 3) process.exit(1); } };
 let bad = 0; // the steps after a failure still run: each says something of its own
 
-let door = null;
-/** Asks the page inside the app; `f` runs there. */
-const page = async (f, ...args) => { const id = ++page.n, said = new Promise((ok, no) => { page.open.set(id, ok); setTimeout(() => no(new Error('the page does not answer')), 60_000).unref(); }); door.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(${f})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true } })); const { result } = await said; if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text); return result.result.value; };
-page.n = 0; page.open = new Map();
-const start = async () => {
-  sh(`am start -W -n ${PKG}/.MainActivity`); door?.close(); let at;
-  await until('the page inside the app', async () => { const pid = sh(`pidof ${PKG} || true`).split(' ')[0]; if (!pid) return false; try { adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`); at = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(p => p.type === 'page')?.webSocketDebuggerUrl; } catch { return false; } return !!at; });
-  door = new WebSocket(at); await new Promise((ok, no) => { door.onopen = ok; door.onerror = () => no(new Error('the page let nobody in')); }); door.onmessage = m => { const o = JSON.parse(m.data); page.open.get(o.id)?.(o); page.open.delete(o.id); };
-  await until('the game is loaded', () => page(() => document.getElementById('go')?.textContent === 'Drive' && !document.getElementById('go').disabled || globalThis.redclay?.screen === 'pause'), 180);
+let door = null, game = ''; // the page's debugging door, and the number of the process it belongs to
+const running = () => sh(`pidof ${PKG} || true`).split(' ')[0];
+/** Opens the door to the page inside the app. */
+const attach = async () => {
+  door?.close(); let at;
+  await until('the page inside the app', async () => { const pid = running(); if (!pid) return false; game = pid; try { adb('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`); at = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(p => p.type === 'page')?.webSocketDebuggerUrl; } catch { return false; } return !!at; });
+  const d = new WebSocket(at); await new Promise((ok, no) => { d.onopen = ok; d.onerror = () => no(new Error('the page let nobody in')); }); door = d;
+  d.onmessage = m => { const o = JSON.parse(m.data); page.open.get(o.id)?.ok(o); page.open.delete(o.id); }; d.onclose = () => { if (door === d) for (const [id, q] of page.open) { page.open.delete(id); q.no(new Error(SHUT)); } };
 };
+const SHUT = 'the line to the page broke';
+/** Asks the page inside the app; `f` runs there. The line to a virtual phone breaks now and then: then it asks once more, but only the same running game. */
+const page = async (f, ...args) => {
+  for (let i = 0; ; i++) try {
+    if (door.readyState !== 1) throw new Error(SHUT);
+    const id = ++page.n, said = new Promise((ok, no) => { page.open.set(id, { ok, no }); setTimeout(() => no(new Error('the page does not answer')), 60_000); }); door.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(${f})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true } }));
+    const { result } = await said; if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? 'the page failed'); return result.result.value;
+  } catch (e) { if (e.message !== SHUT || i > 2) throw e; console.log('  (the line to the page broke)'); const was = game; await attach(); assert.equal(game, was, 'the game itself went down'); }
+};
+page.n = 0; page.open = new Map();
+const start = async () => { sh(`am start -W -n ${PKG}/.MainActivity`); await attach(); await until('the game is loaded', () => page(() => document.getElementById('go')?.textContent === 'Drive' && !document.getElementById('go').disabled || globalThis.redclay?.screen === 'pause'), 180); };
 /** From wherever the step before left it, to the first screen. */
 const home = async () => { await start(); if (await page(() => redclay.screen) !== 'title') await page(() => document.getElementById('phome').click()); await until('the first screen', () => page(() => redclay.screen === 'title' && !document.getElementById('go').disabled)); };
 /** A finger on the glass, on the element, `high` from its top (0 to 1), for so many ms: a real one stays for a tenth of a second or two. */
