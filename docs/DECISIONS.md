@@ -176,5 +176,6 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **Lighter.** 13 vehicles and four lands take the 4.7 MB that six vehicles and four lands took. Before the first drive 560 KB of pictures are loaded instead of 1,390, and one picture takes about 0.5 ms of script and 12 drawing calls on the server instead of 0.8 and 15. Only the chosen vehicle, paint and land are loaded.
 
 ## Pedals and lost fingers (1 January)
-- **The browser's list of fingers on the glass decides who holds a pedal.** A phone may swallow the end of a touch when one of its own gestures cuts in. At the next touch anywhere a pedal without a finger comes up, and a thumb that stayed through a pause counts again. No timer does this: holding the gas for a minute is normal.
-- **The newest finger on a pedal has it.** When it lifts, a thumb that is still there takes over again.
+- **The browser's list of fingers on the glass decides who is still on a pedal.** A phone may swallow the end of a touch when one of its own gestures cuts in. At the next touch anywhere a finger that is no longer in the list is forgotten, also when another one rests on the same pedal. No timer does this: holding the gas for a minute is normal.
+- **The newest finger on a pedal has it.** When it is gone, a thumb that is still there takes over, as hard as it last pressed.
+- **A pause presses nothing but forgets no finger.** A thumb that stayed on the pedal counts again after *Keep driving*, without moving.
