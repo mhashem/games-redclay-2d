@@ -4,13 +4,15 @@ import type { Cling } from './surfaces';
 export const COLS = 128, ROWS = 56, SECTORS = 24;
 /** Above this speed of the tread, 40 km/h, snow flies out of it again, m/s. From issue #38; how fast it does is tuned by eye. */
 const HOLDS = 11.1;
+/** How much of a full layer of snow standing water melts in a second. A guess: gone at once to the eye. */
+const MELTS = 6;
 
 /** Where the bodywork is: left edge, top edge, width and height in metres from the frame's balance point. */
 export type Frame = readonly [number, number, number, number];
 const clamp = (v: number, a: number, b: number): number => v < a ? a : v > b ? b : v;
 
 export class Mud {
-  /** For every spot: how much mud (red) and how wet it is (green), 0 to 255. */
+  /** For every spot: how much lies on it (red), how wet it is (green) and how much of it is snow (blue), 0 to 255. The rest is mud. */
   readonly data = new Uint8Array(COLS * ROWS * 4);
   /** Amount and wetness on two tyres, in sectors that turn with the wheel, and how much of the amount is snow. */
   readonly tread = [0, 1].map(() => ({ mud: new Float32Array(SECTORS), wet: new Float32Array(SECTORS), snow: new Float32Array(SECTORS) }));
@@ -24,12 +26,13 @@ export class Mud {
   /** Is there bodywork at this place? */
   hits(x: number, y: number): boolean { const c = Math.floor(this.col(x)), r = Math.floor(this.row(y)); return c >= 0 && r >= 0 && c < COLS && r < ROWS && this.solid(c, r); }
 
-  /** A clod lands: `amount` 0 to 1 in the middle, thinning out over `radius` metres. A negative amount is a splash of clean water. */
-  splat(x: number, y: number, radius: number, amount: number): void {
+  /** A clod lands: `amount` 0 to 1 in the middle, thinning out over `radius` metres. A negative amount is a splash of clean water, which takes mud only. What comes last covers what was there. */
+  splat(x: number, y: number, radius: number, amount: number, snow = false): void {
     const cx = this.col(x), cy = this.row(y), rx = Math.max(0.8, radius / this.frame[2] * COLS), ry = Math.max(0.8, radius / this.frame[3] * ROWS);
     for (let r = Math.max(0, Math.floor(cy - ry)); r <= Math.min(ROWS - 1, cy + ry); r++) for (let c = Math.max(0, Math.floor(cx - rx)); c <= Math.min(COLS - 1, cx + rx); c++) {
-      const q = ((c + 0.5 - cx) / rx) ** 2 + ((r + 0.5 - cy) / ry) ** 2; if (q >= 1) continue; const k = (r * COLS + c) * 4;
-      this.data[k] = clamp(this.data[k] + amount * (1 - q) * 255, 0, 255); this.data[k + 1] = Math.max(this.data[k + 1], 255 * (1 - q)); this.changed = true;
+      const q = ((c + 0.5 - cx) / rx) ** 2 + ((r + 0.5 - cy) / ry) ** 2; if (q >= 1) continue; const k = (r * COLS + c) * 4, more = amount * (1 - q) * 255, white = this.data[k + 2], clay = this.data[k] - white;
+      if (snow) { const all = Math.min(255, white + more); this.data[k] = Math.min(255, clay + all); this.data[k + 2] = all; this.changed = true; continue; }
+      const mud = clamp(clay + more, 0, 255), rest = Math.min(white, 255 - mud); this.data[k] = mud + rest; this.data[k + 2] = rest; this.data[k + 1] = Math.max(this.data[k + 1], 255 * (1 - q)); this.changed = true;
     }
   }
 
@@ -37,7 +40,7 @@ export class Mud {
   wash(depth: (x: number, y: number) => number, speed: number, dt: number): void {
     const [x0, top, w, h] = this.frame, take = (0.35 + 0.45 * Math.min(4, Math.abs(speed))) * dt * 255;
     for (let r = ROWS - 1; r >= 0; r--) { let any = false;
-      for (let c = 0; c < COLS; c++) { const d = depth(x0 + (c + 0.5) / COLS * w, top - (r + 0.5) / ROWS * h); if (d <= 0) continue; any = true; const k = (r * COLS + c) * 4, v = this.data[k]; if (v) this.data[k] = Math.max(0, v - Math.max(1, take * Math.min(1, 0.35 + d * 4))); this.data[k + 1] = 255; this.changed = true; }
+      for (let c = 0; c < COLS; c++) { const d = depth(x0 + (c + 0.5) / COLS * w, top - (r + 0.5) / ROWS * h); if (d <= 0) continue; any = true; const k = (r * COLS + c) * 4, white = this.data[k + 2], v = this.data[k] - white, rest = Math.max(0, white - Math.max(1, MELTS * dt * 255)); this.data[k] = rest + Math.max(0, v - Math.max(1, take * Math.min(1, 0.35 + d * 4))); this.data[k + 2] = rest; this.data[k + 1] = 255; this.changed = true; }
       if (!any && r < ROWS / 2) break; }
   }
 
@@ -53,17 +56,18 @@ export class Mud {
   roll(i: number, spin: number, radius: number, mud: number, depth: number, speed: number, dt: number, clings?: Cling): void {
     const T = this.tread[i], fast = Math.abs(speed), v = Math.min(12, fast);
     for (let k = 0; k < SECTORS; k++) {
-      if (fast > HOLDS) { const off = Math.min(T.snow[k], dt * (fast - HOLDS) * 0.06); T.snow[k] -= off; T.mud[k] -= off; }
-      const at = (k + 0.5) / SECTORS * 2 * Math.PI - spin, up = (1 + Math.sin(at)) * radius; // height of this sector above the ground
-      if (depth > up) { T.mud[k] = Math.max(0, T.mud[k] - dt * (0.5 + v * 0.35)); T.wet[k] = 1; }
-      else if (mud > 0.35 && up < 0.10 * radius) { T.mud[k] = Math.min(1, T.mud[k] + dt * (0.8 + v) * mud); T.wet[k] = 1; }
-      else if (clings && fast <= clings.upTo && up < 0.10 * radius && T.snow[k] < clings.most) { const more = Math.min(clings.most - T.snow[k], dt * (0.8 + v) * clings.fast); T.snow[k] += more; T.mud[k] = Math.max(T.snow[k], Math.min(1, T.mud[k] + more)); }
-      else if (v > 7 && T.mud[k] > 0.35) T.mud[k] -= dt * (v - 7) * 0.02 * T.wet[k];
+      const at = (k + 0.5) / SECTORS * 2 * Math.PI - spin, up = (1 + Math.sin(at)) * radius, foot = up < 0.10 * radius; // height of this sector above the ground
+      let white = T.snow[k], clay = T.mud[k] - white; if (fast > HOLDS) white = Math.max(0, white - dt * (fast - HOLDS) * 0.045);
+      if (depth > up) { clay = Math.max(0, clay - dt * (0.5 + v * 0.35)); white = Math.max(0, white - dt * MELTS); T.wet[k] = 1; }
+      else if (mud > 0.35 && foot) { clay = Math.min(1, clay + dt * (0.8 + v) * mud); white = Math.min(white, 1 - clay); T.wet[k] = 1; }
+      else if (clings && foot && fast <= clings.upTo) { white = Math.max(white, Math.min(clings.most, white + dt * (0.8 + v) * clings.fast)); clay = Math.min(clay, 1 - white); }
+      else if (v > 7 && clay > 0.35) clay -= dt * (v - 7) * 0.02 * T.wet[k];
+      T.snow[k] = white; T.mud[k] = clay + white;
     }
   }
 
-  /** Average amount of mud, 0 to 1, between two places along the truck and two heights. */
-  amount(x0: number, x1: number, y0 = -9, y1 = 9): number { let sum = 0, n = 0; const [a, top, w, h] = this.frame; for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const x = a + (c + 0.5) / COLS * w, y = top - (r + 0.5) / ROWS * h; if (x < x0 || x > x1 || y < y0 || y > y1 || !this.solid(c, r)) continue; sum += this.data[(r * COLS + c) * 4]; n++; } return n ? sum / n / 255 : 0; }
+  /** Average amount of mud, 0 to 1, between two places along the truck and two heights; or of the snow in it. */
+  amount(x0: number, x1: number, y0 = -9, y1 = 9, of: 'all' | 'snow' = 'all'): number { let sum = 0, n = 0; const [a, top, w, h] = this.frame; for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const x = a + (c + 0.5) / COLS * w, y = top - (r + 0.5) / ROWS * h; if (x < x0 || x > x1 || y < y0 || y > y1 || !this.solid(c, r)) continue; sum += this.data[(r * COLS + c) * 4 + (of === 'snow' ? 2 : 0)]; n++; } return n ? sum / n / 255 : 0; }
 }
 
 /**

@@ -29,4 +29,15 @@ describe('snow on the vehicle', () => {
   test('packed snow alone leaves a thin white film on a tyre that rolls slowly, never a full tread; ice and the log road leave nothing', () => {
     const packed = new Mud(box), ice = new Mud(box), logs = new Mud(box); drive(packed, 40, 90, 5); drive(ice, 203, 222, 5); drive(logs, 304, 318, 4); for (const t of packed.tread) { expect(least(t.snow)).toBeGreaterThan(0.2); expect(most(t.snow)).toBeLessThan(0.6); } for (const m of [ice, logs]) expect(most(m.tread[1].snow)).toBe(0);
   });
+  test('the ford takes snow off at once as high as the water stands and not higher, and its splashes leave the snow above alone', () => {
+    const m = new Mud(box); for (let x = -2.2; x < 2.3; x += 0.1) for (let y = -0.45; y < 1.5; y += 0.1) m.splat(x, y, 0.15, 0.9, true); for (const t of m.tread) { t.mud.fill(1); t.snow.fill(1); }
+    const above = m.amount(-2, 2, 0.15, 1.3, 'snow'); expect(above).toBeGreaterThan(0.8); for (let i = 0; i < 20; i++) { m.wash((_, y) => 0.1 - y, 1, 1 / 60); m.splat(0, 1, 0.05, -0.1); } expect(m.amount(-2, 2, -0.4, 0.05), 'a third of a second in the water').toBe(0); expect(m.amount(-2, 2, 0.15, 1.3, 'snow')).toBe(above);
+    for (let i = 0; i < 240; i++) m.roll(0, -i * 0.05, 0.4, 0, 0.45, 2, 1 / 60); expect(most(m.tread[0].mud)).toBe(0); expect(least(m.tread[1].snow), 'the tyre that is still outside').toBe(1);
+    m.tread[1].mud.fill(1); m.tread[1].snow.fill(1); for (let i = 0; i < 20; i++) m.roll(1, 0, 0.4, 0, 0.2, 2, 1 / 60); expect(m.tread[1].snow[18], 'the foot of a tyre that stands in it').toBe(0); expect(m.tread[1].snow[6], 'its top').toBe(1);
+  });
+  test('a vehicle carries mud and snow side by side, and what comes last covers what was there', () => {
+    const m = new Mud(box), at = (x: number, of?: 'snow') => m.amount(x - 0.1, x + 0.1, -0.1, 0.1, of); m.splat(-1, 0, 0.3, 0.9); m.splat(1, 0, 0.3, 0.9, true); expect(at(-1)).toBeGreaterThan(0.7); expect(at(-1, 'snow')).toBe(0); expect(at(1, 'snow')).toBe(at(1)); expect(at(1)).toBeGreaterThan(0.7);
+    m.splat(-1, 0, 0.3, 1, true); m.splat(1, 0, 0.3, 1); expect(at(-1, 'snow')).toBeGreaterThan(0.7); expect(at(1, 'snow')).toBeLessThan(0.2); expect(at(1)).toBeGreaterThan(0.7);
+    m.tread[0].mud.fill(1); m.tread[0].snow.fill(1); for (let i = 0; i < 300; i++) m.roll(0, -i * 0.05, 0.4, 0.9, -1, 2, 1 / 60); expect(most(m.tread[0].snow), 'a bog covers the snow in the tread').toBeLessThan(0.3); expect(least(m.tread[0].mud)).toBe(1);
+  });
 });
