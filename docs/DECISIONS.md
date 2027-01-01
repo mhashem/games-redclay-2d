@@ -143,6 +143,13 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **Decoration only.** How much a wheel raises is tuned by eye, not measured.
 - **Each surface has its own cloud** (1 January 2027). `surfaces.ts` says what lies under a wheel and what comes of it; the dust asks there. Powder snow is a low veil: none below 15 km/h, under the hubs of a pickup at 30, down again in about a second. A tyre that only rolls through a drift slips up to 2.5 m/s, one with the gas on the floor 3 to 4, so spinning counts from 2.5.
 
+## Snow in the air (1 January 2027)
+- **What a wheel throws depends on the ground**, not on how wet it is: `surfaces.ts` has the numbers, `lumps.ts` works out how many, how fast and how big. Mud and water keep their own way in `scene.ts`; sand, dirt and rock keep their few specks until they get an entry.
+- **Fresh snow:** lumps of 3 to 12 cm. A wheel that drives into a drift faster than 5 km/h pushes up a wave by the same rule as mud, pushed harder so that it shows in front of the bumper; it never flies over the roof. A wheel that spins throws lumps backwards at the speed of its tread. Big ones break into three where they land.
+- **Packed snow:** crumbs above 20 km/h or when the wheel spins. **Ice:** chips in a flat fan, only when the wheel spins or rolls on chains.
+- **Limits:** one wheel throws at most 160 a second of each kind. Measured at 30 km/h through the drifts of a new drive: 286 to 348 of the 520 bits at once in 90 drives; the most seen was 477, over drifts already dug up by earlier drives.
+- **Snow does not stick to the truck yet**; that is issue #38. Tuned by eye, not measured.
+
 ## Physics in Rust (31 December)
 - **Moved, not rewritten.** Truck, drivetrain, tyres, soil, ruts and loose stones do in Rust what they did in TypeScript. The game runs them as WebAssembly, 103 KB inside the script. Courses, rules, screens and drawing stay in TypeScript: they change often and cost little.
 - **How it was compared.** An independent review drove both side by side on the same ground, the old code with the same sine and power: 90 drives, 1.8 hours of play, every number of the truck at every step. 88 are equal to the last bit, two differ from the 16th digit on. In the game itself the course is now sampled every 4 cm, which moves it by less than a thousandth of a millimetre; a truck on rock magnifies even that, so whole drives part in detail. Over 90 whole courses the stars, medals and winches were the same and the mean times within half a second.
