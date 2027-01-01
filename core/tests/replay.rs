@@ -253,6 +253,7 @@ tapes!(
     the_wide_trail: "wide-trail-ridge",
     the_wide_race: "wide-race-clay",
     everything_that_can_go_wrong: "mishaps",
+    a_slide_on_the_roof: "roof",
     the_soils: "soils",
 );
 

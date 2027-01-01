@@ -34,6 +34,11 @@ describe('a rollover in the race', () => {
     const race = (roll: boolean): number => { const g = new Game('race', spec('ridge')); on(g, () => g.truck.s > 620); if (roll) flip(g); on(g, () => g.phase === 'done'); expect(g.rolls).toBe(roll ? 1 : 0); return g.time; }, clean = race(false), rolled = race(true);
     say('the race takes', clean.toFixed(1), 's, with one rollover', rolled.toFixed(1), 's'); expect(rolled - clean).toBeGreaterThan(5);
   });
+  test('a player who only holds the gas comes to the finish in every vehicle, and is never put back by more than 300 m', () => {
+    let rolls = 0;
+    for (const P of TRUCKS) { const g = new Game('race', P); let from = 0; while (g.phase !== 'done') { if (g.time > 420) throw new Error(`${P.id} is still at ${g.truck.s.toFixed(0)} m`); const s = g.truck.s; g.step({ gas: 1, brake: 0, hand: false }); for (const e of g.events.splice(0)) { if (e.type === 'rolled') from = s; if (e.type === 'righted') expect(from - g.truck.s, P.id).toBeLessThan(300); } } rolls += g.rolls; say(P.id, 'at full gas', g.time.toFixed(1), 's, rollovers', g.rolls); }
+    expect(rolls).toBeGreaterThan(5);
+  });
 });
 
 describe('a rollover on a trail', () => {
