@@ -1,6 +1,6 @@
 import 'pixi.js/unsafe-eval'; // despite its name: lets PixiJS run on pages that forbid eval
 import { Application, Assets } from 'pixi.js';
-import { better, CHECKPOINTS, Game, NAMES, type CourseName, type GameEvent } from '../sim/game';
+import { better, CHECKPOINTS, Game, NAMES, ROLL_COST, type CourseName, type GameEvent } from '../sim/game';
 import type { Ground } from '../sim/ground';
 import { STEP } from '../sim/truck';
 import { torqueAt, TRUCKS } from '../sim/trucks';
@@ -72,9 +72,9 @@ press($('pfeel'), () => { feel.on = !feel.on; write('feel', feel.on); tellFeel()
 phone.onBack(() => screen === 'play' ? pause() : screen === 'title' ? phone.leave() : void title()); phone.onAway(pause); phone.onHeat(hot => { pace.heat(hot); if (ready) sharpen(); });
 
 function finished(): void {
-  screen = 'done'; controls.release(); sound.silence(); phone.awake(false); const r = game.result(), id = game.sp.id, old = bestOf(game.course, id), record = better(game.course, r, old); if (record) keep(game.course, id, r);
-  if (game.trail) { const star = (on: boolean) => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path d="M12 1.8l3.2 6.8 7.4.9-5.5 5.1 1.4 7.3L12 18.3 5.5 21.9l1.4-7.3L1.4 9.5l7.4-.9z"/></svg>`; card(['', 'Made it', 'Good driving', 'Clean run'][r.stars], `<span role="img" aria-label="${r.stars} of 3 stars">${star(true)}${star(r.stars > 1)}${star(r.stars > 2)}</span>`, `${clock(r.time)}, ${r.tows} tow${r.tows === 1 ? '' : 's'}, axles ${game.truck.health.map(percent).join(' and ')}${record && old ? '. Your best yet' : ''}`, game.ground.course.obs.map((o, i) => [NAMES[o.kind][0], (game.costs[i] ?? 0) > 0.005 ? `-${Math.ceil(game.costs[i] * 100)}% axle` : 'clean']), 'Drive again'); }
-  else { const gap = (i: number) => old && old.splits[i] !== undefined ? ` (${r.splits[i] < old.splits[i] ? '' : '+'}${(r.splits[i] - old.splits[i]).toFixed(1)})` : ''; card(['Finished', 'Bronze', 'Silver', 'Gold'][r.medal], clock(r.time), record && old ? 'Your best yet' : old ? `Best ${clock(old.time)}` : 'First run on the board', r.splits.map((s, i) => [i < CHECKPOINTS.length ? `Checkpoint ${i + 1}` : 'Finish', clock(s) + gap(i)]), 'Race again'); }
+  screen = 'done'; controls.release(); sound.silence(); phone.awake(false); const r = game.result(), id = game.sp.id, old = bestOf(game.course, id), record = better(game.course, r, old), rolls = game.rolls && `${game.rolls} rollover${game.rolls === 1 ? '' : 's'}`; if (record) keep(game.course, id, r);
+  if (game.trail) { const star = (on: boolean) => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path d="M12 1.8l3.2 6.8 7.4.9-5.5 5.1 1.4 7.3L12 18.3 5.5 21.9l1.4-7.3L1.4 9.5l7.4-.9z"/></svg>`; card(['', 'Made it', 'Good driving', 'Clean run'][r.stars], `<span role="img" aria-label="${r.stars} of 3 stars">${star(true)}${star(r.stars > 1)}${star(r.stars > 2)}</span>`, `${clock(r.time)}, ${r.tows} tow${r.tows === 1 ? '' : 's'}${rolls ? ` (${rolls})` : ''}, axles ${game.truck.health.map(percent).join(' and ')}${record && old ? '. Your best yet' : ''}`, game.ground.course.obs.map((o, i) => [NAMES[o.kind][0], (game.costs[i] ?? 0) > 0.005 ? `-${Math.ceil(game.costs[i] * 100)}% axle` : 'clean']), 'Drive again'); }
+  else { const gap = (i: number) => old && old.splits[i] !== undefined ? ` (${r.splits[i] < old.splits[i] ? '' : '+'}${(r.splits[i] - old.splits[i]).toFixed(1)})` : ''; card(['Finished', 'Bronze', 'Silver', 'Gold'][r.medal], clock(r.time), (record && old ? 'Your best yet' : old ? `Best ${clock(old.time)}` : 'First run on the board') + (rolls ? `. ${rolls}: +${game.rolls * ROLL_COST} s` : ''), r.splits.map((s, i) => [i < CHECKPOINTS.length ? `Checkpoint ${i + 1}` : 'Finish', clock(s) + gap(i)]), 'Race again'); }
 }
 
 function hear(e: GameEvent): void {
@@ -83,6 +83,7 @@ function hear(e: GameEvent): void {
     case 'up': case 'down': sound.gear(); feel.gear(); break; case 'refuse': sound.refuse(); feel.refuse(); hud.toast('Too fast for that gear', true); break; case 'range': sound.clunk(); feel.clunk(); break;
     case 'splash': sound.splash(); break; case 'hit': sound.hit(e.v); feel.hit(e.v); scene.hit(e.v * 0.012); break; case 'land': sound.land(); feel.land(); scene.hit(0.05); break;
     case 'break': sound.snap(); feel.snap(); scene.hit(0.1); hud.toast(`The ${e.axle ? 'rear' : 'front'} axle snapped: ${e.why === 'blow' ? 'too hard a hit' : 'too much gas'}`, true); break;
+    case 'rolled': hud.toast(game.trail ? 'On the roof: that counts as a winch' : 'On the roof: the run is stopped', true); break; case 'righted': sound.clunk(); feel.settle(); hud.toast(`Back on the road. The rollover cost ${e.cost} s`, true, 3.4); break;
     case 'cleared': sound.passed(); feel.passed(); hud.toast(e.cost > 0.005 ? `${e.name} cleared, it cost ${Math.ceil(e.cost * 100)}% of an axle` : `${e.name} cleared`, e.cost > 0.005); break;
     case 'checkpoint': sound.passed(); feel.passed(); hud.toast(e.gap === null ? `Checkpoint ${game.passed}: ${clock(game.time)}` : `${e.gap < 0 ? '−' : '+'}${Math.abs(e.gap).toFixed(1)} s`, e.gap !== null && e.gap > 0); break;
     case 'towed': sound.clunk(); feel.settle(); hud.toast(game.trail ? `Winched back. ${e.tip}` : 'Back on the road', false, 3.4); break; case 'done': sound.finish(); doneIn = 1.4; break;
