@@ -28,6 +28,9 @@ export class Scene {
   view: View = 'side'; calm = false; showcase = false;
   /** Share of the screen's height that gauges cover at the bottom and signs at the top. */
   cover: [number, number] = [0, 0];
+  private aside = 0;
+  /** On the first screen: how many pixels at the left belong to the words. The camera is there at once. */
+  beside(words: number): void { if (words !== this.aside) { this.aside = words; this.zoom = 0; } }
   art: Record<string, Texture> = {};
   private rig!: Rig; private terrain!: Terrain; private game!: Game;
   private backdrop!: Backdrop;
@@ -106,11 +109,13 @@ export class Scene {
     const c = this.lens, t = this.game.truck, { width: w, height: H } = this.app.screen, P = this.game.sp; const resized = c.w !== w || c.H !== H; c.w = w; c.H = H;
     const v = Math.hypot(t.vs, t.vy), [low, high] = this.cover, free = H * (1 - low - high); let across = lerp(9, w > H ? 45 : 24, clamp((v - 1.5) / (27.8 - 1.5), 0, 1)), look = clamp(t.vs, -4, 28) * 0.30, up = 0.35, tall = 4.7;
     if (this.view === 'close') { across = 6.4; look *= 0.25; up = 0.05; tall = 3.2; }
-    if (this.showcase) { across = w > H ? H < 480 ? 11 : 9.6 : 6.6; look = w > H ? H < 480 ? -2.9 : -1.7 : 0; tall = w > H ? H < 480 ? 5 : 5.4 : 8.5; }
+    if (this.showcase) { across = w > H ? H < 480 ? 11 : 9.6 : 6.6; look = w > H ? H < 480 ? -2.9 : -1.7 : 0; tall = w > H ? H < 480 ? 5 : 5.4 : 6.2; }
     across *= this.big; tall *= this.big;
-    const want = Math.min(w / across, free / tall * Math.max(1, across / 9) ** -0.2), ease = this.zoom && !(dt === 0 && resized) ? 1 - Math.exp(-(this.view === 'side' ? 1.6 : 5) * dt) : 1;
+    const room = this.showcase && this.aside ? w - this.aside - 16 : Infinity, long = P.half[1] + P.half[2]; /* beside the words it gets smaller before it goes behind them */
+    const want = Math.min(w / across, free / tall * Math.max(1, across / 9) ** -0.2, room / long), ease = this.zoom && !(dt === 0 && resized) ? 1 - Math.exp(-(this.view === 'side' ? 1.6 : 5) * dt) : 1;
+    if (this.showcase && this.aside) { const off = (P.half[1] - P.half[2]) / 2 * 0.4; look = Math.min(look, (w / 2 - this.aside) / want - P.half[2] - off); }
     this.zoom += (want - this.zoom) * ease; this.lead += (look - this.lead) * (ease < 1 ? 1 - Math.exp(-2.2 * dt) : 1); c.zoom = this.zoom;
-    const h = t.y + dy + up; const put = Math.abs(t.s - this.wasAt) > 4; this.wasAt = t.s; c.h = ease === 1 || put /* the winch: go there with it, or the truck is off the screen for a moment */ ? h : c.h + (h - c.h) * (1 - Math.exp(-9 * dt)); c.s = t.s + ds + this.lead + (P.half[1] - P.half[2]) / 2 * 0.4; c.cx = w / 2; c.cy = H * high + free * (this.showcase ? 0.62 : w > H ? 0.60 : 0.74);
+    const h = t.y + dy + up; const put = Math.abs(t.s - this.wasAt) > 4; this.wasAt = t.s; c.h = ease === 1 || put /* the winch: go there with it, or the truck is off the screen for a moment */ ? h : c.h + (h - c.h) * (1 - Math.exp(-9 * dt)); c.s = t.s + ds + this.lead + (P.half[1] - P.half[2]) / 2 * 0.4; c.cx = w / 2; c.cy = H * high + free * (this.showcase ? w > H && H < 480 ? 0.53 : 0.62 : w > H ? 0.60 : 0.74);
     this.shake *= Math.exp(-7 * dt); if (this.shake > 0.002) { c.s += Math.sin(this.time * 71) * this.shake * 0.4; c.h += Math.sin(this.time * 57) * this.shake * 0.5; }
   }
 
@@ -186,7 +191,7 @@ export class Scene {
     for (const box of [this.verge, this.fore, this.marks, this.logs]) for (const o of box.children as Plant[]) { const on = o.at[0] > left && o.at[0] < right; o.visible = on; if (!on) continue; o.position.set(X(c, o.at[0]), Y(c, o.at[1])); if (o instanceof Sprite) { o.scale.set(o.big * c.zoom, Math.abs(o.big) * c.zoom); if (box !== this.logs) o.skew.x = Math.sin(still * 1.1 + o.at[0]) * 0.015; } else (o as Container).scale.set(c.zoom); }
     this.game.loose.things.forEach((o, i) => { const s = this.thingSprites[i]; s.visible = o.s > left && o.s < right; if (!s.visible) return; s.position.set(X(c, o.s), Y(c, o.y)); if (o.kind === 'rock') { s.width = s.height = o.r * 2.25 * c.zoom; s.rotation = o.turn; } else { s.width = Math.max(o.r * 2.4, o.len * 0.45) * c.zoom; s.height = o.r * 3.2 * c.zoom; } });
     this.water(); this.particles(dt); this.haze(dt);
-    if (this.look.id === 'snow') this.flakes.children.forEach((f, i) => { const k = 0.4 + (i * 0.618 % 1) * 0.6, x = i * 137.5 + Math.sin(this.time * 0.8 + i) * 14 - c.s * c.zoom * k * 0.9 - this.time * 26 * k, y = i * 71.3 + (this.calm ? 0 : this.time) * 62 * k + c.h * c.zoom * k * 0.5; f.position.set(((x % (w + 20)) + w + 20) % (w + 20) - 10, ((y % (H + 20)) + H + 20) % (H + 20) - 10); f.width = f.height = 2 + 3.4 * k; });
+    if (this.look.id === 'snow') this.flakes.children.forEach((f, i) => { const k = 0.4 + (i * 0.618 % 1) * 0.6, x = i * 137.5 + Math.sin(still * 0.8 + i) * 14 - c.s * c.zoom * k * 0.9 - still * 26 * k, y = i * 71.3 + still * 62 * k + c.h * c.zoom * k * 0.5; f.position.set(((x % (w + 20)) + w + 20) % (w + 20) - 10, ((y % (H + 20)) + H + 20) % (H + 20) - 10); f.width = f.height = 2 + 3.4 * k; });
     this.app.render();
   }
 }

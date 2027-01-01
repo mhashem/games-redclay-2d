@@ -11,7 +11,7 @@ const ADB = process.env.ANDROID_HOME ? `${process.env.ANDROID_HOME}/platform-too
 const adb = (...a) => { for (let i = 0; ; i++) try { return run(a); } catch (e) { if (i > 2 || e.code !== 'ETIMEDOUT' && !/offline|closed|no devices|not found/.test(String(e.stderr))) throw e; console.log('  (the phone dropped off the line)'); execFileSync('sleep', ['3']); try { run(['wait-for-device']); } catch { /* once more */ } } }, sh = c => adb('shell', c).toString().trim();
 const wait = ms => new Promise(r => setTimeout(r, ms)), shot = n => writeFileSync(`${OUT}/${n}.png`, adb('exec-out', 'screencap', '-p'));
 const until = async (what, f, secs = 90) => { const end = Date.now() + secs * 1000; for (;;) { if (await f()) return; if (Date.now() > end) assert.fail(`waited in vain: ${what}`); await wait(500); } };
-const step = async (name, f) => { const t = Date.now(); try { await f(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; if (e.code === 'ETIMEDOUT') { console.log(`      ${name}\nThe phone is gone: nothing said about the app.`); process.exit(3); } console.log(`FAIL  ${name}: ${e.message}`); try { shot('failed'); console.log(sh('logcat -d -t 400 *:W').split('\n').filter(l => /redclay|chromium|capacitor|AndroidRuntime|ANR/i.test(l)).slice(-40).join('\n')); } catch { console.log('The phone is gone: nothing said about the app.'); process.exit(3); } if (!door || bad > 3) process.exit(1); } };
+const step = async (name, f) => { const t = Date.now(); try { await f(); console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; if (e.code === 'ETIMEDOUT') { console.log(`      ${name}\nThe phone is gone: nothing said about the app.`); process.exit(3); } console.log(`FAIL  ${name}: ${e.message}`); try { shot('failed'); console.log(sh('dumpsys activity lastanr').split('\n').slice(0, 6).join('\n')); console.log(sh('logcat -d -t 400 *:W').split('\n').filter(l => /redclay|chromium|capacitor|AndroidRuntime|ANR/i.test(l)).slice(-40).join('\n')); } catch { console.log('The phone is gone: nothing said about the app.'); process.exit(3); } if (!door || bad > 3) process.exit(1); } };
 let bad = 0; // the steps after a failure still run: each says something of its own
 
 let door = null, game = ''; // the page's debugging door, and the number of the process it belongs to
@@ -41,7 +41,7 @@ const touch = async (q, ms = 150, high = 0.5) => { const [x, y] = await page((q,
 const on = (what, want) => until(`screen ${want} after ${what}`, () => page(w => redclay.screen === w, want)), front = () => sh('dumpsys window').split('\n').some(l => /mCurrentFocus/.test(l) && l.includes(PKG));
 const awake = () => { const w = sh('dumpsys window windows').split(/(?=Window #\d)/).find(q => new RegExp(`^Window #\\d+ Window\\{[^}]*${PKG}/`).test(q)) ?? ''; return /KEEP_SCREEN_ON/.test(w); };
 
-sh('wm size 540x1200'); sh('wm density 210'); // the same shape as ever, with a quarter of the dots: it paints without a graphics chip
+sh('wm size 360x800'); sh('wm density 140'); // the same shape as ever, with a ninth of the dots: it paints without a graphics chip
 sh('settings put global window_animation_scale 0'); sh('settings put secure immersive_mode_confirmations confirmed'); sh('svc wifi disable'); sh('svc data disable'); // no internet, from the first start
 if (process.argv[2]) adb('install', '-r', process.argv[2]); sh(`logcat -c`);
 await step('starts without internet, lying, over the whole screen, and the physics runs', async () => {

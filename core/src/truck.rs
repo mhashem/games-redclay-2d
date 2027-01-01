@@ -277,7 +277,9 @@ impl Truck {
 
         let rpm = f.eng * 30.0 / PI;
         let sr = clamp(shaft / f.eng.max(20.0), -1.0, 1.6);
-        let spool = if p.turbo > 0.0 { gas * clamp((rpm - 900.0) / 900.0, 0.0, 1.0) } else { 0.0 };
+        // The turbo wakes up early in an engine that turns slowly
+        let wakes = 0.2 * p.redline.min(4500.0);
+        let spool = if p.turbo > 0.0 { gas * clamp((rpm - wakes) / wakes, 0.0, 1.0) } else { 0.0 };
         f.boost += (spool - f.boost) * (dt * if spool > f.boost { 3.2 + rpm / 700.0 } else { 7.0 }).min(1.0);
 
         // Torque converter, or its clutch when it locks up
@@ -436,10 +438,12 @@ impl Truck {
             } else if gear > 1 && sh < 620.0 {
                 to = gear - 1;
             }
-        } else if f.since_shift > 0.35 {
+        } else if f.since_shift > 0.35 + if p.clutch > 0.0 { p.shift_time } else { 0.0 } {
             let hold = if yes(p.grade_hold) && yes(f.low) && asked < 0.05 && f.pitch < -0.06 { 2300.0 } else { 0.0 };
             let up = 1650.0 + (p.redline - 2100.0) * pow((0.7 * asked).max(f.ped), 1.25) + if pedal > 0.1 { 900.0 } else { 0.0 } + hold;
-            if gear < count && sh > up && slip < 3.0 && f.down > 1.0 {
+            // While a clutch is open a hill takes speed; who has little to spare keeps the gear
+            let lost = if p.clutch > 0.0 { G * sin(f.pitch).max(0.0) * p.shift_time } else { 0.0 };
+            if gear < count && sh > up && slip < 3.0 && f.down > 1.0 && f.v >= 2.0 * lost {
                 to = gear + 1;
             } else if gear > 1 && lower < up * 0.78 {
                 to = gear - 1;
@@ -590,9 +594,10 @@ impl Truck {
                     f += e.stop * (x - e.up) + 5000.0 * v.max(0.0);
                 }
                 if x < -e.down {
-                    f += 0.6 * e.stop * (x + e.down) + 3000.0 * v;
+                    f += 0.6 * e.stop * (x + e.down) + 4.0 * e.stop * (x + e.down + 0.05).min(0.0) + 3000.0 * v;
                 }
-                f = clamp(f, -most_pull, 70000.0) + k * sway;
+                // Whatever hangs at its lower stop is held for good: an axle never leaves the truck
+                f = clamp(f, if x < -e.down { -200000.0 } else { -most_pull }, 70000.0) + k * sway;
                 lift += f;
                 bend += k * e.base * f;
             }

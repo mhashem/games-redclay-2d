@@ -3,7 +3,8 @@ import { CHECKPOINTS, type Game } from '../sim/game';
 import { clamp } from '../sim/course2d.js';
 
 const $ = (id: string) => document.getElementById(id)!, CREAM = '#fbf0d2', GREEN = '#8fc46a', SUN = '#f3ae24', RED = '#e2562b';
-export const clock = (t: number): string => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+/** Rounded first, so that 179.96 s is 3:00.0 and not 2:60.0. */
+export const clock = (t: number): string => { const q = Math.round(t * 10); return `${Math.floor(q / 600)}:${(q % 600 / 10).toFixed(1).padStart(4, '0')}`; };
 /** Never rounded up: 74.6% must not look like the 75% that three stars need. */
 export const percent = (h: number): string => `${h > 0 ? Math.max(1, Math.floor(h * 100 + 1e-9)) : 0}%`;
 export const EASY = 0.72, STOP = 0.95;

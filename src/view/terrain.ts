@@ -30,7 +30,7 @@ void main() {
   c = mix(uTop.rgb, uDeep.rgb, min(1., d / 2.1)); vec4 e = texture(uEarth, vec2(vPlace.x * ${(GRAIN / 2400).toFixed(6)}, -vPlace.y * ${(GRAIN / 840).toFixed(6)})); c = c * (1. - e.a) + e.rgb; c *= mix(1., .72, smoothstep(2.1, 9., d));
   float mud = smoothstep(.10, .55, vSoil.y), rock = smoothstep(.05, .75, vSoil.z), soft = vMade.z, ice = sqrt(vMade.y), wood = step(.5, vMade.x);
   lay(uRow[0], 1. - .999 * max(wood, step(.7, max(mud, max(rock, ice))))); lay(uRow[2], soft); lay(uRow[1], mud); lay(uRow[3], rock); lay(uRow[4], ice);
-  vec3 lit = mix(uInk.rgb, uTop.rgb, 0.); lit = uRow[0].w * uRock[3].rgb; lit = vec3(uSoft.a, uMud[0].a, uMud[1].a); if (soft > .1) lit = uSoft.rgb; if (mud > .25) lit = uMud[1].rgb; if (rock > .3) lit = uRock[3].rgb; if (ice > .3) lit = vec3(.93, .99, 1.);
+  vec3 lit = vec3(uSoft.a, uMud[0].a, uMud[1].a); /* the plain road; see the constructor */ if (soft > .1) lit = uSoft.rgb; if (mud > .25) lit = uMud[1].rgb; if (rock > .3) lit = uRock[3].rgb; if (ice > .3) lit = vec3(.93, .99, 1.);
   // boards with the dark hollow under them
   if (wood > 0.) { c = mix(uInk.rgb * .62, c, step(.62 + .1 * zig, d)); lay(uRow[5], 1.); lit = vec3(.96, .80, .56); }
   // a stone in the road: pale, cut in three faces, with a line around what lies in the earth
