@@ -3,6 +3,7 @@
 Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists what it left open and what was chosen.
 
 ## How to work
+- **Before you open, write, label, pick up or close an issue, read `docs/ISSUES.md`.** It fixes the structure of every issue and the way we work through them.
 - One issue, one branch and one pull request per step or change. Keep to the build order in the specification.
 - Use a separate agent for each issue, another for the review, another for testing after it, and another for issue comments, so each starts with a clean context.
 - CI is a hard gate: nothing merges to `main` with a failing check. Never weaken a check or a target to get through. If a target looks wrong, show the measurement and explain it in the pull request.
