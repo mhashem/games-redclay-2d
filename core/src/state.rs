@@ -72,6 +72,7 @@ numbers!(
         belly,
         down,
         air,
+        /// How deep the lowest point of the hull is in the water, m. The tyres have their own `water`.
         wading,
         hurt,
         /// The game itself is flat: left and right wheels meet the same ground, so nothing leans or rolls over sideways. Nose and tail can
