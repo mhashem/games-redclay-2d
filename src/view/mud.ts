@@ -43,6 +43,9 @@ export class Mud {
   /** Is there bodywork at this place? */
   hits(x: number, y: number): boolean { const c = Math.floor(this.col(x)), r = Math.floor(this.row(y)); return c >= 0 && r >= 0 && c < COLS && r < ROWS && this.solid(c, r); }
 
+  /** How much snow holds at this place, 0 to 1. */
+  keeps(x: number, y: number): number { return this.body.keeps(x, y); }
+
   /** A clod lands: `amount` 0 to 1 in the middle, thinning out over `radius` metres. A negative amount is a splash of clean water, which takes mud only. What comes last covers what was there. */
   splat(x: number, y: number, radius: number, amount: number, snow = false): void {
     const cx = this.col(x), cy = this.row(y), rx = Math.max(0.8, radius / this.frame[2] * COLS), ry = Math.max(0.8, radius / this.frame[3] * ROWS);
@@ -51,6 +54,11 @@ export class Mud {
       if (snow) { const all = Math.max(white, Math.min(this.body.keeps(this.x(c), this.y(r)) * 255, white + more)); this.snowy = true; this.data[k] = Math.min(255, clay + all); this.data[k + 2] = all; this.changed = true; continue; }
       const mud = clamp(clay + more, 0, 255), rest = Math.min(white, 255 - mud); this.data[k] = mud + rest; this.data[k + 2] = rest; this.data[k + 1] = Math.max(this.data[k + 1], 255 * (1 - q)); this.changed = true;
     }
+  }
+
+  /** Snow that a wheel with its middle at `x`, `y` throws up packs into the arch: most above the tyre and behind it. `across`: size of the lump, m. `way`: 1 when it rolls ahead, -1 in reverse. */
+  pack(x: number, y: number, radius: number, across: number, way: number, chance: () => number): void {
+    const a = Math.PI * (1.1 - 0.9 * chance()), far = radius * (1.05 + 0.5 * chance()); this.splat(x + way * Math.cos(a) * far, y + Math.sin(a) * far, 0.05 + 0.08 * chance(), across * 3, true);
   }
 
   /** Water stands at `depth(x, y)` metres above a spot of the body (negative: the spot is dry). Only what is under water is rinsed. */

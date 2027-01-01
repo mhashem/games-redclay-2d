@@ -10,7 +10,7 @@ Truck numbers live in `src/data/trucks.json` and `src/data/own-trucks.json`; `do
 **Axle housings** (`src/data/housings.json`): estimated, taken from the 3D game's `web/vehicles.js`.
 **Belly contact:** 400,000 N/m, 12,000 Ns/m and friction 0.3 from the specification; friction 0.2 in mud tuned here.
 **Flat ground of the game** (`ALONG` in `src/sim/ground.ts`, steepness limits, stone heights): our own estimates, tuned until `tests/player.ts` finished every course in all four trucks without the winch and rushing still cost axle health.
-**Mud** (how much sticks, dries and washes off): our own estimates, for the picture only.
+**Mud and snow on the truck** (how much sticks, dries, falls and washes off): our own estimates, for the picture only.
 
 ## Soft ground (numbers in `src/sim/soil.ts`, formulas in `core/src/soil.rs`)
 **Published formulas:** Bekker (pressure and depth, sinkage of a wheel, drag of the rut), Mohr-Coulomb and Janosi-Hanamoto (push after a way of shearing), Lyasko 2010 (a slipping tyre sinks deeper). A soft tyre counts as a larger round one (Schmid): both have the same length on the ground. Its own flattening follows from a patch of load divided by pressure, with 4 psi for the side walls (estimated).

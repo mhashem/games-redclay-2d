@@ -53,4 +53,8 @@ describe('snow on the vehicle', () => {
       const bonnet = () => m.amount(sp.LfS, sp.LfS + 0.2, hub + sp.R * 1.7, hub + sp.R * 1.9, 'snow'), tail = () => m.amount(-sp.LrS - 0.3, -sp.LrS - 0.1, hub + sp.R * 1.2, hub + sp.R * 1.4, 'snow'), b = bonnet(), t = tail(); expect(b, sp.id).toBeGreaterThan(0.3); for (let i = 0; i < 60 * 30; i++) m.settle(1 / 60, R); expect(bonnet() / b, `${sp.id}: bonnet`).toBeLessThan(0.7 * tail() / t); expect(tail() / t).toBeGreaterThan(0.6);
     }
   });
+  test('what a wheel throws up packs into the arch round it, above the tyre and behind it, and nowhere else', () => {
+    const sp = spec('ridge'), hub = sp.axleY - sp.cgS, m = new Mud([-sp.LrS - 1, 1.6, sp.LfS + sp.LrS + 2, 3.2], undefined, bodyOf(sp)), R = rng(9); for (let i = 0; i < 150; i++) m.pack(sp.LfS, hub, sp.R, 0.08, 1, R); // a good second in a drift
+    const over = m.amount(sp.LfS - 0.1, sp.LfS + 0.1, hub + sp.R * 1.1, hub + sp.R * 1.5, 'snow'), back = m.amount(sp.LfS - sp.R * 1.5, sp.LfS - sp.R * 1.1, hub, hub + 0.2, 'snow'), ahead = m.amount(sp.LfS + sp.R * 1.1, sp.LfS + sp.R * 1.5, hub, hub + 0.2, 'snow'); expect(over).toBeGreaterThan(0.3); expect(back).toBeGreaterThan(0.3); expect(ahead).toBeLessThan(back); expect(m.amount(-9, sp.LfS - sp.R * 2)).toBe(0); expect(m.amount(-9, 9, hub + sp.R * 2.1, 9)).toBe(0);
+  });
 });

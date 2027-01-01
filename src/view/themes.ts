@@ -30,7 +30,7 @@ const desert: Theme = {
 };
 const snow: Theme = {
   id: 'snow', drawn: drawn.snow as unknown as Drawn, layers: [['clouds', 0.012, 0], ['far', 0.025, 0], ['peaks', 0.07, 0], ['wood', 0.20, 0.30], ['front', 0.42, 0.60]],
-  dust: 0xffffff, dry: 0.35, clod: 0xeef6fa, water: [0x6fb6dc, 0xeefaff, 0x2c6893],
+  dust: 0xffffff, dry: 0.35, clod: 0x4b5e70, water: [0x6fb6dc, 0xeefaff, 0x2c6893],
   tall: ['low0', 'low1', 'low2', 'low3', 'low4'], low: ['stone0', 'stone1', 'stone2'], edge: ['low1', 'low3'], many: [0.40, 0.26, 0.14], grown: 1.2
 };
 const canyon: Theme = {

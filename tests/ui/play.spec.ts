@@ -2,12 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import type { Game, Pedals } from '../../src/sim/game';
 import type { Dust } from '../../src/view/dust';
+import type { Lens } from '../../src/view/lens';
 import type { Mud } from '../../src/view/mud';
 import { player } from '../player';
 import { COVER, note, start, stop } from './lines';
 
 interface Clouds { children: { visible: boolean; alpha: number; x: number; width: number; height: number }[] }
-interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; sprite: { visible: boolean; width: number } }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: { zoom: number } }
+interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; sprite: { visible: boolean; width: number } }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: Lens }
 declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
 
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
@@ -451,4 +452,29 @@ test('a player on the frozen pass sees snow fly: a wave in front of a truck that
   const dig = await plough(page, 108, 0, 1.5); console.log(what, 'digging in a drift', dig); expect(dig.thrown).toBeGreaterThan(30); expect(dig.behind).toBeGreaterThan(20); expect(dig.crumbs, 'pieces of lumps that have landed').toBeGreaterThan(3);
   const ice = await plough(page, 202, 0, 1.2); console.log(what, 'spinning on the ice', ice); expect(ice.slip).toBeGreaterThan(2.5); expect(ice.kinds).toEqual(['chip']); expect(ice.thrown).toBeGreaterThan(20); expect(ice.behind).toBeGreaterThan(3); expect(ice.clouds).toBe(0); expect(ice.high).toBeLessThan(0.6);
   const run = await plough(page, 85, 8.3, 7); console.log(what, 'through the drifts', run); expect(run.thrown).toBeGreaterThan(100); expect(run.most).toBeLessThan(400); expect(run.widest, 'none is drawn in the size and place of an older one').toBeLessThan(0.13); expect(errors).toEqual([]);
+});
+/** Share of the picture's dots at these places of the truck (metres from its balance point) that are white as snow, and that are dark as mud. */
+const colours = async (page: Page, file: string, at: [number, number][]) => {
+  const dots = await page.evaluate(at => { const s = window.redclay.scene, t = window.redclay.game.truck, c = s.lens, cos = Math.cos(t.pitch), sin = Math.sin(t.pitch); document.getElementById('hud')!.style.visibility = 'hidden'; (s.still as (dt: number) => void).call(s, 0); return at.map(([x, y]) => [c.cx + (t.s + x * cos - y * sin - c.s) * c.zoom, c.cy - (t.y + x * sin + y * cos - c.h) * c.zoom]); }, at), shot = await page.screenshot({ path: `${OUT}/${file}.png` });
+  return page.evaluate(async ([url, dots]) => {
+    document.getElementById('hud')!.style.visibility = ''; const i = new Image(); i.src = url; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d')!; g.drawImage(i, 0, 0); let white = 0, dark = 0;
+    for (const [x, y] of dots) { const [r, gr, b] = g.getImageData(Math.round(x), Math.round(y), 1, 1).data; if (Math.min(r, gr, b) > 170) white++; if (Math.max(r, gr, b) < 150 && b > r + 8) dark++; } return { white: white / dots.length, dark: dark / dots.length };
+  }, [`data:image/png;base64,${shot.toString('base64')}`, dots] as const);
+};
+/** Drives on through the snow at `v` m/s from `at` to `to`, seen from close by, and tells what the truck carries. Nothing is put in order between two drives: the snow stays on. */
+const carry = (page: Page, at: number, to: number, v: number) => page.evaluate(([at, to, v]) => {
+  const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still as (dt: number) => void, P = g.sp, hub = P.axleY - P.cgS, roof = Math.max(...P.hull!.map(p => p[1])) - P.cgS; s.view = 'close'; s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H'); t.v = t.vs = v; for (const w of t.wheels) w.om = v / P.R;
+  for (let k = 0; k < 60 * 20 && t.s < to; k++) { for (let q = 0; q < 2; q++) g.step({ gas: t.v < v ? 0.6 : 0, brake: t.v > v + 1 ? 0.3 : 0, hand: false }); draw.call(s, 1 / 60); } s.app.render = paint;
+  const m = s.rig.mud, arch = (x: number) => m.amount(x - P.R * 1.5, x + P.R * 1.5, hub, hub + P.R * 1.6, 'snow'); return { at: t.s, body: m.amount(-9, 9), snow: m.amount(-9, 9, -9, 9, 'snow'), arches: [arch(P.LfS), arch(-P.LrS)], sides: m.amount(-P.LrS + P.R * 1.7, P.LfS - P.R * 1.7, hub + P.R * 1.2, hub + 0.55 * (roof - hub), 'snow'), cab: m.amount(-9, P.LfS - P.R, hub + 0.68 * (roof - hub), 9), low: m.amount(-9, 9, -9, hub + 0.1, 'snow'), high: m.amount(-9, 9, hub + P.R * 1.1, 9, 'snow'), tread: m.tread.map(q => Math.min(...q.snow)) };
+}, [at, to, v] as const);
+test('a player who drives through the first drift sees white tyres and snow in the arches; the driver stays to be seen, the ford takes off what it reaches, and mud and snow show side by side', async ({ page }, info) => {
+  test.skip(!['phone-upright', 'phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'snow', truck: 0 }); await page.click('#go'); const what = info.project.name;
+  const P = await page.evaluate(() => { const { LfS, LrS, axleY, cgS, R } = window.redclay.game.sp; return { LfS, LrS, hub: axleY - cgS, R }; }), treads = [P.LfS, -P.LrS].flatMap(x => Array.from({ length: 60 }, (_, i): [number, number] => { const a = Math.PI * (0.05 + 0.9 * i / 59); return [x + Math.cos(a) * P.R * 0.86, P.hub + Math.sin(a) * P.R * 0.86]; }));
+  const clean = await carry(page, 88, 92, 7), black = await colours(page, `${what}-before-drift`, treads); expect(clean.body).toBeLessThan(0.01); expect(black.white).toBeLessThan(0.1);
+  const drift = await carry(page, 92, 134, 7), white = await colours(page, `${what}-after-drift`, treads); console.log(what, 'after the drift', drift, white); for (const t of drift.tread) expect(t).toBeGreaterThan(0.8); expect(white.white, 'the tread on the screen').toBeGreaterThan(0.6);
+  for (const a of drift.arches) expect(a).toBeGreaterThan(0.2); expect(drift.sides, 'less on the doors than round the wheels').toBeLessThan(0.6 * Math.min(...drift.arches)); expect(drift.cab).toBeLessThan(0.1);
+  const ford = await carry(page, 614, 634, 3); await colours(page, `${what}-snow-ford`, treads); console.log(what, 'in the ford', ford); expect(ford.low).toBeLessThan(0.25 * drift.low); expect(ford.high, 'above the water it stays, but for a piece that falls off').toBeGreaterThan(0.6 * drift.high);
+  // A door with mud on its left half and snow on its right one
+  const half = (from: number): [number, number][] => Array.from({ length: 40 }, (_, i) => [from + (i % 8) * 0.05, P.hub + 0.25 + Math.floor(i / 8) * 0.05]); await page.evaluate(hub => { const s = window.redclay.scene, m = s.rig.mud; window.redclay.game.truck.place(60); m.data.fill(0); for (let i = 0; i < 3; i++) for (let x = 0; x < 0.5; x += 0.1) for (let y = 0.2; y < 0.55; y += 0.1) { m.splat(-0.85 + x, hub + y, 0.15, 0.9); m.splat(-0.15 + x, hub + y, 0.15, 0.9, true); } }, P.hub);
+  const mud = await colours(page, `${what}-mud-and-snow`, half(-0.8)), snow = await colours(page, `${what}-mud-and-snow`, half(-0.1)); console.log(what, 'mud and snow', mud, snow); expect(mud.dark).toBeGreaterThan(0.7); expect(mud.white).toBeLessThan(0.1); expect(snow.white).toBeGreaterThan(0.7); expect(errors).toEqual([]);
 });
