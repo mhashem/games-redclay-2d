@@ -66,3 +66,18 @@ describe('only wheels count', () => {
     const g = new Game('trail', spec('ridge')), t = g.truck, o = g.ground.course.obs[0]; t.place(o.s + o.half - 2); on(g, () => true); flip(g); t.vs = 18; on(g, () => g.help); expect(t.s - g.sp.LrS).toBeGreaterThan(o.s + o.half); expect(g.passed).toBe(0); g.rescue(); expect(t.s).toBeLessThan(o.s - o.half);
   });
 });
+
+describe('what is fun stays free', () => {
+  /** Throws the truck up and turns it right round before it comes down. Returns how long it was upside down. */
+  const somersault = (g: Game, way: 1 | -1): number => { const t = g.truck; t.vy += 7.5; let turned = 0, over = 0; on(g, () => { turned += t.wp / 120; t.wp = turned * way < 6.2 ? way * 6 : 0; if (Math.cos(t.pitch) < 0) over += 1 / 120; return turned * way > 6.1 && t.wheels.every(w => w.on); }); return over; };
+  test.each(TRUCKS.map(P => P.id))('a player in %s who turns right over and lands on the wheels pays nothing, forwards or backwards', id => {
+    for (const way of [1, -1] as const) {
+      const g = new Game('race', spec(id)); on(g, () => g.truck.s > 320); const at = g.time; expect(somersault(g, way)).toBeGreaterThan(0.4); expect(g.time - at).toBeLessThan(4); on(g, () => g.truck.s > 420); expect(g.rolls).toBe(0);
+      const h = new Game('trail', spec(id)); on(h, () => h.truck.s > 45); somersault(h, way); on(h, () => h.truck.s > 75); expect(h.rolls).toBe(0); expect(h.tows).toBe(0);
+    }
+  });
+  test.each(['clay', 'gravelfox', 'sandhopper', 'bigrumble'])('a player in %s who ends up standing on the tail and falls back onto the wheels pays nothing', id => {
+    const g = new Game('trail', spec(id)); on(g, () => g.truck.s > 50); const t = g.truck; t.place(t.s); t.pitch = 1.9; t.y += 1.6; let touched = 0; for (let i = 0; i < 120 * 8; i++) { g.step({ gas: 0, brake: 0, hand: true }); if (Math.cos(t.pitch) < 0.2 && t.belly > 0) touched++; }
+    expect(touched / 120, 'seconds on its tail').toBeGreaterThan(0.1); expect(Math.cos(t.pitch)).toBeGreaterThan(0.9); expect(g.rolls).toBe(0); expect(g.tows).toBe(0);
+  });
+});

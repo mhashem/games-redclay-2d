@@ -27,8 +27,9 @@ export const BARREN = 12;
 export const STUCK_AFTER = 2.2, STUCK_BELOW = 0.12, PULL_BACK = 9;
 /** A rollover in the race: seconds until the run is stopped, and seconds it costs. */
 export const ROLL_STOP = 1, ROLL_COST = 5;
-/** Seconds on all four wheels after which a truck stands well. */
-const STANDS = 0.5;
+/** Seconds on all four wheels after which a truck stood well there, and after which a rollover is behind it. On a bumpy race nobody stays down
+ *  for longer than a tenth at full speed: with half a second the truck was put back by up to 1.4 km. */
+const STOOD = 0.1, RECOVERED = 0.5;
 /** What the sign says to a vehicle that has not got the range it asks for. */
 const WITHOUT: Record<string, string> = { drop: 'Brake gently all the way down', slab: 'First gear, steady gas' };
 const RANK: Record<Range, number> = { '2H': 0, '4H': 1, '4L': 2 };
@@ -151,7 +152,7 @@ export class Game {
     // Whoever backs up further than the winch would pull does it on purpose, and starts anew from there
     if (t.s > this.furthest + 1 || p.brake > 0.05 && t.s < this.furthest - PULL_BACK) { this.furthest = t.s; this.barren = 0; } else if (p.gas > 0.05 || this.crawl > 0) this.barren += dt;
     this.moving = Math.abs(t.v) > 0.3 && !tipped ? this.moving + dt : 0;
-    this.stood = !tipped && t.wheels.every(w => w.on) ? this.stood + dt : 0; if (this.stood > STANDS) { this.stand = t.s; this.fell = false; }
+    this.stood = !tipped && t.wheels.every(w => w.on) ? this.stood + dt : 0; if (this.stood > STOOD) this.stand = t.s; if (this.stood > RECOVERED) this.fell = false;
     this.help = snapped || (this.help ? (this.moving < 0.5 || this.idle > 1 || this.barren >= BARREN) && Math.abs(t.v) < 3 : this.stuck >= STUCK_AFTER || this.idle >= 5 || this.barren >= BARREN && Math.abs(t.v) < 1);
 
     if (tipped) return; // nothing counts upside down: neither an obstacle nor a checkpoint nor the finish
