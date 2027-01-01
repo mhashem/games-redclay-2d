@@ -156,7 +156,7 @@ export class Scene {
       const lie = water ? 0 : (g.height(o.s + 2 * dir, 0) - g.height(o.s, 0)) / (2 * dir), len = Math.hypot(1, lie), along = (vs + vy * lie) / len, into = Math.max(0, (vs * lie - vy) / len);
       const y = water ? Math.max(foot, g.water(o.s)) : foot; if (wet && !was.wet && Math.hypot(vs, vy) > 0.4) this.throw(Math.round(clamp(8 + 7 * Math.abs(along) + 16 * into, 0, 110)), water, o.s + wheel * 0.35 * dir, y, wheel, along, into, lie);
       const drop = o.on && was.air > 0.1 ? was.fall : 0; was.air = o.on ? 0 : was.air + dt; was.fall = into; /* a jolt over a stone is no landing */ was.wet = wet; const damp = this.dust.carried(i, wet, o.on ? Math.abs(along) * dt : 0);
-      const own = wet ? undefined : throwsOn(under(g, o)); for (const l of was.lumps.tread(own, { on: o.on, along, into, slope: lie, slip: o.slip, load: o.load }, dt)) { this.thrown++; this.puffAt('lump', o.s - wheel * Math.sin(l.at), foot + wheel * (1 - Math.cos(l.at)), l.vs, l.vy, l.across / 2); }
+      const own = wet ? undefined : throwsOn(under(g, o)); for (const l of was.lumps.tread(own, { on: o.on, along, into, slope: lie, slip: o.slip, load: o.load, rock: o.rock }, dt)) { this.thrown++; this.puffAt('lump', o.s - wheel * Math.sin(l.at), foot + wheel * (1 - Math.cos(l.at)), l.vs, l.vy, l.across / 2); }
       if (!o.on) continue;
       const slip = clamp(o.slip, -4, 8), spin = Math.abs(slip), v = Math.abs(along);
       was.due += dt * (own ? 0 : water ? 26 * clamp(v / 3, 0, 1.6) : wet ? 60 * clamp(v / 3, 0, 1.8) + 14 * clamp(spin - 0.3, 0, 5) : spin > 1.5 ? 9 * clamp((v - 3) / 11, 0, 1) * (0.4 + i * 0.6) + 5 * clamp(spin - 0.8, 0, 5) * (o.rock > 0.5 ? 0.3 : 1) : 0);
