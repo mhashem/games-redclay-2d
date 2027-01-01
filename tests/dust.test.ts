@@ -45,16 +45,22 @@ describe('dust', () => {
 /** A real truck on the frozen pass: held at `v` m/s from `at`, or with the gas on the floor when `v` is 0. What the scene asks is asked here, 60 times a second. */
 const pass = (at: number, v: number, seconds: number, id = 'ridge') => {
   const g = new Game('snow', spec(id)), t = g.truck, d = new Dust(80, rng(7)), seen = d.puffs.map(() => 0); g.phase = 'drive'; t.place(at); t.setRange('4H'); t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R;
-  const out = { born: 0, dust: 0, high: 0, oldest: 0, fast: 0, slip: 0, from: at, to: at, d, hub: t.sp.R };
+  const out = { born: 0, dust: 0, high: 0, oldest: 0, fast: 0, slip: 0, /** Where the wheel stood that raised each cloud. */ raisers: [] as number[], from: at, to: at, d, hub: t.sp.R };
   for (let i = 0; i < 60 * seconds; i++) {
     for (let q = 0; q < 2; q++) g.step(v ? { gas: t.v < v ? 0.5 : 0, brake: t.v > v + 0.2 ? 0.3 : 0, hand: false } : { gas: 1, brake: 0, hand: false }); out.fast = Math.max(out.fast, t.v); out.slip = Math.max(out.slip, t.slip);
-    for (const a of [0, 1]) { const o = t.wheels[a * 2 + 1], { much, cloud } = cloudOn(under(g.ground, o)); if (o.on) d.tread(a, { s: o.s, foot: o.y - t.sp.R, along: t.v, slip: o.slip, load: o.load, dry: dryness(themeOf('snow').dry * much, o, 0), cloud }, t.vs, 1 / 60); }
+    for (const a of [0, 1]) { const o = t.wheels[a * 2 + 1], { much, cloud } = cloudOn(under(g.ground, o)); const fresh = () => d.puffs.filter(p => p.on && !p.age).length, before = fresh(); if (o.on) d.tread(a, { s: o.s, foot: o.y - t.sp.R, along: t.v, slip: o.slip, load: o.load, dry: dryness(themeOf('snow').dry * much, o, 0), cloud }, t.vs, 1 / 60); for (let n = before; n < fresh(); n++) out.raisers.push(o.s); }
     d.puffs.forEach((p, k) => { if (p.on && (!seen[k] || p.age < seen[k])) { out.born++; out.dust += p.dust; } }); d.step(1 / 60, t.s - 1.6, 3.2, t.vs, -0.35, s => g.ground.height(s)); d.puffs.forEach((p, k) => { seen[k] = p.on ? p.age : 0; if (p.on) { out.oldest = Math.max(out.oldest, p.age); out.high = Math.max(out.high, p.y + size(p)[1] - g.ground.height(p.s)); } });
   }
   out.to = t.s; return out;
 };
 
 describe('the air over the frozen pass', () => {
+  test('a player who drives over the bridge trails powder right up to the first board and again from the last one, and none in between', () => {
+    const { raisers, to } = pass(512, 8, 4.5), between = (a: number, b: number) => raisers.filter(s => s > a && s < b).length; expect(to).toBeGreaterThan(541); // the boards are drawn from 526.4 to 533.6 m
+    expect(between(523.5, 526.3), 'snow before the boards').toBeGreaterThan(0); expect(between(526.5, 533.5), 'boards').toBe(0); expect(between(533.7, 536.5), 'snow after the boards').toBeGreaterThan(0);
+    const kinds = (...at: number[]) => at.map(s => under(new Ground('snow'), { s })); expect(kinds(523.5, 526.3, 533.7, 536.5)).toEqual(Array(4).fill({ 'packed snow': 1, 'fresh snow': 0 })); expect(kinds(526.5, 530, 533.5)).toEqual(Array(3).fill({ wood: 1 }));
+    expect(kinds(300.5, 323.5)).toEqual(Array(2).fill({ 'packed snow': 1, 'fresh snow': 0 })); expect(kinds(301.5, 322.5)).toEqual(Array(2).fill({ wood: 1 })); // the log road ends with its last log too
+  });
   test('a player who rolls below 15 km/h over packed snow or through the drifts sees nothing hang in the air', () => {
     for (const id of ['ridge', 'dustchaser', 'irongoat']) for (const [at, v] of [[60, 3.5], [100, 3.3], [100, 3.9]]) { const o = pass(at, v, 4, id); expect(o.fast).toBeLessThan(15 / 3.6); expect(o.to - at).toBeGreaterThan(8); expect(o.born, `${id} at ${at} m`).toBe(0); }
   });
@@ -63,10 +69,10 @@ describe('the air over the frozen pass', () => {
     expect(quick.born).toBeGreaterThan(20); expect(quick.d.puffs.filter(p => p.on).every(p => p.s < quick.to + 1.9)).toBe(true); expect(quick.high).toBeLessThan(0.9); expect(calm.high).toBeLessThan(calm.hub); expect(quick.oldest).toBeLessThan(1.5); // the handles of a pickup are about a metre up
     for (let k = 0; k < 90; k++) quick.d.step(1 / 60, quick.to, 3.2, 0, -0.35, flat); expect(quick.d.puffs.some(p => p.on)).toBe(false);
   });
-  test('wheels that spin in a drift raise more powder than wheels that roll through it', () => {
-    const roll = pass(104, 4.9, 2), spin = pass(108, 0, 2); say('powder in a drift, rolling at 18 km/h and with the gas on the floor:', roll.dust.toFixed(1), spin.dust.toFixed(1)); expect(roll.fast).toBeGreaterThan(4.8); expect(spin.slip).toBeGreaterThan(3); expect(roll.dust).toBeGreaterThan(0); expect(spin.dust).toBeGreaterThan(roll.dust);
+  test('wheels that spin in a drift raise more than twice the powder of wheels that roll through it', () => {
+    const roll = pass(104, 4.9, 2), spin = pass(108, 0, 2); say('powder in a drift, rolling at 18 km/h and with the gas on the floor:', roll.dust.toFixed(1), spin.dust.toFixed(1)); expect(roll.fast).toBeGreaterThan(4.8); expect(spin.slip).toBeGreaterThan(3); expect(roll.dust).toBeGreaterThan(0); expect(spin.dust).toBeGreaterThan(2 * roll.dust); // the dust of the desert gives a third more
   });
   test('no cloud rises from the log road, the bridge or the ice, however fast the wheels turn', () => {
-    for (const [what, from, to] of [['log road', 304, 322], ['bridge', 527, 536], ['ice', 202, 222]] as const) for (const v of [5.5, 0]) { const o = pass(from, v, v ? 1.4 : 1.2); expect(o.to, what).toBeLessThan(to); if (what === 'ice' || v) expect(Math.max(o.fast, o.slip), what).toBeGreaterThan(v ? 4.2 : 2.5); /* faster than snow needs to fly */ expect(o.born, `${what} at ${v} m/s`).toBe(0); }
+    for (const [what, from, to] of [['log road', 304, 322], ['bridge', 528.2, 532], ['ice', 202, 222]] as const) for (const v of [5.5, 0]) { const o = pass(from, v, what === 'bridge' ? 0.6 : v ? 1.4 : 1.2); /* the bridge is short: all wheels stay on its boards */ expect(o.to, what).toBeLessThan(to); if (what === 'ice' || v) expect(Math.max(o.fast, o.slip), what).toBeGreaterThan(v ? 4.2 : 2.5); /* faster than snow needs to fly */ expect(o.born, `${what} at ${v} m/s`).toBe(0); }
   });
 });

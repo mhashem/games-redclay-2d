@@ -63,7 +63,7 @@ export class Terrain {
 
   /** What the surface is made of, 0 to 1 each: bare rock, timber, ice, deep sand or fresh snow. Rock and ice run out in a wedge, not in a wall. */
   private made(s: number): [number, number, number, number] {
-    const c = this.ground.course; let wood = 0, hard = 0, ice = 0; for (const o of c.obs) { const d = Math.abs(s - o.s); if (o.kind === 'bridge' && d < 3.6) wood = Math.abs(d - 1.15) < 0.3 ? 0 : 1; if (o.kind === 'steps') hard = Math.max(hard, 1 - smooth(9, 14, d)); }
+    const c = this.ground.course; let wood = this.ground.deck(s) ? 1 : 0, hard = 0, ice = 0; for (const o of c.obs) { const d = Math.abs(s - o.s); if (o.kind === 'bridge' && Math.abs(d - 1.15) < 0.3) wood = 0; /* two boards are missing */ if (o.kind === 'steps') hard = Math.max(hard, 1 - smooth(9, 14, d)); }
     for (const [q, w] of [[-2, 0.1], [-1, 0.25], [0, 0.3], [1, 0.25], [2, 0.1]]) { ice += w * (c.ice?.(s + q * 0.6) ?? 0); hard += w * this.ground.hard(s + q * 0.8); }
     const b = this.ground.bed(s), soft = b && (b.soil === SOILS.sand || b.soil === SOILS.snow) ? Math.sqrt(Math.min(1, b.share * b.depth / 0.3)) : 0; return [Math.min(1, hard) * (1 - wood), wood, ice, soft];
   }

@@ -31,7 +31,7 @@ const TABLE: Record<Surface, { much: number; cloud: Cloud }> = {
 /** What lies under a wheel. */
 export function under(g: Ground, { s }: { s: number }): Mix {
   if (g.wood(s)) return { wood: 1 };
-  const cold = g.cold(s); if (!cold) return { dirt: 1 }; if (cold > 1) return { ice: 1 };
+  if (!g.snowy) return { dirt: 1 }; if (g.cold(s) > 1) return { ice: 1 };
   const bed = g.bed(s), fresh = bed?.soil === SOILS.snow ? bed.share : 0; return { 'packed snow': 1 - fresh, 'fresh snow': fresh };
 }
 /** The cloud a mix gives, and how much of it: every surface adds its part, the one with the most of it decides the kind. */
