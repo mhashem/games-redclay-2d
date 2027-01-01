@@ -252,6 +252,29 @@ test('a player drives through the bog and gets a muddy truck; the ford washes on
   console.log(JSON.stringify(r)); expect(r.clods).toBeGreaterThan(20); expect(r.air, 'clods in the air at once').toBeGreaterThan(12); expect(r.drops).toBeGreaterThan(8); expect(r.clean.body).toBe(0); expect(r.muddy.tyres).toBeGreaterThan(0.5); expect(r.muddy.body).toBeGreaterThan(0.02); expect(r.muddy.low).toBeGreaterThan(r.muddy.high); expect(r.washed.tyres).toBeLessThan(0.2); expect(r.washed.low).toBeLessThan(r.muddy.low * 0.6); expect(r.washed.high).toBeGreaterThan(r.muddy.high * 0.5); expect(errors).toEqual([]);
 });
 
+test('a player who jumps the stream sees no drop fly until a tyre touches the water, and then at once', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name));
+  await open(page, { course: 'race', truck: 0 }); await page.click('#go'); await until(page, g => g.phase === 'drive');
+  await page.evaluate(() => { const g = window.redclay.game; (g as unknown as { real: unknown }).real = g.step.bind(g); g.step = () => { }; });
+  const fly = (until: 'over' | 'wet') => page.evaluate(until => {
+    const g = window.redclay.game, step = (g as unknown as { real: Game['step'] }).real, t = g.truck, s = window.redclay.scene, draw = s.still ?? s.draw, f = g.ground.course.fords[0]; s.still = draw; s.draw = () => { }; const look = () => (draw as (dt: number) => void).call(s, 1 / 60);
+    t.place(g.ground.course.START); step({ gas: 0, brake: 0, hand: false }); const lift = f.level + 0.5 - (t.wheels[0].y - g.sp.R); t.s = f.s - 6; t.y += lift; t.v = t.vs = 20; t.vy = 0.5; for (const w of t.wheels) { w.y += lift; w.om = 20 / g.sp.R; }
+    look(); for (const b of s.bits) b.on = false; const from = s.thrown; let air = 0, frames = 0; const wet = () => t.wheels.some(w => w.water);
+    while (until === 'over' ? t.s < f.s - 1 : !wet()) { air = Math.max(air, s.thrown - from, s.bits.filter(b => b.on).length); for (let k = 0; k < 2; k++) step({ gas: 0, brake: 0, hand: false }); look(); frames++; }
+    return { air, frames, thrown: s.thrown - from, wet: wet(), aground: t.wheels.some(w => w.on) };
+  }, until);
+  const over = await fly('over'); await page.screenshot({ path: `${OUT}/${info.project.name}-stream-over.png` }); const into = await fly('wet'); await page.screenshot({ path: `${OUT}/${info.project.name}-stream-into.png` }); console.log(info.project.name, 'over the stream', over, 'into it', into);
+  expect(over).toMatchObject({ air: 0, thrown: 0, wet: false }); expect(over.frames).toBeGreaterThan(10); expect(into).toMatchObject({ air: 0, wet: true, aground: false }); expect(into.thrown).toBeGreaterThan(20);
+  await page.evaluate(() => { const s = window.redclay.scene, paint = s.still as (dt: number) => void, g = window.redclay.game; for (let i = 0; i < 12; i++) { for (let k = 0; k < 1; k++) (g as unknown as { real: Game['step'] }).real({ gas: 0, brake: 0, hand: false }); paint.call(s, 1 / 120); } }); await page.screenshot({ path: `${OUT}/${info.project.name}-stream-after.png` }); expect(errors).toEqual([]);
+});
+test('a player hears the water in the ford also in a truck whose hull stays above it', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await page.addInitScript(() => { const real = AudioContext.prototype.createBiquadFilter; AudioContext.prototype.createBiquadFilter = function () { const f = real.call(this); ((window as unknown as { filters: BiquadFilterNode[] }).filters ??= []).push(f); return f; }; });
+  await open(page, { course: 'trail', truck: 10 }); await page.click('#go'); await until(page, g => g.phase === 'drive'); expect((await state(page)).id).toBe('bigrumble');
+  /** The sound of the ground goes through a filter that no other sound moves: 520 Hz on dry land, 1500 in water. */
+  const pitch = () => page.evaluate(() => Math.max(...(window as unknown as { filters: BiquadFilterNode[] }).filters.filter(f => f.type === 'bandpass' && Math.abs(f.Q.value - 0.6) < 0.01 && Math.abs(f.frequency.value - 850) > 1).map(f => f.frequency.value)));
+  await expect.poll(pitch).toBeLessThan(700); await page.evaluate(() => { const g = window.redclay.game; g.truck.place(g.ground.course.fords[0].s); }); await expect.poll(pitch).toBeGreaterThan(1400); expect(await page.evaluate(() => window.redclay.game.truck.wading)).toBe(0); expect(errors).toEqual([]);
+});
+
 test('a player crosses each new land in the browser', async ({ page }, info) => {
   const mine = { 'in-app-phone': ['desert', 'snow', 'canyon'], 'phone-upright': ['snow'], tablet: ['canyon'], laptop: ['desert', 'snow', 'canyon'], desktop: ['desert'] }[info.project.name] ?? []; test.skip(!mine.length);
   for (const [i, land] of mine.entries()) {

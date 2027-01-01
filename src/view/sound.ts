@@ -44,7 +44,7 @@ export class Sound {
     this.revs += (Math.min(1.1, (t.rpm - 600) / 4400) - this.revs) * (1 - Math.exp(-26 * dt)); const base = 22 + t.rpm / 60 * P.firing * 0.5; for (const [o, k] of this.voices) near(o.frequency, base * k, 0.03);
     near(this.filter.frequency, 210 + this.revs * 620 + t.load * 620); near(this.engine.gain, live ? 0.15 + t.load * 0.15 : 0); near(this.rasp.gain, live ? 0.22 + t.load * 0.18 : 0);
     if (P.turbo) { near(this.whistle.frequency, 1500 + 4200 * t.boost + 0.3 * t.rpm); near(this.whistleG.gain, live ? t.boost * 0.014 : 0); if (t.gas > 0.5) this.gas = 1; else if (this.gas && t.gas < 0.2) { this.gas = 0; if (live && t.boost > 0.15) this.burst(4200, 0.3, 0.16, 'bandpass', 1300); } }
-    const mud = Math.max(...t.wheels.map(w => w.wet)) > 0.4, wet = t.wading > 0.1;
+    const mud = Math.max(...t.wheels.map(w => w.wet)) > 0.4, wet = t.wheels.some(w => w.water);
     near(this.ground.gain, live && t.down ? Math.min(0.55, v * 0.011 + t.slip * 0.06 + t.scrape * 0.5) : 0); near(this.groundF.frequency, wet ? 1500 : mud ? 320 : 520 + v * 14, 0.1);
     const strain = Math.max(...t.strain); if (live && t.wear && strain > 0.82 && n > this.creak) { this.creak = n + 0.22 + Math.random() * 0.3; this.tone(170 + Math.random() * 60, 95, 0.16, 0.10 * Math.min(1.6, strain), 'sawtooth'); this.burst(420, 0.12, 0.25 * strain); }
     if (this.wild && n > this.bird) { this.bird = n + 2 + Math.random() * 5; const b = 1500 + Math.random() * 1700, k = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < k; i++) this.tone(b, b * (1.15 + Math.random() * 0.4), 0.11, 0.035, 'sine', i * 0.15); }
