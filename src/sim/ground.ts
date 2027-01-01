@@ -110,8 +110,10 @@ export class Ground implements Surface {
   height(s: number, _l = TRACK): number { return this.fresh(s) - this.print(s); }
   wet(s: number): number { return this.course.wet(s); }
   grip(s: number): number { return this.course.grip(s); }
+  /** The log road and the planks of the bridge. */
+  wood(s: number): boolean { return this.course.obs.some(o => (o.kind === 'corduroy' || o.kind === 'bridge') && Math.abs(s - o.s) < o.half); }
   /** 1 on packed snow, 2 on ice, for the tread of the tyres. The logs and planks of the snow course are swept clean. */
-  cold(s: number): number { return this.course.name !== 'snow' || this.course.obs.some(o => (o.kind === 'corduroy' || o.kind === 'bridge') && Math.abs(s - o.s) < o.half) ? 0 : this.course.grip(s) < 0.4 ? 2 : 1; }
+  cold(s: number): number { return this.course.name !== 'snow' || this.wood(s) ? 0 : this.course.grip(s) < 0.4 ? 2 : 1; }
   loose(s: number): number { return this.course.loose?.(s) ?? 1 - this.course.grip(s); }
   soft(s: number): number { return this.course.soft?.(s) ?? 0; }
   hard(s: number): number { return this.course.hard?.(s) ?? 0; }

@@ -1,0 +1,42 @@
+// What lies under a tyre, and what comes of it. One place decides, and the rest of the view asks here. It only reads the simulation.
+import type { Ground } from '../sim/ground';
+import { SOILS } from '../sim/soil';
+
+/** What this table knows so far. Sand, rock, mud and water still count as dirt. */
+export type Surface = 'dirt' | 'packed snow' | 'fresh snow' | 'ice' | 'wood';
+/** How much of the tread meets each surface; together 1. */
+export type Mix = Partial<Record<Surface, number>>;
+/** The nature of a cloud. `life`, `grow` and `lift` are measured against the dust of dry earth, which is 1. */
+export interface Cloud {
+  /** How fast a wheel has to roll, or to spin, before it gives any, m/s. Without it every movement does. */ from?: { roll: number; spin: number };
+  life: number; grow: number; lift: number; /** How fast it comes down in still air, m/s. Below zero it rises. */ fall: number;
+  /** Height against width, and what it is drawn with. */ flat: number; look: 'billow' | 'veil';
+}
+export const DUST: Cloud = { life: 1, grow: 1, lift: 1, fall: -0.10, flat: 1, look: 'billow' };
+
+/**
+ * Fine snow: a low veil that is down again after half a second to a second. Tuned by eye, but for where it begins: 4.2 m/s is just over 15 km/h,
+ * and a tyre that only rolls through a drift slips up to 2.5 m/s, one with the gas on the floor 3 to 4.
+ */
+const POWDER: Cloud = { from: { roll: 4.2, spin: 2.5 }, life: 0.32, grow: 0.55, lift: 0.6, fall: 1.5, flat: 0.31, look: 'veil' };
+/** What comes of each surface: how much it gives against the plain ground of its land, and the cloud it gives. */
+const TABLE: Record<Surface, { much: number; cloud: Cloud }> = {
+  dirt: { much: 1, cloud: DUST },
+  'packed snow': { much: 1, cloud: POWDER },
+  'fresh snow': { much: 2.7, cloud: POWDER },
+  ice: { much: 0, cloud: POWDER },
+  wood: { much: 0, cloud: DUST }
+};
+
+/** What lies under a wheel. */
+export function under(g: Ground, { s }: { s: number }): Mix {
+  if (g.wood(s)) return { wood: 1 };
+  const cold = g.cold(s); if (!cold) return { dirt: 1 }; if (cold > 1) return { ice: 1 };
+  const bed = g.bed(s), fresh = bed?.soil === SOILS.snow ? bed.share : 0; return { 'packed snow': 1 - fresh, 'fresh snow': fresh };
+}
+/** The cloud a mix gives, and how much of it: every surface adds its part, the one with the most of it decides the kind. */
+export function cloudOn(mix: Mix): { much: number; cloud: Cloud } {
+  let much = 0, most = -1, cloud = DUST;
+  for (const [name, share] of Object.entries(mix) as [Surface, number][]) { const o = TABLE[name], part = share * o.much; much += part; if (part > most) { most = part; cloud = o.cloud; } }
+  return { much, cloud };
+}

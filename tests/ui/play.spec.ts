@@ -308,15 +308,16 @@ test('a player who taps while the game loads and then leaves hears nothing', asy
   await page.goto('/'); await page.tap('[data-c=trail]'); await expect.poll(now).toBe('running'); await hide(true); await expect.poll(now).toBe('suspended'); await hide(false); await expect.poll(now).toBe('running'); go(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); expect(errors).toEqual([]); await note(page);
 });
 
+/** Drives with the camera on, at a steady speed or as the careful player does, and looks at the clouds. `drawn`: how often all of them together cover the screen, at most; `most`: how many hung in the air at once. */
+const cruise = (page: Page, at: number, v: number, seconds: number) => page.evaluate(`(([at, v, seconds]) => {
+  const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still, m = { gas: 0, still: 0, back: 0 }, player = ${player.toString()}; s.app.render = () => { }; s.dust.clear(); g.phase = 'drive'; t.place(at); if (v) { t.range = '4H'; t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R; } let drawn = 0, front = 0, most = 0;
+  const lie = c => { const l = Math.max(0, c.x - c.width / 2), r = Math.min(innerWidth, c.x + c.width / 2); return c.visible ? Math.max(0, r - l) * c.height / innerWidth / innerHeight : 0; }, clouds = () => [...s.behind.children, ...s.air.children.filter(c => c.width > 30 && s.dust.puffs.length && s.clouds.includes(c))];
+  for (let k = 0; k < 60 * seconds; k++) { for (let q = 0; q < 2; q++) g.step(v ? { gas: t.v < v ? 0.6 : 0, brake: 0, hand: false } : player(g, m)); draw.call(s, 1 / 60); drawn = Math.max(drawn, clouds().reduce((a, c) => a + lie(c), 0)); most = Math.max(most, s.dust.puffs.filter(p => p.on).length); front += s.air.children.some(c => c.visible && s.clouds.includes(c)); } s.app.render = paint;
+  const on = s.dust.puffs.filter(p => p.on); return { clouds: on.length, behind: on.filter(p => p.s < t.s).length, ink: clouds().reduce((a, c) => a + (c.visible ? c.alpha * c.width ** 2 : 0), 0) / s.lens.zoom ** 2, drawn, front, most };
+})([${at}, ${v}, ${seconds}])`) as Promise<{ clouds: number; behind: number; ink: number; drawn: number; front: number; most: number }>;
 test('a player sees dust hang behind the truck: more at speed, none out of the ford, and little enough for a phone to draw', async ({ page }, info) => {
   test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'desert', truck: 0 });
-  /** Drives with the camera on, at a steady speed or as the careful player does, and looks at the clouds. `drawn`: how often all of them together cover the screen, at most. */
-  const drive = (at: number, v: number, seconds: number) => page.evaluate(`(([at, v, seconds]) => {
-    const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still, m = { gas: 0, still: 0, back: 0 }, player = ${player.toString()}; s.app.render = () => { }; s.dust.clear(); g.phase = 'drive'; t.place(at); if (v) { t.range = '4H'; t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R; } let drawn = 0, front = 0;
-    const lie = c => { const l = Math.max(0, c.x - c.width / 2), r = Math.min(innerWidth, c.x + c.width / 2); return c.visible ? Math.max(0, r - l) * c.height / innerWidth / innerHeight : 0; }, clouds = () => [...s.behind.children, ...s.air.children.filter(c => c.width > 30 && s.dust.puffs.length && s.clouds.includes(c))];
-    for (let k = 0; k < 60 * seconds; k++) { for (let q = 0; q < 2; q++) g.step(v ? { gas: t.v < v ? 0.6 : 0, brake: 0, hand: false } : player(g, m)); draw.call(s, 1 / 60); drawn = Math.max(drawn, clouds().reduce((a, c) => a + lie(c), 0)); front += s.air.children.some(c => c.visible && s.clouds.includes(c)); } s.app.render = paint;
-    const on = s.dust.puffs.filter(p => p.on); return { clouds: on.length, behind: on.filter(p => p.s < t.s).length, ink: clouds().reduce((a, c) => a + (c.visible ? c.alpha * c.width ** 2 : 0), 0) / s.lens.zoom ** 2, drawn, front };
-  })([${at}, ${v}, ${seconds}])`) as Promise<{ clouds: number; behind: number; ink: number; drawn: number; front: number }>;
+  const drive = (at: number, v: number, seconds: number) => cruise(page, at, v, seconds);
   const slow = await drive(60, 1.5, 3), quick = await drive(60, 7, 3); console.log(info.project.name, 'dust', slow, quick); expect(quick.clouds).toBeGreaterThan(20); expect(quick.behind).toBeGreaterThan(quick.clouds * 0.7); expect(quick.ink).toBeGreaterThan(slow.ink * 2); expect(quick.front).toBeGreaterThan(0); const seen = await picture(page, `${info.project.name}-dust`); expect(seen.colours).toBeGreaterThan(60);
   const calm = await drive(24, 0, 100); console.log(info.project.name, 'a careful player for 100 s', calm); for (const d of [slow, quick, calm]) expect(d.drawn).toBeLessThan(3);
   // Another drive starts with clean air
@@ -324,4 +325,11 @@ test('a player sees dust hang behind the truck: more at speed, none out of the f
   const race = await drive(130, 22, 3); console.log(info.project.name, 'race', race); expect(race.ink).toBeGreaterThan(slow.ink * 2); /* most of the plume is already off the screen; tests/dust.test.ts compares the whole of it */ expect(race.drawn).toBeLessThan(3);
   const wet = await page.evaluate(() => { const g = window.redclay.game, t = g.truck, s = window.redclay.scene, f = g.ground.course.fords[0], paint = s.app.render, draw = s.still as (dt: number) => void; s.app.render = () => { }; t.place(f.s); s.dust.clear(); t.range = '4H'; t.v = t.vs = 3; for (const w of t.wheels) w.om = 3 / t.sp.R; let k = 0, wade = 0; for (; k < 900 && (k < 40 || t.wheels[3].water); k++) { g.step({ gas: 0.5, brake: 0, hand: false }); wade += Number(t.wheels[3].water); if (k % 2) draw.call(s, 1 / 60); } s.app.render = paint; return { waded: wade > 60, out: !t.wheels[3].water, clouds: s.dust.puffs.filter(p => p.on && p.s > f.s - 2).length }; });
   expect(wet).toEqual({ waded: true, out: true, clouds: 0 }); expect(errors).toEqual([]);
+});
+
+test('a player on the frozen pass sees no dust: nothing at a walking pace or on the log road, a low veil of powder at speed, and never more than a phone can draw', async ({ page }, info) => {
+  await open(page, { course: 'snow', truck: 11 }); const slow = await cruise(page, 100, 3.3, 3), logs = await cruise(page, 305, 4, 3); expect(slow.most).toBe(0); expect(logs.most).toBe(0);
+  const drift = await cruise(page, 92, 8.3, 2.5), quick = await cruise(page, 40, 11.1, 3); console.log(info.project.name, 'powder', drift, quick); for (const o of [drift, quick]) { expect(o.most).toBeGreaterThan(10); expect(o.most).toBeLessThanOrEqual(80); expect(o.drawn).toBeLessThan(3); }
+  expect(await page.evaluate(() => { const s = window.redclay.scene, seen = [...s.behind.children, ...s.air.children.filter(c => (s as unknown as { clouds: unknown[] }).clouds.includes(c))].filter(c => c.visible); return seen.length > 3 && seen.every(c => c.height < 0.5 * c.width); })).toBe(true); // flat, not round
+  expect((await picture(page, `${info.project.name}-powder`)).colours).toBeGreaterThan(60); expect(errors).toEqual([]);
 });
