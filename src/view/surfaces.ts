@@ -28,7 +28,7 @@ export interface Throw {
   bow?: { from: number; each: number; entry: number; push: number };
   /** Smallest and largest, m across. */ across: [number, number]; /** Flattest and steepest way out, above the ground, rad. */ up: [number, number];
 }
-/** All tuned by eye, but for the sizes, which are agreed. */
+/** Issue #37 asks for lumps of 3 to 12 cm and for crumbs above 20 km/h. Every other number of these three is a guess tuned by eye, the sizes of crumbs and chips too. */
 const LUMPS: Throw = { look: 'lump', spin: { from: 0.8, each: 22 }, bow: { from: 1.5, each: 20, entry: 0.9, push: 2.2 }, across: [0.03, 0.12], up: [0.35, 1.0] };
 /** 5.6 m/s is 20 km/h. */
 const CRUMBS: Throw = { look: 'lump', spin: { from: 1.5, each: 14 }, roll: { from: 5.6, each: 7 }, across: [0.02, 0.055], up: [0.12, 0.36] };
