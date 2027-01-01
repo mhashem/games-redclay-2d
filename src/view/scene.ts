@@ -8,7 +8,8 @@ import { clamp, lerp, noise, rng } from '../sim/course2d.js';
 import { Backdrop } from './backdrop';
 import { X, Y, type Lens } from './lens';
 import { dryness, Dust, seen, size } from './dust';
-import { cloudOn, under, type Cloud } from './surfaces';
+import { Lumps } from './lumps';
+import { cloudOn, throwsOn, under, type Cloud } from './surfaces';
 import { thrown } from './mud';
 import { Rig } from './rig';
 import { partsOf } from './painted';
@@ -16,7 +17,7 @@ import { GRAIN, Terrain } from './terrain';
 import { hex, picturesOf, themeOf, type Theme } from './themes';
 
 export type View = 'side' | 'close';
-type Kind = 'mud' | 'spray' | 'drop';
+type Kind = 'mud' | 'spray' | 'drop' | 'lump';
 
 /** `reach`: how far over the bodywork a clod flies before it hits it; Infinity for one that passes by. */
 interface Bit { on: boolean; kind: Kind; reach: number; s: number; y: number; vs: number; vy: number; size: number; grow: number; life: number; max: number; a: number; drag: number; g: number; sprite: Sprite }
@@ -38,10 +39,10 @@ export class Scene {
   private readonly world = new Container(); private readonly verge = new Container(); private readonly fore = new Container(); private readonly marks = new Container(); private readonly logs = new Container();
   private readonly things = new Container(); private readonly thingSprites: Sprite[] = [];
   private readonly waterBack = new Graphics(); private readonly waterFront = new Graphics(); private readonly bits: Bit[] = []; private readonly air = new Container(); readonly dust = new Dust(); private readonly clouds: Sprite[] = []; private readonly behind = new Container();
-  private puff!: Texture; private looks!: Record<Cloud['look'], Texture[]>; private clod!: Texture; private pieces: Record<string, Texture> = {}; private look!: Theme; private readonly flakes = new Container(); private lead = 0; private wasAt = 0; private zoom = 0; private shake = 0; private time = 0; private nextBit = 0;
+  private puff!: Texture; private looks!: Record<Cloud['look'], Texture[]>; private clod!: Texture; /** In the colours of the land, lit from above. */ private lump?: Texture; private pieces: Record<string, Texture> = {}; private look!: Theme; private readonly flakes = new Container(); private lead = 0; private wasAt = 0; private zoom = 0; private shake = 0; private time = 0; private nextBit = 0;
   /** Whether each wheel stood in mud or water in the last picture, and spray owed. */
-  private readonly last = [0, 1].map(() => ({ wet: false, due: 0, air: 0, fall: 0 }));
-  /** Bits of mud and water thrown so far, for the tests. */
+  private readonly last = [0, 1].map(() => ({ wet: false, due: 0, air: 0, fall: 0, lumps: new Lumps() }));
+  /** Bits of mud, water and snow thrown so far, for the tests. */
   thrown = 0;
 
   constructor(readonly app: Application) {}
@@ -72,6 +73,8 @@ export class Scene {
   /** Put up the backdrop of the land, and cut out what stands beside its roads. */
   private dress(t: Theme): void {
     if (this.look === t) return; if (this.look) this.backdrop.destroy(); this.look = t; this.backdrop = new Backdrop(t, this.art[`${t.id}-back`]); for (const o of Object.values(this.pieces)) o.destroy(); this.pieces = {};
+    const [light, shade] = t.drawn.colours.soft; for (const b of this.bits) b.sprite.texture = this.puff; this.lump?.destroy(true);
+    this.lump = paint(64, 64, g => { const edge = [[3, 36], [9, 14], [30, 3], [52, 10], [61, 31], [54, 54], [30, 61], [10, 54]]; for (const [c, k] of [[shade, 1], [light, 0.72]] as const) { g.fillStyle = c; g.beginPath(); for (const [x, y] of edge) g.lineTo(32 + (x - 32) * k - 4 * (1 - k), 32 + (y - 32) * k - 28 * (1 - k)); g.fill(); } });
     const { source } = this.art[`${t.id}-road`]; for (const [n, [x, y, w, h]] of Object.entries(t.drawn.road.pieces)) this.pieces[n] = new Texture({ source, frame: new Rectangle(x, y, w, h) });
   }
 
@@ -125,7 +128,7 @@ export class Scene {
 
   private puffAt(kind: Kind, s: number, y: number, vs: number, vy: number, size: number): void {
     const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length], soft = kind === 'spray'; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, grow: soft ? 1.3 : 0, life: soft ? 0.6 : 1.4, a: soft ? 0.30 : kind === 'drop' ? 0.75 : 1, drag: soft ? 1.5 : 0, g: 9.8 }); b.max = b.life;
-    b.sprite.texture = soft ? this.puff : this.clod; b.sprite.tint = { mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4 }[kind]; b.sprite.rotation = Math.random() * 6; b.sprite.visible = true;
+    b.sprite.texture = soft ? this.puff : kind === 'lump' ? this.lump! : this.clod; b.sprite.tint = { mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4, lump: 0xffffff }[kind]; b.sprite.rotation = kind === 'lump' ? Math.random() - 0.5 /* its shaded side stays below */ : Math.random() * 6; b.sprite.visible = true;
   }
   /** One wheel throws `n` bits of mud or water: at the angle at which it went in, see `thrown`. */
   private throw(n: number, water: boolean, s: number, y: number, wheel: number, along: number, into: number, slope: number): void {
@@ -156,6 +159,7 @@ export class Scene {
       const slip = clamp(o.slip, -4, 8), spin = Math.abs(slip), v = Math.abs(along);
       was.due += dt * (water ? 26 * clamp(v / 3, 0, 1.6) : wet ? 60 * clamp(v / 3, 0, 1.8) + 14 * clamp(spin - 0.3, 0, 5) : spin > 1.5 ? 9 * clamp((v - 3) / 11, 0, 1) * (0.4 + i * 0.6) + 5 * clamp(spin - 0.8, 0, 5) * (o.rock > 0.5 ? 0.3 : 1) : 0);
       if (!wet) { const { much, cloud } = cloudOn(under(g, o)); this.dust.tread(i, { s: o.s, foot, along, slip: o.slip, load: o.load, dry: dryness(this.look.dry * much, o, damp) * (this.calm ? 0.4 : 1), cloud }, t.vs, dt, drop); }
+      const own = wet ? undefined : throwsOn(under(g, o)); if (own) { for (const l of was.lumps.tread(own, { on: o.on, along, slip: o.slip, load: o.load }, dt)) { this.thrown++; this.puffAt('lump', o.s - wheel * Math.sin(l.at), foot + wheel * (1 - Math.cos(l.at)), l.vs, l.vy, l.across / 2); } continue; }
       for (; was.due >= 1; was.due--) {
         if (wet) { // the bow of mud or water in front of the tyre, and what the tread flings off behind
           if (R() < (water ? 0.75 : 0.45)) this.throw(1, water, o.s + wheel * 0.45 * dir, y, wheel, along * 0.8, into, lie);
@@ -169,7 +173,7 @@ export class Scene {
       // Mud sticks where it hits the bodywork; drops of clean water rinse the spot they cross
       if (!gone && dt > 0 && (b.kind === 'mud' || b.kind === 'drop')) { const [x, y] = this.rig.local(t, b.s, b.y); if (this.rig.mud.hits(x, y)) { if (b.kind === 'drop') this.rig.mud.splat(x, y, 0.05, -0.10); else { b.reach -= Math.hypot(b.vs - t.vs, b.vy - t.vy) * dt; if (b.reach <= 0) { this.rig.mud.splat(x, y, b.size * 2 + 0.02, 0.45 + 0.4 * Math.random()); gone = true; } } } }
       if (gone) { b.on = false; b.sprite.visible = false; continue; }
-      const q = b.life / b.max; b.sprite.position.set(X(c, b.s), Y(c, b.y)); b.sprite.width = b.sprite.height = b.size * 2 * c.zoom; if (!b.drag) { b.sprite.rotation = Math.atan2(-b.vy, b.vs); b.sprite.width *= 1 + Math.min(1.2, Math.hypot(b.vs, b.vy) * 0.16); } /* drawn out along its path */ b.sprite.alpha = b.a * (b.drag ? Math.min(1, q) * Math.min(1, (1 - q) * 8 + 0.2) : 1);
+      const q = b.life / b.max; b.sprite.position.set(X(c, b.s), Y(c, b.y)); b.sprite.width = b.sprite.height = b.size * 2 * c.zoom; if (!b.drag && b.kind !== 'lump') { b.sprite.rotation = Math.atan2(-b.vy, b.vs); b.sprite.width *= 1 + Math.min(1.2, Math.hypot(b.vs, b.vy) * 0.16); } /* drawn out along its path */ b.sprite.alpha = b.a * (b.drag ? Math.min(1, q) * Math.min(1, (1 - q) * 8 + 0.2) : 1);
     }
   }
 

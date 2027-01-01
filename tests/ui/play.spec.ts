@@ -7,7 +7,7 @@ import { player } from '../player';
 import { COVER, note, start, stop } from './lines';
 
 interface Clouds { children: { visible: boolean; alpha: number; x: number; width: number; height: number }[] }
-interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: { zoom: number } }
+interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; sprite: { width: number } }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: { zoom: number } }
 declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
 
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
@@ -332,4 +332,18 @@ test('a player on the frozen pass sees no dust: nothing at a walking pace or on 
   const drift = await cruise(page, 92, 8.3, 2.5), quick = await cruise(page, 40, 11.1, 3); console.log(info.project.name, 'powder', drift, quick); for (const o of [drift, quick]) { expect(o.most).toBeGreaterThan(10); expect(o.most).toBeLessThanOrEqual(80); expect(o.drawn).toBeLessThan(3); }
   expect(await page.evaluate(() => { const s = window.redclay.scene, seen = [...s.behind.children, ...s.air.children.filter(c => (s as unknown as { clouds: unknown[] }).clouds.includes(c))].filter(c => c.visible); return seen.length > 3 && seen.every(c => c.height < 0.5 * c.width); })).toBe(true); // flat, not round
   expect((await picture(page, `${info.project.name}-powder`)).colours).toBeGreaterThan(60); expect(errors).toEqual([]);
+});
+
+/** Drives over the frozen pass with the camera on, at a steady speed or with the gas on the floor when `v` is 0, and looks at what flies. Everything in metres. */
+const plough = (page: Page, at: number, v: number, seconds: number) => page.evaluate(([at, v, seconds]) => {
+  const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still as (dt: number) => void, before = s.thrown; s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H'); t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R; s.dust.clear(); for (const b of s.bits) b.on = false;
+  const out = { thrown: 0, most: 0, clouds: 0, ahead: 0, behind: 0, high: 0, widest: 0, slip: 0, kinds: [] as string[] }, kinds = new Set<string>();
+  for (let k = 0; k < 60 * seconds; k++) { for (let q = 0; q < 2; q++) g.step(v ? { gas: t.v < v ? 0.6 : 0, brake: 0, hand: false } : { gas: 1, brake: 0, hand: false }); draw.call(s, 1 / 60); const on = s.bits.filter(b => b.on), front = t.wheels[1].s, rear = t.wheels[3].s;
+    out.most = Math.max(out.most, on.length); out.clouds = Math.max(out.clouds, s.dust.puffs.filter(p => p.on).length); out.slip = Math.max(out.slip, t.slip); for (const b of on) { kinds.add(b.kind); out.high = Math.max(out.high, b.y - g.ground.height(b.s)); out.widest = Math.max(out.widest, b.sprite.width / s.lens.zoom); } out.ahead = Math.max(out.ahead, on.filter(b => b.s > front + 0.3).length); out.behind = Math.max(out.behind, on.filter(b => b.s < rear - 0.3).length); }
+  s.app.render = paint; out.thrown = s.thrown - before; out.kinds = [...kinds].sort(); return out;
+}, [at, v, seconds] as const);
+test('a player on the frozen pass sees snow fly: lumps behind wheels that dig in a drift', async ({ page }, info) => {
+  test.skip(!['phone-upright', 'phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'snow', truck: 0 }); await page.click('#go');
+  const dig = await plough(page, 108, 0, 1.5); console.log(info.project.name, 'digging in a drift', dig); expect(dig.thrown).toBeGreaterThan(30); expect(dig.behind).toBeGreaterThan(8); expect(dig.widest).toBeGreaterThan(0.08);
+  expect(errors).toEqual([]);
 });
