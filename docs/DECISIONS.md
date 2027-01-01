@@ -137,10 +137,11 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 
 ## Dust (31 December)
 - **No physics engine for it.** The game already knows the load, speed and slip of each wheel, and that is what raises dust. Each cloud is one picture with a place, a speed and a size; a second of it costs the processor about half a millisecond.
-- **Raised** by rolling and by scrubbing, times the load, on dry ground only. Mud, water and ice give none, bare rock hardly any, fresh snow more than packed. A tyre out of the ford or the bog stays clean for five metres and is dry after thirteen. A landing after more than a tenth of a second in the air raises a burst.
+- **Raised** by rolling and by scrubbing, times the load, on dry ground only. Mud, water, ice and wood give none, bare rock hardly any, fresh snow more than packed. A tyre out of the ford or the bog stays clean for five metres and is dry after thirteen. A landing after more than a tenth of a second in the air raises a burst.
 - **Fades by spreading:** a cloud grows and the same dust covers more, so more light comes through. The truck drags air along, further back a light wind is left.
 - **Limits for a phone:** at most 80 clouds, and all together they may cover the screen less than three times (measured: 2.5 at most in 100 seconds of the desert with a careful player). A first version reached six. The fuller the screen, the fewer new clouds come, each holding more; clouds off the screen are not drawn.
 - **Decoration only.** How much a wheel raises is tuned by eye, not measured.
+- **Each surface has its own cloud** (1 January 2027). `surfaces.ts` says what lies under a wheel and what comes of it; the dust asks there. Powder snow is a low veil: none below 15 km/h, under the hubs of a pickup at 30, down again in about a second. A tyre that only rolls through a drift slips up to 2.5 m/s, one with the gas on the floor 3 to 4, so spinning counts from 2.5.
 
 ## Physics in Rust (31 December)
 - **Moved, not rewritten.** Truck, drivetrain, tyres, soil, ruts and loose stones do in Rust what they did in TypeScript. The game runs them as WebAssembly, 103 KB inside the script. Courses, rules, screens and drawing stay in TypeScript: they change often and cost little.

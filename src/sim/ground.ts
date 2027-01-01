@@ -25,6 +25,10 @@ export const CELL_S = 0.15, BUCKET = 2;
 const FINE = 0.04, BEFORE = 40;
 /** Wind fills every step on the frozen pass with snow, up to what tyres can climb on it. */
 const SNOW_FACE = 0.22;
+/** Half the length of the boards on a bridge, m. The obstacle around them is longer: its ends are ordinary road. */
+const BOARDS = 3.6;
+/** How far from its middle the logs of a log road reach, m. */
+const logged = (half: number): number => half - 1;
 /** Heights are rounded to a thousandth of a millimetre, so browsers whose sine differs in the last digit still build the same road. */
 const GRAIN = 2 ** 20;
 
@@ -104,14 +108,20 @@ export class Ground implements Surface {
   logs(): [number, number][] {
     const out: [number, number][] = []; if (this.course.name !== 'race') for (const o of this.course.obs) {
       if (o.kind === 'logs') for (const [d, r] of [[-6, 0.13], [-1.2, 0.17], [4.2, 0.185]]) out.push([o.s + d, r]);
-      if (o.kind === 'corduroy') for (let i = -Math.floor((o.half - 1) / LOG_GAP); i * LOG_GAP <= o.half - 1; i++) out.push([o.s + i * LOG_GAP, LOG * (0.85 + 0.3 * noise(i * LOG_GAP * 3.1, 5))]);
+      if (o.kind === 'corduroy') for (let i = -Math.floor(logged(o.half) / LOG_GAP); i * LOG_GAP <= logged(o.half); i++) out.push([o.s + i * LOG_GAP, LOG * (0.85 + 0.3 * noise(i * LOG_GAP * 3.1, 5))]);
     } return out;
   }
   height(s: number, _l = TRACK): number { return this.fresh(s) - this.print(s); }
   wet(s: number): number { return this.course.wet(s); }
   grip(s: number): number { return this.course.grip(s); }
-  /** 1 on packed snow, 2 on ice, for the tread of the tyres. The logs and planks of the snow course are swept clean. */
-  cold(s: number): number { return this.course.name !== 'snow' || this.course.obs.some(o => (o.kind === 'corduroy' || o.kind === 'bridge') && Math.abs(s - o.s) < o.half) ? 0 : this.course.grip(s) < 0.4 ? 2 : 1; }
+  /** The boards of a bridge, the holes between them included. */
+  deck(s: number): boolean { return this.course.obs.some(o => o.kind === 'bridge' && Math.abs(s - o.s) < BOARDS); }
+  /** Timber under the tyre: the boards of a bridge or the logs of a log road. */
+  wood(s: number): boolean { return this.deck(s) || this.course.obs.some(o => o.kind === 'corduroy' && Math.abs(s - o.s) < logged(o.half)); }
+  /** Snow lies on this course wherever nothing else is said. */
+  get snowy(): boolean { return this.course.name === 'snow'; }
+  /** 1 on packed snow, 2 on ice, for the tread of the tyres. Around logs and boards the snow is swept thin: there tyres hold as on a dry road, a little beyond the timber itself. */
+  cold(s: number): number { return !this.snowy || this.course.obs.some(o => (o.kind === 'corduroy' || o.kind === 'bridge') && Math.abs(s - o.s) < o.half) ? 0 : this.course.grip(s) < 0.4 ? 2 : 1; }
   loose(s: number): number { return this.course.loose?.(s) ?? 1 - this.course.grip(s); }
   soft(s: number): number { return this.course.soft?.(s) ?? 0; }
   hard(s: number): number { return this.course.hard?.(s) ?? 0; }

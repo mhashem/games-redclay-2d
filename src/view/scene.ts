@@ -7,7 +7,8 @@ import { CHECKPOINTS } from '../sim/game';
 import { clamp, lerp, noise, rng } from '../sim/course2d.js';
 import { Backdrop } from './backdrop';
 import { X, Y, type Lens } from './lens';
-import { cover, dryness, Dust } from './dust';
+import { dryness, Dust, seen, size } from './dust';
+import { cloudOn, under, type Cloud } from './surfaces';
 import { thrown } from './mud';
 import { Rig } from './rig';
 import { partsOf } from './painted';
@@ -37,7 +38,7 @@ export class Scene {
   private readonly world = new Container(); private readonly verge = new Container(); private readonly fore = new Container(); private readonly marks = new Container(); private readonly logs = new Container();
   private readonly things = new Container(); private readonly thingSprites: Sprite[] = [];
   private readonly waterBack = new Graphics(); private readonly waterFront = new Graphics(); private readonly bits: Bit[] = []; private readonly air = new Container(); readonly dust = new Dust(); private readonly clouds: Sprite[] = []; private readonly behind = new Container();
-  private puff!: Texture; private billows: Texture[] = []; private clod!: Texture; private pieces: Record<string, Texture> = {}; private look!: Theme; private readonly flakes = new Container(); private lead = 0; private wasAt = 0; private zoom = 0; private shake = 0; private time = 0; private nextBit = 0;
+  private puff!: Texture; private looks!: Record<Cloud['look'], Texture[]>; private clod!: Texture; private pieces: Record<string, Texture> = {}; private look!: Theme; private readonly flakes = new Container(); private lead = 0; private wasAt = 0; private zoom = 0; private shake = 0; private time = 0; private nextBit = 0;
   /** Whether each wheel stood in mud or water in the last picture, and spray owed. */
   private readonly last = [0, 1].map(() => ({ wet: false, due: 0, air: 0, fall: 0 }));
   /** Bits of mud and water thrown so far, for the tests. */
@@ -52,7 +53,10 @@ export class Scene {
     this.clod = paint(64, 64, g => { g.fillStyle = '#fff'; g.beginPath(); for (const [x, y] of [[8, 34], [18, 14], [40, 9], [57, 26], [52, 46], [30, 56]]) g.lineTo(x, y); g.fill(); });
     // A cloud: round billows piled on each other, white where the sun is, a shade darker below
     const billow = [0, 1, 2].map(k => paint(128, 128, g => { const R = rng(k + 61), balls = Array.from({ length: 11 }, (_, i) => { const a = i / 11 * 6.283 + R() * 0.4, d = 20 + R() * 16; return [64 + Math.cos(a) * d, 66 + Math.sin(a) * d * 0.8, 13 + R() * 11]; }); balls.push([64, 66, 34]); for (const [x, y, r] of balls) disc(g, x, y, r, '#d8d4d0'); for (const [x, y, r] of balls) disc(g, x + r * 0.10, y - r * 0.20, r * 0.82, '#ffffff'); }));
-    for (const p of this.dust.puffs) { const f = new Sprite(billow[p.shape]); f.anchor.set(0.5); f.visible = false; this.clouds.push(f); } this.billows = billow;
+    for (const p of this.dust.puffs) { const f = new Sprite(billow[p.shape]); f.anchor.set(0.5); f.visible = false; this.clouds.push(f); }
+    // Powder snow: thin streaks blown out lengthwise, long ones at the bottom and torn ones on top, whiter where the light falls
+    const veil = [0, 1, 2].map(k => paint(128, 128, g => { const R = rng(k + 91), streaks = Array.from({ length: 12 }, (_, i) => { const up = i / 11; return [64 + (R() - 0.5) * 60 * up, 108 - 84 * up + R() * 8, (60 - 34 * up) * (0.8 + 0.2 * R()), 17 - 6 * up]; }); for (const [c, lift] of [['#dbe5ee', 0], ['#ffffff', 5]] as const) for (const [x, y, long, thick] of streaks) { g.fillStyle = c; g.beginPath(); g.moveTo(x - long, y - lift); g.quadraticCurveTo(x - long * 0.2, y - lift - thick * 2, x + long, y - lift); g.quadraticCurveTo(x + long * 0.2, y - lift + thick, x - long, y - lift); g.fill(); } }));
+    this.looks = { billow, veil };
     for (let i = 0; i < 90; i++) { const f = new Sprite(this.clod); f.anchor.set(0.5); f.alpha = 0.75; this.flakes.addChild(f); }
     for (let i = 0; i < 520; i++) { const sprite = new Sprite(this.puff); sprite.anchor.set(0.5); sprite.visible = false; this.air.addChild(sprite); this.bits.push({ on: false, kind: 'mud', reach: Infinity, s: 0, y: 0, vs: 0, vy: 0, size: 0, grow: 0, life: 0, max: 1, a: 0, drag: 0, g: 0, sprite }); }
   }
@@ -136,8 +140,8 @@ export class Scene {
   private haze(dt: number): void {
     const t = this.game.truck, c = this.lens, g = this.game.ground, P = this.game.sp; let drawn = 0; this.dust.step(dt, t.s - (t.vs < 0 ? -P.LfS : P.LrS), P.LfS + P.LrS, t.vs, -0.35, s => g.height(s, 0));
     this.dust.puffs.forEach((p, i) => {
-      const f = this.clouds[i], a = p.on ? Math.min(1, cover(p) * 2.6) : 0, half = p.r * 1.45 * c.zoom * (0.5 + 0.5 * a), x = X(c, p.s); /* a drawn cloud thins out by getting smaller, more than by getting clear */ f.visible = a > 0.02 && x > -half && x < c.w + half; /* what nobody sees is not drawn */ if (!f.visible) return; const to = p.front ? this.air : this.behind; if (f.parent !== to) to.addChild(f);
-      f.texture = this.billows[p.shape]; f.alpha = a * (p.front ? 0.30 : 0.80); f.rotation = p.turn; f.position.set(x, Y(c, p.y)); f.width = f.height = half * 2; drawn += (Math.min(c.w, x + half) - Math.max(0, x - half)) * half * 2;
+      const f = this.clouds[i], a = p.on ? seen(p) : 0, [long, tall] = size(p), half = long * c.zoom, x = X(c, p.s); f.visible = a > 0.02 && x > -half && x < c.w + half; /* what nobody sees is not drawn */ if (!f.visible) return; const to = p.front ? this.air : this.behind; if (f.parent !== to) to.addChild(f);
+      f.texture = this.looks[p.cloud.look][p.shape]; f.alpha = a * (p.front ? 0.30 : 0.80); f.rotation = p.turn * p.cloud.flat; f.position.set(x, Y(c, p.y)); f.width = half * 2; f.height = tall * c.zoom * 2; drawn += (Math.min(c.w, x + half) - Math.max(0, x - half)) * f.height;
     }); this.dust.crowd = drawn / c.w / c.H;
   }
 
@@ -151,7 +155,7 @@ export class Scene {
       const drop = o.on && was.air > 0.1 ? was.fall : 0; was.air = o.on ? 0 : was.air + dt; was.fall = into; /* a jolt over a stone is no landing */ was.wet = wet; const damp = this.dust.carried(i, wet, o.on ? Math.abs(along) * dt : 0); if (!o.on) continue;
       const slip = clamp(o.slip, -4, 8), spin = Math.abs(slip), v = Math.abs(along);
       was.due += dt * (water ? 26 * clamp(v / 3, 0, 1.6) : wet ? 60 * clamp(v / 3, 0, 1.8) + 14 * clamp(spin - 0.3, 0, 5) : spin > 1.5 ? 9 * clamp((v - 3) / 11, 0, 1) * (0.4 + i * 0.6) + 5 * clamp(spin - 0.8, 0, 5) * (o.rock > 0.5 ? 0.3 : 1) : 0);
-      if (!wet) this.dust.tread(i, { s: o.s, foot, along, slip: o.slip, load: o.load, dry: dryness(this.look.dry, o, damp, g.cold(o.s) > 1, this.look.id === 'snow' ? g.bed(o.s)?.share ?? 0 : 0) * (this.calm ? 0.4 : 1) }, t.vs, dt, drop);
+      if (!wet) { const { much, cloud } = cloudOn(under(g, o)); this.dust.tread(i, { s: o.s, foot, along, slip: o.slip, load: o.load, dry: dryness(this.look.dry * much, o, damp) * (this.calm ? 0.4 : 1), cloud }, t.vs, dt, drop); }
       for (; was.due >= 1; was.due--) {
         if (wet) { // the bow of mud or water in front of the tyre, and what the tread flings off behind
           if (R() < (water ? 0.75 : 0.45)) this.throw(1, water, o.s + wheel * 0.45 * dir, y, wheel, along * 0.8, into, lie);
