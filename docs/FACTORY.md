@@ -4,7 +4,7 @@ It takes issues that are `ready` and turns them into tested, reviewed changes, w
 
 ```
  you         an issue, labelled ready
-                          │
+              │
  agents       ▼
            build ──▶ checks ──▶ judges ──▶ merge into `factory-pipeline` ──▶ close with proof ──┐
               ▲         │ red       │ no                                                        │
