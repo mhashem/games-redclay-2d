@@ -27,6 +27,10 @@ const BODY_SPRING: f64 = 400000.0;
 const BODY_DAMP: f64 = 12000.0;
 const BODY_RUB: f64 = 0.3;
 const BODY_RUB_WET: f64 = 0.2;
+/// What is above the belt line, this far above the frame's balance point, does not slide like a belly: glass, pillars, mirrors and a rack dig in.
+/// Both are our own estimates: a roof that comes down at 70 km/h is to stop within some 25 m.
+const BELT: f64 = 0.25;
+const ROOF_RUB: f64 = 0.8;
 /// The walls of a hole in mud, sand or snow slide in until they stand at about 30 degrees.
 const SLUMP: f64 = 0.6;
 /// Pressure in the side walls of a tyre, psi, and one psi in Pa.
@@ -1037,7 +1041,7 @@ impl Truck {
                     continue; // the middle has no two sides
                 }
                 let (mut sum, mut deep, mut x, mut z, mut s, mut l, mut w) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-                let (mut bx, mut bz, mut edge) = (0.0, 0.0, 0.0);
+                let (mut bx, mut bz, mut edge, mut top) = (0.0, 0.0, 0.0, 0.0);
                 for b in strip.iter_mut() {
                     if b.wait[k] > 0 {
                         b.wait[k] -= 1;
@@ -1058,6 +1062,9 @@ impl Truck {
                         l += d * bl;
                         w += d * (-sr * b.z + e * b.w * cr);
                         deep = if d > deep { d } else { deep };
+                        if b.z > BELT {
+                            top += d;
+                        }
                         if yes(b.nx) || yes(b.nz) {
                             bx -= d * b.nx;
                             bz -= d * b.nz;
@@ -1095,13 +1102,21 @@ impl Truck {
                 let vy = f.vy + f.wp * xs + cp * dz;
                 let (vn, vt) = (vs * nx + vy * ny, vs * ny - vy * nx);
                 let n = stout * clamp(BODY_SPRING * deep * ny - BODY_DAMP * vn, 0.0, 150000.0);
-                let rub = -lerp(BODY_RUB, BODY_RUB_WET, g.wet(s)) * n * clamp(vt * 5.0, -1.0, 1.0);
+                let (roof, slides) = (top / sum, clamp(vt * 5.0, -1.0, 1.0));
+                let rub = -lerp(BODY_RUB, BODY_RUB_WET, g.wet(s)) * n * slides * (1.0 - roof);
                 let (fs, fy) = (n * nx + rub * ny, n * ny - rub * nx);
                 let (along, up) = (fs * cp + fy * sp, -fs * sp + fy * cp);
                 out.f += along;
                 out.up += up;
                 out.tp += up * x - along * z;
                 out.tr += up * w;
+                if roof > 0.0 {
+                    // A roof ploughs along its whole length, so what holds it back acts on the balance point, as water does. At the edge of the
+                    // roof alone it would throw a truck with a short one back onto its wheels, and that one would drive on
+                    let dig = -ROOF_RUB * n * slides * roof;
+                    out.f += dig * (ny * cp - nx * sp);
+                    out.up -= dig * (ny * sp + nx * cp);
+                }
                 fast = fast.max(-vn);
                 f.scrape = f.scrape.max(clamp(vt.abs() / 3.0, 0.0, 1.0));
             }
