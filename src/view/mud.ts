@@ -1,6 +1,9 @@
 // Mud on the truck, spot by spot. It sticks where a clod really hit the bodywork, runs down while it is wet, dries,
 // and goes away only where water reaches it. Nothing in here touches the page, so tests can run it.
+import type { Cling } from './surfaces';
 export const COLS = 128, ROWS = 56, SECTORS = 24;
+/** Above this speed of the tread, 40 km/h, snow flies out of it again, m/s. From issue #38; how fast it does is tuned by eye. */
+const HOLDS = 11.1;
 
 /** Where the bodywork is: left edge, top edge, width and height in metres from the frame's balance point. */
 export type Frame = readonly [number, number, number, number];
@@ -9,8 +12,8 @@ const clamp = (v: number, a: number, b: number): number => v < a ? a : v > b ? b
 export class Mud {
   /** For every spot: how much mud (red) and how wet it is (green), 0 to 255. */
   readonly data = new Uint8Array(COLS * ROWS * 4);
-  /** Amount and wetness on two tyres, in sectors that turn with the wheel. */
-  readonly tread = [0, 1].map(() => ({ mud: new Float32Array(SECTORS), wet: new Float32Array(SECTORS) }));
+  /** Amount and wetness on two tyres, in sectors that turn with the wheel, and how much of the amount is snow. */
+  readonly tread = [0, 1].map(() => ({ mud: new Float32Array(SECTORS), wet: new Float32Array(SECTORS), snow: new Float32Array(SECTORS) }));
   changed = true; private drip = 0; private rest = 0;
 
   /** `solid` tells whether a spot of the picture is bodywork. */
@@ -46,13 +49,15 @@ export class Mud {
     for (const t of this.tread) for (let i = 0; i < SECTORS; i++) t.wet[i] = Math.max(0, t.wet[i] - dt * 0.04);
   }
 
-  /** Tyre `i` (0 front, 1 rear), turned by `spin`: picks up mud where it touches the ground, loses it by spinning fast and in water up to `depth` metres. */
-  roll(i: number, spin: number, radius: number, mud: number, depth: number, speed: number, dt: number): void {
-    const T = this.tread[i], v = Math.min(12, Math.abs(speed));
+  /** Tyre `i` (0 front, 1 rear), turned by `spin`: picks up mud where it touches the ground, loses it by spinning fast and in water up to `depth` metres. `clings`: the snow it rolls on. */
+  roll(i: number, spin: number, radius: number, mud: number, depth: number, speed: number, dt: number, clings?: Cling): void {
+    const T = this.tread[i], fast = Math.abs(speed), v = Math.min(12, fast);
     for (let k = 0; k < SECTORS; k++) {
+      if (fast > HOLDS) { const off = Math.min(T.snow[k], dt * (fast - HOLDS) * 0.06); T.snow[k] -= off; T.mud[k] -= off; }
       const at = (k + 0.5) / SECTORS * 2 * Math.PI - spin, up = (1 + Math.sin(at)) * radius; // height of this sector above the ground
       if (depth > up) { T.mud[k] = Math.max(0, T.mud[k] - dt * (0.5 + v * 0.35)); T.wet[k] = 1; }
       else if (mud > 0.35 && up < 0.10 * radius) { T.mud[k] = Math.min(1, T.mud[k] + dt * (0.8 + v) * mud); T.wet[k] = 1; }
+      else if (clings && fast <= clings.upTo && up < 0.10 * radius && T.snow[k] < clings.most) { const more = Math.min(clings.most - T.snow[k], dt * (0.8 + v) * clings.fast); T.snow[k] += more; T.mud[k] = Math.max(T.snow[k], Math.min(1, T.mud[k] + more)); }
       else if (v > 7 && T.mud[k] > 0.35) T.mud[k] -= dt * (v - 7) * 0.02 * T.wet[k];
     }
   }

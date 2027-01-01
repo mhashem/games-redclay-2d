@@ -33,11 +33,15 @@ const LUMPS: Throw = { look: 'lump', spin: { from: 0.8, each: 22 }, bow: { from:
 /** 5.6 m/s is 20 km/h. */
 const CRUMBS: Throw = { look: 'lump', spin: { from: 1.5, each: 14 }, roll: { from: 5.6, each: 7 }, across: [0.02, 0.055], up: [0.12, 0.36] };
 const CHIPS: Throw = { look: 'chip', spin: { from: 1, each: 36 }, chains: { from: 1, each: 8 }, across: [0.02, 0.05], up: [0.1, 0.5] };
-/** What comes of each surface: how much it gives against the plain ground of its land, the cloud it gives, and what flies off it. */
-const TABLE: Record<Surface, { much: number; cloud: Cloud; throws?: Throw }> = {
+/** What packs into a tread that rolls on it: how fast, against mud, which is 1; how full the tread gets, 0 to 1; and up to which speed anything new holds, m/s. */
+export interface Cling { fast: number; most: number; upTo: number }
+/** Guesses tuned by eye, but for 11.1 m/s: issue #38 asks for a tread that throws its snow out above 40 km/h. In a drift there is always more of it. */
+const DEEP: Cling = { fast: 1.5, most: 1, upTo: Infinity }, FILM: Cling = { fast: 0.3, most: 0.45, upTo: 11.1 };
+/** What comes of each surface: how much it gives against the plain ground of its land, the cloud it gives, what flies off it, and what clings to a tyre. */
+const TABLE: Record<Surface, { much: number; cloud: Cloud; throws?: Throw; clings?: Cling }> = {
   dirt: { much: 1, cloud: DUST },
-  'packed snow': { much: 1, cloud: POWDER, throws: CRUMBS },
-  'fresh snow': { much: 2.7, cloud: POWDER, throws: LUMPS },
+  'packed snow': { much: 1, cloud: POWDER, throws: CRUMBS, clings: FILM },
+  'fresh snow': { much: 2.7, cloud: POWDER, throws: LUMPS, clings: DEEP },
   ice: { much: 0, cloud: POWDER, throws: CHIPS },
   wood: { much: 0, cloud: DUST }
 };
@@ -54,5 +58,7 @@ export function cloudOn(mix: Mix): { much: number; cloud: Cloud } {
   for (const [name, share] of Object.entries(mix) as [Surface, number][]) { const o = TABLE[name], part = share * o.much; much += part; if (part > most) { most = part; cloud = o.cloud; } }
   return { much, cloud };
 }
-/** What flies off a mix: the surface with the most of it decides. */
-export function throwsOn(mix: Mix): Throw | undefined { const [name] = (Object.entries(mix) as [Surface, number][]).reduce((a, b) => b[1] > a[1] ? b : a); return TABLE[name].throws; }
+const mostOf = (mix: Mix): Surface => (Object.entries(mix) as [Surface, number][]).reduce((a, b) => b[1] > a[1] ? b : a)[0];
+/** What flies off a mix, and what of it clings to a tyre: the surface with the most of it decides. */
+export const throwsOn = (mix: Mix): Throw | undefined => TABLE[mostOf(mix)].throws;
+export const clingsOn = (mix: Mix): Cling | undefined => TABLE[mostOf(mix)].clings;
