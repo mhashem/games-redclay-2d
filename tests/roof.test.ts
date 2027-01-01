@@ -85,4 +85,8 @@ describe('what is fun stays free', () => {
     const g = new Game('trail', spec(id)); on(g, () => g.truck.s > 50); const t = g.truck; t.place(t.s); t.pitch = 1.9; t.y += 1.6; let touched = 0; for (let i = 0; i < 120 * 8; i++) { g.step({ gas: 0, brake: 0, hand: true }); if (Math.cos(t.pitch) < 0.2 && t.belly > 0) touched++; }
     expect(touched / 120, 'seconds on its tail').toBeGreaterThan(0.1); expect(Math.cos(t.pitch)).toBeGreaterThan(0.9); expect(g.rolls).toBe(0); expect(g.tows).toBe(0);
   });
+  test('a roof that only brushes the ground on the way round, for a fifth of a second, costs nothing', () => {
+    const g = new Game('trail', spec('ridge')), t = g.truck, rest = { gas: 0, brake: 0, hand: true }; on(g, () => t.s > 50); flip(g); let brushed = 0; for (let i = 0; i < 600 && brushed < 24; i++) { const was = t.vy; g.step(rest); if (t.vy > was - 0.05) brushed++; }
+    expect(brushed).toBe(24); t.pitch = 0; t.wp = 0; t.y += 1; for (let i = 0; i < 240; i++) g.step(rest); expect(Math.cos(t.pitch)).toBeGreaterThan(0.9); expect(g.rolls).toBe(0); expect(g.tows).toBe(0);
+  });
 });

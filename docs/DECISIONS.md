@@ -189,3 +189,10 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **The browser's list of fingers on the glass decides who is still on a pedal.** A phone may swallow the end of a touch when one of its own gestures cuts in. At the next touch anywhere a finger that is no longer in the list is forgotten, also when another one rests on the same pedal. No timer does this: holding the gas for a minute is normal.
 - **The newest finger on a pedal has it.** When it is gone, a thumb that is still there takes over, as hard as it last pressed. The same holds for a mouse or a pen, which the list of fingers need not name.
 - **A pause presses nothing but forgets no finger.** A thumb that stayed on the pedal counts again after *Keep driving*, without moving.
+
+## A rollover costs something (2 January)
+- **A rollover** is 0.3 s of contact between the roof and the ground, within 60 degrees of flat on its back, before the wheels carry the truck again. Standing on nose or tail, a wheelie and a full turn that lands on the wheels cost nothing.
+- **In the race** the run is stopped a second later. The truck stands where it last had all wheels down for a tenth of a second, and the clock gets 5 s more. With half a second, the first try, a truck at full gas went back by up to 1.4 km: it hops all the way.
+- **On a trail** it counts as a winch at once, also when the truck comes back onto its wheels by itself. The winch that then fetches it is the same one, not a second.
+- **Nothing counts upside down:** no checkpoint, no finish, no obstacle. Whoever slides over the finish of a trail on the roof is winched back before it.
+- **The roof digs in** with a friction of 0.8, and that force acts on the balance point. At the edge of the roof it threw eight of 13 vehicles back onto their wheels, and they rolled on at up to 30 km/h.
