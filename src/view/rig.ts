@@ -86,7 +86,7 @@ export class Rig {
     if (dt > 0) { this.mud.settle(dt, Math.random, Math.abs(t.vy - this.rose) / dt / G); this.rose = t.vy; if (water > -1e6) { const q = Math.sin(t.pitch), k = Math.cos(t.pitch); this.mud.wash((x, y) => water - (t.y + x * q + y * k), t.v, dt); } }
     for (const i of [0, 1]) {
       const o = t.wheels[i * 2 + 1], T = this.tyres[i], { R, tyre } = this.feet[i], rim = tyre.rim / 2000; T.mesh.position.set(X(c, o.s + ds), Y(c, o.y + dy)); T.mesh.scale.set(z); T.pose(R, rim, o.on ? Math.min(o.pen, R - rim) : 0, o.slope, o.spin);
-      if (dt > 0) this.mud.roll(i, o.spin, R, o.on ? o.wet : 0, water > -1e6 ? water - (o.y - R) : -1, o.om * R, dt, o.on && !o.water && o.wet <= 0.35 ? clingsOn(under(g, o)) : undefined); const ring = T.coat.uniforms.uRing as Float32Array, m = this.mud.tread[i]; for (let k = 0; k < SECTORS; k++) { ring[k * 4] = m.mud[k]; ring[k * 4 + 1] = m.wet[k]; ring[k * 4 + 2] = m.snow[k]; } T.coat.update();
+      if (dt > 0) this.mud.roll(i, o.spin, R, o.on ? o.wet : 0, water > -1e6 ? water - (o.y - R) : -1, o.om * R, dt, o.on && !o.water ? clingsOn(under(g, o)) : undefined); const ring = T.coat.uniforms.uRing as Float32Array, m = this.mud.tread[i]; for (let k = 0; k < SECTORS; k++) { ring[k * 4] = m.mud[k]; ring[k * 4 + 1] = m.wet[k]; ring[k * 4 + 2] = m.snow[k]; } T.coat.update();
     }
     if (this.mud.changed) { this.map.update(); this.mud.changed = false; }
     this.body.position.set(X(c, t.s + ds), Y(c, t.y + dy)); this.body.rotation = -t.pitch; this.body.scale.set(z); this.under.pose(t.axles[0].d, t.axles[1].d);

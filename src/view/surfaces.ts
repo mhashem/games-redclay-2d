@@ -33,10 +33,12 @@ const LUMPS: Throw = { look: 'lump', spin: { from: 0.8, each: 22 }, bow: { from:
 /** 5.6 m/s is 20 km/h. */
 const CRUMBS: Throw = { look: 'lump', spin: { from: 1.5, each: 14 }, roll: { from: 5.6, each: 7 }, across: [0.02, 0.055], up: [0.12, 0.36] };
 const CHIPS: Throw = { look: 'chip', spin: { from: 1, each: 36 }, chains: { from: 1, each: 8 }, across: [0.02, 0.05], up: [0.1, 0.5] };
+/** Up to this speed of the tread, 40 km/h, snow holds in it; above it flies out again, m/s. From issue #38. */
+export const HOLDS = 11.1;
 /** What packs into a tread that rolls on it: how fast, against mud, which is 1; how full the tread gets, 0 to 1; and up to which speed anything new holds, m/s. */
 export interface Cling { fast: number; most: number; upTo: number }
-/** Guesses tuned by eye, but for 11.1 m/s: issue #38 asks for a tread that throws its snow out above 40 km/h. In a drift there is always more of it. */
-const DEEP: Cling = { fast: 1.5, most: 1, upTo: Infinity }, FILM: Cling = { fast: 0.3, most: 0.45, upTo: 11.1 };
+/** Guesses tuned by eye, but for `HOLDS`. In a drift there is always more of it. */
+const DEEP: Cling = { fast: 1.5, most: 1, upTo: Infinity }, FILM: Cling = { fast: 0.3, most: 0.45, upTo: HOLDS };
 /** What comes of each surface: how much it gives against the plain ground of its land, the cloud it gives, what flies off it, and what clings to a tyre. */
 const TABLE: Record<Surface, { much: number; cloud: Cloud; throws?: Throw; clings?: Cling }> = {
   dirt: { much: 1, cloud: DUST },

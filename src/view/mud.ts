@@ -1,10 +1,8 @@
 // Mud on the truck, spot by spot. It sticks where a clod really hit the bodywork, runs down while it is wet, dries,
 // and goes away only where water reaches it. Nothing in here touches the page, so tests can run it.
 import type { TruckSpec } from '../sim/trucks';
-import type { Cling } from './surfaces';
+import { HOLDS, type Cling } from './surfaces';
 export const COLS = 128, ROWS = 56, SECTORS = 24;
-/** Above this speed of the tread, 40 km/h, snow flies out of it again, m/s. From issue #38; how fast it does is tuned by eye. */
-const HOLDS = 11.1;
 /** How much of a full layer of snow standing water melts in a second. A guess: gone at once to the eye. */
 const MELTS = 6;
 
@@ -94,7 +92,7 @@ export class Mud {
     const T = this.tread[i], fast = Math.abs(speed), v = Math.min(12, fast);
     for (let k = 0; k < SECTORS; k++) {
       const at = (k + 0.5) / SECTORS * 2 * Math.PI - spin, up = (1 + Math.sin(at)) * radius, foot = up < 0.10 * radius; // height of this sector above the ground
-      let white = T.snow[k], clay = T.mud[k] - white; if (fast > HOLDS) white = Math.max(0, white - dt * (fast - HOLDS) * 0.045);
+      let white = T.snow[k], clay = T.mud[k] - white; if (fast > HOLDS) white = Math.max(0, white - dt * (fast - HOLDS) * 0.045); // how fast is tuned by eye
       if (depth > up) { clay = Math.max(0, clay - dt * (0.5 + v * 0.35)); white = Math.max(0, white - dt * MELTS); T.wet[k] = 1; }
       else if (mud > 0.35 && foot) { clay = Math.min(1, clay + dt * (0.8 + v) * mud); white = Math.min(white, 1 - clay); T.wet[k] = 1; }
       else if (clings && foot && fast <= clings.upTo) { white = Math.max(white, Math.min(clings.most, white + dt * (0.8 + v) * clings.fast)); clay = Math.min(clay, 1 - white); }
