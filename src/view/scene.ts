@@ -17,7 +17,7 @@ import { GRAIN, Terrain } from './terrain';
 import { hex, picturesOf, themeOf, type Theme } from './themes';
 
 export type View = 'side' | 'close';
-type Kind = 'mud' | 'spray' | 'drop' | 'lump';
+type Kind = 'mud' | 'spray' | 'drop' | 'lump' | 'chip';
 
 /** `reach`: how far over the bodywork a clod flies before it hits it; Infinity for one that passes by. */
 interface Bit { on: boolean; kind: Kind; reach: number; s: number; y: number; vs: number; vy: number; size: number; grow: number; life: number; max: number; a: number; drag: number; g: number; sprite: Sprite }
@@ -82,10 +82,10 @@ export class Scene {
   loadTruck(id: string, paint: number): Promise<void> { return this.fetch(partsOf(id, paint)); }
 
   /** How much further back the camera stands for a vehicle that is longer or higher than a large pickup. */
-  private big = 1; private feet = [1, 1];
+  private big = 1; private feet = [1, 1]; private chains = [false, false];
   /** Set the stage for a run. */
   setGame(game: Game, paint: number): void {
-    const sameGround = this.game?.ground.course.name === game.ground.course.name; this.game = game; { const P = game.sp; this.feet = wheelsOf(P).map(w => w.R); this.big = Math.max(1, (P.half[1] + P.half[2]) / 5.5, (Math.max(...P.hull!.map(p => p[1])) - P.axleY + P.R) / 2.6); } this.app.stage.removeChildren(); for (const o of [this.verge, this.fore, this.marks, this.logs]) if (!sameGround) for (const q of o.removeChildren()) q.destroy();
+    const sameGround = this.game?.ground.course.name === game.ground.course.name; this.game = game; { const P = game.sp; this.feet = wheelsOf(P).map(w => w.R); this.chains = wheelsOf(P).map(w => !!w.tyre.chains); this.big = Math.max(1, (P.half[1] + P.half[2]) / 5.5, (Math.max(...P.hull!.map(p => p[1])) - P.axleY + P.R) / 2.6); } this.app.stage.removeChildren(); for (const o of [this.verge, this.fore, this.marks, this.logs]) if (!sameGround) for (const q of o.removeChildren()) q.destroy();
     this.dress(themeOf(game.course)); if (this.terrain) this.terrain.reset(); if (!this.terrain || this.terrain.ground !== game.ground) this.terrain = new Terrain(game.ground, this.art, this.look);
     const old = this.rig as Rig | undefined; this.world.removeChildren(); old?.destroy(); this.rig = new Rig(game.sp, paint, this.art, this.look); if (!sameGround || !this.verge.children.length) this.plant();
     this.things.removeChildren(); this.thingSprites.length = 0;
@@ -128,7 +128,7 @@ export class Scene {
 
   private puffAt(kind: Kind, s: number, y: number, vs: number, vy: number, size: number): void {
     const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length], soft = kind === 'spray'; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, grow: soft ? 1.3 : 0, life: soft ? 0.6 : 1.4, a: soft ? 0.30 : kind === 'drop' ? 0.75 : 1, drag: soft ? 1.5 : 0, g: 9.8 }); b.max = b.life;
-    b.sprite.texture = soft ? this.puff : kind === 'lump' ? this.lump! : this.clod; b.sprite.tint = { mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4, lump: 0xffffff }[kind]; b.sprite.rotation = kind === 'lump' ? Math.random() - 0.5 /* its shaded side stays below */ : Math.random() * 6; b.sprite.visible = true;
+    b.sprite.texture = soft ? this.puff : kind === 'lump' ? this.lump! : this.clod; b.sprite.tint = { mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4, lump: 0xffffff, chip: 0xffffff }[kind]; b.sprite.rotation = kind === 'lump' ? Math.random() - 0.5 /* its shaded side stays below */ : Math.random() * 6; b.sprite.visible = true;
   }
   /** One wheel throws `n` bits of mud or water: at the angle at which it went in, see `thrown`. */
   private throw(n: number, water: boolean, s: number, y: number, wheel: number, along: number, into: number, slope: number): void {
@@ -156,7 +156,7 @@ export class Scene {
       const lie = water ? 0 : (g.height(o.s + 2 * dir, 0) - g.height(o.s, 0)) / (2 * dir), len = Math.hypot(1, lie), along = (vs + vy * lie) / len, into = Math.max(0, (vs * lie - vy) / len);
       const y = water ? Math.max(foot, g.water(o.s)) : foot; if (wet && !was.wet && Math.hypot(vs, vy) > 0.4) this.throw(Math.round(clamp(8 + 7 * Math.abs(along) + 16 * into, 0, 110)), water, o.s + wheel * 0.35 * dir, y, wheel, along, into, lie);
       const drop = o.on && was.air > 0.1 ? was.fall : 0; was.air = o.on ? 0 : was.air + dt; was.fall = into; /* a jolt over a stone is no landing */ was.wet = wet; const damp = this.dust.carried(i, wet, o.on ? Math.abs(along) * dt : 0);
-      const own = wet ? undefined : throwsOn(under(g, o)); for (const l of was.lumps.tread(own, { on: o.on, along, into, slope: lie, slip: o.slip, load: o.load, rock: o.rock }, dt)) { this.thrown++; this.puffAt('lump', o.s - wheel * Math.sin(l.at), foot + wheel * (1 - Math.cos(l.at)), l.vs, l.vy, l.across / 2); }
+      const own = wet ? undefined : throwsOn(under(g, o)); for (const l of was.lumps.tread(own, { on: o.on, along, into, slope: lie, slip: o.slip, load: o.load, rock: o.rock, chains: this.chains[i] }, dt)) { this.thrown++; this.puffAt(l.look, o.s - wheel * Math.sin(l.at), foot + wheel * (1 - Math.cos(l.at)), l.vs, l.vy, l.across / 2); }
       if (!o.on) continue;
       const slip = clamp(o.slip, -4, 8), spin = Math.abs(slip), v = Math.abs(along);
       was.due += dt * (own ? 0 : water ? 26 * clamp(v / 3, 0, 1.6) : wet ? 60 * clamp(v / 3, 0, 1.8) + 14 * clamp(spin - 0.3, 0, 5) : spin > 1.5 ? 9 * clamp((v - 3) / 11, 0, 1) * (0.4 + i * 0.6) + 5 * clamp(spin - 0.8, 0, 5) * (o.rock > 0.5 ? 0.3 : 1) : 0);

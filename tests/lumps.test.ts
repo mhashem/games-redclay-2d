@@ -16,13 +16,13 @@ const pass = (at: number, v: number, seconds: number, id = 'ridge') => {
   const out = { all: [] as (Lump & { /** Where the wheel stood, how fast it went, and when. */ from: number; v: number; time: number })[], /** Of each axle. */ of: [0, 0], slip: 0, fast: 0, to: at };
   for (let i = 0; i < 60 * seconds; i++) {
     for (let q = 0; q < 2; q++) g.step(v ? { gas: t.v < v ? 0.5 : 0, brake: t.v > v + 0.2 ? 0.3 : 0, hand: false } : { gas: 1, brake: 0, hand: false });
-    for (const a of [0, 1]) { const o = t.wheels[a * 2 + 1], bite: Bite = { on: o.on, along: t.v, into: 0, slope: 0, slip: o.slip, load: o.load, rock: o.rock }, l = wheels[a].tread(throwsOn(under(g.ground, o)), bite, 1 / 60); out.all.push(...l.map(x => ({ ...x, from: o.s, v: t.v, time: i / 60 }))); out.of[a] += l.length; out.slip = Math.max(out.slip, Math.abs(o.slip)); }
+    for (const a of [0, 1]) { const o = t.wheels[a * 2 + 1], bite: Bite = { on: o.on, along: t.v, into: 0, slope: 0, slip: o.slip, load: o.load, rock: o.rock, chains: !!feet[a].tyre.chains }, l = wheels[a].tread(throwsOn(under(g.ground, o)), bite, 1 / 60); out.all.push(...l.map(x => ({ ...x, from: o.s, v: t.v, time: i / 60 }))); out.of[a] += l.length; out.slip = Math.max(out.slip, Math.abs(o.slip)); }
     out.fast = Math.max(out.fast, t.v);
   }
   out.to = t.s; return out;
 };
 /** One wheel for a second on one kind of ground. */
-const second = (s: number, o: Partial<Bite>) => { const g = new Game('snow', spec('ridge')).ground, w = new Lumps(rng(5)), f = throwsOn(under(g, { s })), bite = { on: true, along: 0, into: 0, slope: 0, slip: 0, load: 6000, rock: 0, ...o }, out: Lump[] = []; w.tread(f, { ...bite, along: 0, slip: 0 }, 1 / 60); for (let k = 0; k < 60; k++) out.push(...w.tread(f, bite, 1 / 60)); return out; };
+const second = (s: number, o: Partial<Bite>) => { const g = new Game('snow', spec('ridge')).ground, w = new Lumps(rng(5)), f = throwsOn(under(g, { s })), bite = { on: true, along: 0, into: 0, slope: 0, slip: 0, load: 6000, rock: 0, chains: false, ...o }, out: Lump[] = []; w.tread(f, { ...bite, along: 0, slip: 0 }, 1 / 60); for (let k = 0; k < 60; k++) out.push(...w.tread(f, bite, 1 / 60)); return out; };
 const DRIFT = 112;
 
 describe('what the wheels throw on the frozen pass', () => {
@@ -43,5 +43,10 @@ describe('what the wheels throw on the frozen pass', () => {
     const [calm, quick, race] = [4.9, 8.3, 16].map(v => pass(40, v, 2)); say('crumbs in two seconds at 18, 30 and 58 km/h:', calm.all.length, quick.all.length, race.all.length); expect(calm.fast).toBeLessThan(20 / 3.6);
     expect(calm.all.length).toBe(0); expect(quick.all.length).toBeGreaterThan(10); expect(race.all.length).toBeGreaterThan(2 * quick.all.length); for (const l of [...quick.all, ...race.all]) { expect(l.vs).toBeLessThan(l.v); expect(l.vy).toBeGreaterThan(0); expect(l.across).toBeLessThan(0.06); }
     const PACKED = 60, spin = second(PACKED, { slip: 4 }); expect(spin.length).toBeGreaterThan(10); expect(spin.every(l => l.vs < 0)).toBe(true); expect(second(PACKED, { slip: 4, rock: 1 }).length).toBeLessThan(spin.length / 2); expect(second(PACKED, { slip: 4, on: false })).toEqual([]);
+  });
+  test('wheels that spin on ice throw chips in a flat fan, and so do chains that only roll; a tyre that rolls on ice throws nothing', () => {
+    const spin = pass(202, 0, 1.2), chains = pass(202, 3.5, 2, 'dustchaser'), ICE = 212; say('chips, spinning and rolling on chains, front and rear:', spin.all.length, chains.of); expect(spin.slip).toBeGreaterThan(2.5);
+    expect(spin.all.length).toBeGreaterThan(20); for (const l of spin.all) { expect(l.look).toBe('chip'); expect(l.across).toBeLessThan(0.05); expect(l.vy ** 2 / 2 / 9.81, 'how high it flies').toBeLessThan(0.5); } expect(mean(spin.all.map(lands))).toBeLessThan(-0.3);
+    expect(second(ICE, { along: 5, slip: 0.4 })).toEqual([]); expect(second(ICE, { along: 5, slip: 0.4, chains: true }).length).toBeGreaterThan(10); expect(chains.of[0], 'no chains in front').toBe(0); expect(chains.of[1]).toBeGreaterThan(10);
   });
 });
