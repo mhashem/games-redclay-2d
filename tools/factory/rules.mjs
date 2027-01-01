@@ -26,7 +26,7 @@ export function held(issue, now, minutes) {
 
 /** How often somebody took this issue since it last got any further: a commit, a pull request, a repair, a verdict, a merge. Whether those runs died or gave it back makes no difference. */
 export function tries(issue, pr) {
-  const since = Math.max(pr?.at ?? 0, ...[...marks(issue.comments), ...marks(pr?.comments ?? [])].filter(x => !['claim', 'free'].includes(x.what)).map(x => x.at));
+  const since = Math.max(pr?.at ?? 0, issue.since ?? 0, ...[...marks(issue.comments), ...marks(pr?.comments ?? [])].filter(x => !['claim', 'free'].includes(x.what)).map(x => x.at));
   return marks(issue.comments).filter(x => x.what === 'claim' && x.at > since).length;
 }
 
@@ -41,15 +41,16 @@ export function need(pr, cfg, now) {
   if (no.length) return { do: 'give-up', why: `it changes files that only the owner may change: ${no.join(', ')}` };
   if (pr.unsure) return { do: 'wait', why: 'GitHub is still working out whether it fits on the branch' };
   if (pr.conflict) return mend(`it no longer fits on the branch: merge origin/${cfg.branch} into it and resolve the conflict`);
+  // Once per commit the failed checks get a second chance: a test phone that dies says nothing about the change
+  const again = m.findLast(x => x.what === 'rerun' && x.sha === pr.sha);
   if (pr.ci === 'red') {
-    // Once per commit the failed checks get a second chance: a test phone that dies says nothing about the change
-    const again = m.findLast(x => x.what === 'rerun' && x.sha === pr.sha);
+    if (pr.running) return { do: 'wait', why: 'a check is red, and others are still running' };
     if (!again) return { do: 'rerun', why: 'a check is red, perhaps by chance' };
     return now - again.at < 5 * 60e3 ? { do: 'wait', why: 'the failed checks are starting again' } : mend('a check is red, twice');
   }
   if (verdict === 'fail') return mend('a judge said no');
   if (pr.behind) return { do: 'update', why: 'the branch has moved on' };
-  if (pr.ci === 'waiting') return now - pr.at > cfg.checksMinutes * 60e3 ? mend('the checks never ended') : { do: 'wait', why: 'the checks are still running' };
+  if (pr.ci === 'waiting') return now - Math.max(pr.at, again?.at ?? 0) > cfg.checksMinutes * 60e3 ? mend('the checks never ended') : { do: 'wait', why: 'the checks are still running' };
   return verdict === 'pass' ? { do: 'merge', why: 'every check is green and every judge said yes' } : { do: 'judge', why: 'the checks are green' };
 }
 

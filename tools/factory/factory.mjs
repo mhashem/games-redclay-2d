@@ -27,9 +27,9 @@ const say = (n, body) => api(`issues/${n}/comments`, { body });
 function pull(number) {
   // After every merge GitHub works out anew what still fits, and says "null" until it knows
   let p = api(`pulls/${number}`); for (let i = 0; i < 6 && p.mergeable === null; i++) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000); p = api(`pulls/${number}`); }
-  const sha = p.head.sha;
+  const sha = p.head.sha, runs = list(`commits/${sha}/check-runs`, x => x.check_runs);
   return { number, sha, issue: Number(p.head.ref.match(/^factory\/(\d+)$/)?.[1]), title: p.title, comments: comments(number), files: list(`pulls/${number}/files`).flatMap(f => [f.filename, f.previous_filename].filter(Boolean)),
-    ci: ci(list(`commits/${sha}/check-runs`, x => x.check_runs), cfg.ci), behind: api(`compare/${cfg.branch}...${sha}`).behind_by > 0, unsure: p.mergeable === null, conflict: p.mergeable === false, at: Math.max(Date.parse(p.created_at), Date.parse(api(`commits/${sha}`).commit.committer.date)) };
+    ci: ci(runs, cfg.ci), running: runs.some(r => r.status !== 'completed'), behind: api(`compare/${cfg.branch}...${sha}`).behind_by > 0, unsure: p.mergeable === null, conflict: p.mergeable === false, at: Math.max(Date.parse(p.created_at), Date.parse(api(`commits/${sha}`).commit.committer.date)) };
 }
 // What the factory has merged, newest first
 const built = prs => prs.filter(p => p.merged_at && /^factory\/\d+$/.test(p.head.ref)).sort((x, y) => Date.parse(y.merged_at) - Date.parse(x.merged_at));
@@ -38,7 +38,9 @@ function look() {
   const prs = list(`pulls?state=open&base=${cfg.branch}`).filter(p => /^factory\/\d+$/.test(p.head.ref) && p.head.repo?.full_name === repo).map(p => pull(p.number));
   // A merge counts because GitHub shows it, also when the owner did it by hand or the run died before it wrote that down
   const past = list(`pulls?state=all&base=${cfg.branch}`).filter(p => p.head.repo?.full_name === repo), done = new Set(built(past).map(p => Number(p.head.ref.slice(8))));
-  const issues = raw.map(i => ({ number: i.number, merged: done.has(i.number), title: i.title, labels: i.labels.map(l => l.name), trusted: trusted(i.user), blocked: ready(i) && (i.issue_dependencies_summary ? i.issue_dependencies_summary.blocked_by > 0 : api(`issues/${i.number}/dependencies/blocked_by`).some(b => b.state === 'open')), comments: i.comments ? comments(i.number) : [] }));
+  // Closing a pull request, merged or not, ends one chapter of the issue: earlier runs no longer count against it
+  const closed = n => Math.max(0, ...past.filter(p => p.closed_at && p.head.ref === `factory/${n}`).map(p => Date.parse(p.closed_at)));
+  const issues = raw.map(i => ({ number: i.number, merged: done.has(i.number), since: closed(i.number), title: i.title, labels: i.labels.map(l => l.name), trusted: trusted(i.user), blocked: ready(i) && (i.issue_dependencies_summary ? i.issue_dependencies_summary.blocked_by > 0 : api(`issues/${i.number}/dependencies/blocked_by`).some(b => b.state === 'open')), comments: i.comments ? comments(i.number) : [] }));
   return { issues, prs, now: Date.now(), merges: unseen(built(past).slice(0, cfg.retroAfter).map(p => ({ comments: comments(p.number) }))), retroOpen: past.some(p => p.state === 'open' && p.head.ref.startsWith('factory-retro')) };
 }
 

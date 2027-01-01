@@ -53,9 +53,10 @@ describe('the factory brakes', () => {
     expect(step([issue(1, 'ready P1', { merged: true, comments: [D, F, D, F, D, F] })]).do, 'nobody manages to close it').toBe('give-up');
   });
   test('the owner merges by hand, or a run dies right after the merge: the issue is not built again', () => expect(step([issue(1, 'ready P1', { merged: true })]).do).toBe('close'));
+  test('a closed pull request ends a chapter: the runs before it no longer count against the issue', () => { const D = mark('claim', 200), F = mark('free', 190), old = [D, F, D, F, D, F]; expect(step([issue(1, 'ready P1', { merged: true, since: NOW - 100 * MIN, comments: old })]).do).toBe('close'); expect(step([issue(1, 'ready P1', { since: NOW - 100 * MIN, comments: old })]).do, 'the owner starts it afresh').toBe('build'); });
   test('a red check gets one more chance for the same commit, then it is repaired', () => {
     const red = (...m: object[]) => need(pr(1, 1, { ci: 'red', comments: m }), cfg).do, again = (ago: number, sha = 'abcdef1') => ({ body: `x\n<!-- factory rerun ${sha} -->`, at: NOW - ago * MIN });
-    expect(red()).toBe('rerun'); expect(red(again(1))).toBe('wait'); expect(red(again(20))).toBe('repair'); expect(red(again(20, '1234567'))).toBe('rerun');
+    expect(red()).toBe('rerun'); expect(need(pr(1, 1, { ci: 'red', running: true }), cfg).do, 'others still run').toBe('wait'); expect(need(pr(1, 1, { ci: 'waiting', at: NOW - 600 * MIN, comments: [again(6)] }), cfg).do, 'an old commit, checked anew').toBe('wait'); expect(red(again(1))).toBe('wait'); expect(red(again(20))).toBe('repair'); expect(red(again(20, '1234567'))).toBe('rerun');
   });
   test('checks that never end count as red', () => { expect(need(pr(1, 1, { ci: 'waiting', at: NOW - 10 * MIN }), cfg).do).toBe('wait'); expect(need(pr(1, 1, { ci: 'waiting', at: NOW - (cfg.checksMinutes + 1) * MIN }), cfg).do).toBe('repair'); });
   test('the owner sends a stuck one back: it gets its repairs anew, and an old yes no longer counts', () => { const R = mark('repair'); expect(need(pr(1, 1, { conflict: true, comments: [R, R, mark('stuck')] }), cfg).do).toBe('repair'); expect(need(pr(1, 1, { comments: [PASS, mark('stuck')] }), cfg).do).toBe('judge'); });
