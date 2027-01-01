@@ -1,0 +1,45 @@
+name: Factory (OFF)
+# OFF. It has no clock, and the job refuses to run until the variable FACTORY_ON is "yes". docs/FACTORY.md says how to switch it on, under "Way 2".
+# One step of the factory each time: build, judge, repair, update or merge. It never waits for the checks; the next time sees how they ended.
+on:
+  # schedule:
+  #   - cron: '7,37 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  checks: read
+  actions: read
+  id-token: write # for the Claude app's own token, so that its pushes start the checks
+concurrency:
+  group: factory
+  cancel-in-progress: false
+jobs:
+  step:
+    name: One step
+    if: vars.FACTORY_ON == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55 # the app's token lives for an hour
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      # Ask the script first: most of the time there is nothing to do, and that costs no Claude at all
+      - name: What is next?
+        id: next
+        run: |
+          git ls-remote --exit-code origin refs/heads/next > /dev/null || git push origin HEAD:refs/heads/next
+          step=$(node tools/factory/factory.mjs next); echo "$step"
+          case "$step" in *'"do":"wait"'*|*'"do":"idle"'*|*'"do":"stop"'*) ;; *) echo 'work=yes' >> "$GITHUB_OUTPUT" ;; esac
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.next.outputs.work
+        run: npm ci && npx playwright install --with-deps chromium
+      - if: steps.next.outputs.work
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: '/factory one step'
+          claude_args: '--max-turns 300 --allowedTools "Bash,Read,Write,Edit,Glob,Grep,Task,Agent,Skill"'

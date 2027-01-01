@@ -1,0 +1,21 @@
+{
+  "branch": "next",
+  "atOnce": 2,
+  "repairs": 2,
+  "stuck": 2,
+  "claimMinutes": 90,
+  "ci": [
+    "Rules, types and physics",
+    "The physics in Rust, line by line",
+    "Every line runs in a test",
+    "The Android app",
+    "Play in a browser (phone-upright)",
+    "Play in a browser (phone)",
+    "Play in a browser (in-app-phone)",
+    "Play in a browser (small-phone)",
+    "Play in a browser (tablet)",
+    "Play in a browser (laptop)",
+    "Play in a browser (desktop)"
+  ],
+  "ownerOnly": [".github/", ".claude/", "tools/factory/", "AGENTS.md", "CLAUDE.md", "docs/FACTORY.md", "docs/ISSUES.md", "docs/DEPLOY.md"]
+}
