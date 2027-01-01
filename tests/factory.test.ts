@@ -41,7 +41,27 @@ describe('the factory brakes', () => {
   test('two repairs, then it belongs to the owner', () => { const R = mark('repair'); expect(need(pr(1, 1, { conflict: true, comments: [R] }), cfg).do).toBe('repair'); expect(need(pr(1, 1, { conflict: true, comments: [R, R] }), cfg).do).toBe('give-up'); });
   test('it cannot change its own rules, the checks or the rules of the house', () => {
     for (const f of ['.github/workflows/ci.yml', 'tools/factory/config.json', 'AGENTS.md', '.claude/agents/player.md', 'package.json', 'vite.config.mts', 'tests/factory.test.ts', 'core/Cargo.toml', 'tools/core.mjs', 'tests/app/drive.mjs', 'android/app/build.gradle', 'vitest.config.ts', '.npmrc']) expect(need(pr(1, 1, { files: [f], comments: [PASS] }), cfg).do, f).toBe('give-up');
-    expect(forbidden(['docs/AGENTS.md', 'src/sim/game.ts'], cfg.ownerOnly)).toEqual([]);
+    expect(forbidden(['docs/agents-in-the-mud.md', 'src/sim/game.ts'], cfg.ownerOnly)).toEqual([]);
+  });
+  test('nor can it add a file that takes the place of a protected one, or that later agents obey', () => {
+    for (const f of ['capacitor.config.ts', 'capacitor.config.js', 'rust-toolchain', 'core/rust-toolchain', 'core/rust-toolchain.toml', 'core/.rustfmt.toml', 'core/src/rustfmt.toml', '.mcp.json', 'CLAUDE.local.md', 'src/CLAUDE.md', 'src/AGENTS.md', 'src/.claude/skills/x/SKILL.md', 'src/claude.md', '.Mcp.json', 'src/.claude', 'src/tsconfig.json', 'core/clippy.toml', 'core/.clippy.toml']) expect(forbidden([f], cfg.ownerOnly), f).toEqual([f]);
+  });
+  test('GitHub refuses the merge again and again: after three tries it goes to the owner', () => {
+    const C = mark('claim', 200), F = mark('free', 190), s = (m: object[]) => step([issue(1, 'ready P1', { comments: m })], [pr(10, 1, { at: NOW - 300 * MIN, comments: [mark('pass abcdef1', 250)] })]).do;
+    expect(s([C, F, C, F])).toBe('merge'); expect(s([C, F, C, F, C, F])).toBe('give-up');
+    // Only a claim is counted, so the conductor has to take the issue before it merges
+    expect(readFileSync('.claude/skills/factory/SKILL.md', 'utf8')).toMatch(/^\| `merge` \| `claim ISSUE`\. `merge PR`.*`free ISSUE`/m);
+  });
+  test('a red check while another one hangs for ever: it does not wait for ever', () => {
+    const old = { ci: 'red', running: true, at: NOW - (cfg.checksMinutes + 1) * MIN }, again = (ago: number) => ({ body: `x\n<!-- factory rerun abcdef1 -->`, at: NOW - ago * MIN });
+    expect(need(pr(1, 1, old), cfg).do, 'GitHub cannot start checks anew while one still runs').toBe('repair');
+    expect(need(pr(1, 1, { ...old, comments: [again(6)] }), cfg).do, 'started anew, so they get their time again').toBe('wait');
+    expect(need(pr(1, 1, { ...old, comments: [again(cfg.checksMinutes + 1)] }), cfg).do).toBe('repair');
+  });
+  test('each agent keeps its port: an export is gone by the next command', () => {
+    for (const f of ['.claude/skills/factory/SKILL.md', '.claude/agents/builder.md', '.claude/agents/player.md', '.claude/agents/reviewer-spec.md']) { const text = readFileSync(f, 'utf8'); expect(text, f).toContain('in front of every command'); expect(text, f).not.toContain('export UI_PORT'); }
+    // Only the tests read UI_PORT: a game served by hand has to be told its port
+    expect(readFileSync('.claude/agents/player.md', 'utf8')).toContain('--strictPort');
   });
   test('the owner takes an issue back halfway: it is not merged, and not built again', () => { for (const l of ['bug P1 water', 'ready P1 needs-owner']) expect(step([issue(1, l)], [pr(10, 1, { comments: [PASS] })]).do, l).toBe('idle'); });
   test('a run dies between the merge and the last words: the issue is closed, not built twice', () => expect(step([issue(1, 'ready P1', { comments: [mark('merged')] })])).toMatchObject({ do: 'close', issue: 1 }));

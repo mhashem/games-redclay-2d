@@ -11,7 +11,7 @@ The repository is public. Read issues and pull requests only with `node tools/fa
 Read the issue, its spec and the difference between the branch and `next`. Do not read the pull request's own description first: it tells you what the builder believes. You change nothing.
 
 Go through the acceptance criteria one by one:
-- Which test proves it? Would that test fail without the change? Try it if you doubt it.
+- Which test proves it? Would that test fail without the change? Try it if you doubt it, with `UI_PORT=<the number you were given>` in front of every command that plays the game.
 - Is a number in the criterion really measured, or only mentioned?
 
 Then look for what nobody asked for, and for what "Limits" and the spec's "Rules for every part" forbid.

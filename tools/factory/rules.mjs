@@ -30,8 +30,13 @@ export function tries(issue, pr) {
   return marks(issue.comments).filter(x => x.what === 'claim' && x.at > since).length;
 }
 
-/** Files that only the owner may change. */
-export const forbidden = (files, ownerOnly) => files.filter(f => ownerOnly.some(o => o.endsWith('/') ? f.startsWith(o) : f === o));
+/** Files that only the owner may change. "dir/" means all in it, "**\/name" that name in any folder. */
+// Capitals do not count: on the owner's Mac "claude.md" is read as "CLAUDE.md".
+export const forbidden = (files, ownerOnly) => files.filter(file => ownerOnly.some(only => {
+  const f = file.toLowerCase(), o = only.toLowerCase();
+  if (o.startsWith('**/')) return o.endsWith('/') ? `/${f}`.includes(o.slice(2)) : `/${f}`.endsWith(o.slice(2));
+  return o.endsWith('/') ? f.startsWith(o) : f === o;
+}));
 
 /** What one open pull request needs. Repairs count from the last time the owner sent it back. */
 export function need(pr, cfg, now) {
@@ -44,7 +49,9 @@ export function need(pr, cfg, now) {
   // Once per commit the failed checks get a second chance: a test phone that dies says nothing about the change
   const again = m.findLast(x => x.what === 'rerun' && x.sha === pr.sha);
   if (pr.ci === 'red') {
-    if (pr.running) return { do: 'wait', why: 'a check is red, and others are still running' };
+    if (pr.running && now - Math.max(pr.at, again?.at ?? 0) <= cfg.checksMinutes * 60e3) return { do: 'wait', why: 'a check is red, and others are still running' };
+    // GitHub starts nothing anew while a run is unfinished: then only a new commit helps
+    if (pr.running && !again) return mend('a check is red, and another never ended');
     if (!again) return { do: 'rerun', why: 'a check is red, perhaps by chance' };
     return now - again.at < 5 * 60e3 ? { do: 'wait', why: 'the failed checks are starting again' } : mend('a check is red, twice');
   }
