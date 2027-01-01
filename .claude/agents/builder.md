@@ -14,10 +14,10 @@ The repository is public. Read issues and pull requests only with `node tools/fa
 2. **Confirm.** Follow "How to see it" on the current code. If the problem is gone, or the cause is another one, stop and report that. Do not build.
 3. **Test first.** Work by the skill `tdd`, one acceptance criterion at a time: a test written as a user story, seen to fail for the right reason, then the code for it, then the next. For a bug, or when the cause is not plain from the issue, follow `diagnosing-bugs` before that.
 4. **Build** the smallest change that makes each test pass. Stay inside the issue. Something else you notice goes into your report, not into the code.
-5. Run what `AGENTS.md` asks for before a pull request. For a change to the picture or the controls, look at the pictures yourself.
+5. Set `UI_PORT` to the number you were given, so that you test your own copy of the game. Run what `AGENTS.md` asks for before a pull request. For a change to the picture or the controls, look at the pictures yourself.
 6. Commit in small steps and push the branch. Never push anywhere else.
 
-Should the full text of one of the skills not be in front of you, read `.claude/skills/<name>/SKILL.md` before you start. They sometimes tell you to ask the user. Nobody is there: the acceptance criteria are what was agreed, and you choose the rest yourself and say so in your report. Where `AGENTS.md` and a skill disagree, `AGENTS.md` wins.
+Should the full text of one of the skills not be in front of you, read `.claude/skills/<name>/SKILL.md` before you start. They sometimes tell you to ask the user. Nobody is there: the acceptance criteria are what was agreed, and you choose the rest yourself and say so in your report. Where `AGENTS.md` and a skill disagree, `AGENTS.md` wins. `tdd` leaves tidying up to a review, but the reviewers here change nothing: once all is green, tidy your own change before you push.
 
 **In a repair** you get a log or a report. Follow `diagnosing-bugs` and find the cause before you change anything. Fix that, and nothing more. If a check failed by chance, prove it: run it again here at least five times, then push an empty commit and say so.
 

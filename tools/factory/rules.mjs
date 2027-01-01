@@ -2,11 +2,12 @@
 // docs/FACTORY.md explains them, tests/factory.test.ts holds them.
 
 const named = (x, l) => x.labels.includes(l), rank = x => ['P1', 'P2', 'P3'].findIndex(p => named(x, p));
-const STATE = new Set(['bug', 'enhancement', 'ready', 'needs-owner', 'spec', 'stuck', 'P1', 'P2', 'P3']);
-const areas = x => x.labels.filter(l => !STATE.has(l));
+// Only these say which part of the game an issue touches. Any other label says nothing about that, and then the issue runs alone: a new area has to be added here.
+const AREAS = new Set(['vehicles', 'physics', 'surfaces', 'water', 'snow', 'controls', 'art', 'sound', 'rules', 'accessibility']);
+const areas = x => x.labels.filter(l => AREAS.has(l));
 
 /** Marks the factory leaves in comments, oldest first. Only the last line of a comment counts, so that a mark somebody quotes means nothing. Only comments of trusted writers are handed in. */
-export const marks = comments => comments.flatMap(c => { const m = c.body.match(/(?:^|\n)<!-- factory (claim|free|merged|stuck|repair|pass|fail)(?: ([0-9a-f]{7,40}))? -->\s*$/); return m ? [{ what: m[1], sha: m[2] ?? '', at: c.at }] : []; });
+export const marks = comments => comments.flatMap(c => { const m = c.body.match(/(?:^|\n)<!-- factory (claim|free|merged|stuck|repair|retro|pass|fail)(?: ([0-9a-f]{7,40}))? -->\s*$/); return m ? [{ what: m[1], sha: m[2] ?? '', at: c.at }] : []; });
 
 /** One word for all required checks of a commit: green, red or waiting. A check that ran twice counts as it ended last. */
 export function ci(runs, required) {
@@ -35,6 +36,7 @@ export function need(pr, cfg, now) {
   const mend = why => repairs < cfg.repairs ? { do: 'repair', why } : { do: 'give-up', why: `${why}, after ${repairs} repairs` };
   const no = forbidden(pr.files, cfg.ownerOnly);
   if (no.length) return { do: 'give-up', why: `it changes files that only the owner may change: ${no.join(', ')}` };
+  if (pr.unsure) return { do: 'wait', why: 'GitHub is still working out whether it fits on the branch' };
   if (pr.conflict) return mend(`it no longer fits on the branch: merge origin/${cfg.branch} into it and resolve the conflict`);
   if (pr.ci === 'red') return mend('a check is red');
   if (verdict === 'fail') return mend('a judge said no');
@@ -54,6 +56,9 @@ export function halt(issues, cfg) {
 
 const ORDER = ['close', 'merge', 'give-up', 'repair', 'update', 'judge'], merged = i => marks(i.comments).some(x => x.what === 'merged');
 
+/** How many merges nobody has looked back on yet. A retro leaves its mark on the newest merge, before it starts: one that changes nothing, or dies, is not asked for again. Newest first. */
+export const unseen = merged => { const i = merged.findIndex(p => marks(p.comments).some(x => x.what === 'retro')); return i < 0 ? merged.length : i; };
+
 /** The next step. Finishing comes before starting. */
 export function next({ issues, prs, now, merges = 0, retroOpen = false }, cfg) {
   const why = halt(issues, cfg); if (why) return { do: 'stop', why };
@@ -69,8 +74,8 @@ export function next({ issues, prs, now, merges = 0, retroOpen = false }, cfg) {
   const begun = new Set(mine.map(p => p.issue)), work = [...mine.map(p => at.get(p.issue)), ...issues.filter(i => !begun.has(i.number) && busy(i))];
   const free = issues.filter(i => allowed(i) && !merged(i) && !i.blocked && rank(i) >= 0 && !prs.some(p => p.issue === i.number) && !busy(i)).sort((a, b) => rank(a) - rank(b) || a.number - b.number);
   if (work.length < cfg.atOnce) {
-    // Two at once only where they do not touch the same part of the game
-    const taken = new Set(work.flatMap(areas)), i = free.find(x => !areas(x).some(a => taken.has(a)));
+    // Two at once only where they do not touch the same part of the game. Where nobody said which part that is, it runs alone.
+    const taken = new Set(work.flatMap(areas)), dark = i => !areas(i).length, i = free.find(x => !work.length || (!dark(x) && !work.some(dark) && !areas(x).some(a => taken.has(a))));
     if (i) return { do: 'build', issue: i.number, why: `${i.title} (${i.labels.find(l => /^P\d$/.test(l))})` };
   }
   if (work.length) return { do: 'wait', why: `${work.map(i => `#${i.number}`).join(', ')} under way` };

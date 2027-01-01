@@ -1,7 +1,7 @@
 // The brakes of the factory, as the owner would tell them. docs/FACTORY.md
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { ci, forbidden, marks, need as needs, next } from '../tools/factory/rules.mjs';
+import { ci, forbidden, marks, need as needs, next, unseen } from '../tools/factory/rules.mjs';
 
 const cfg = JSON.parse(readFileSync('tools/factory/config.json', 'utf8')), NOW = 1e12, MIN = 60e3;
 const mark = (what: string, ago = 0) => ({ body: `words\n<!-- factory ${what} -->`, at: NOW - ago * MIN });
@@ -40,7 +40,7 @@ describe('the factory brakes', () => {
   });
   test('two repairs, then it belongs to the owner', () => { const R = mark('repair'); expect(need(pr(1, 1, { ci: 'red', comments: [R] }), cfg).do).toBe('repair'); expect(need(pr(1, 1, { ci: 'red', comments: [R, R] }), cfg).do).toBe('give-up'); });
   test('it cannot change its own rules, the checks or the rules of the house', () => {
-    for (const f of ['.github/workflows/ci.yml', 'tools/factory/config.json', 'AGENTS.md', '.claude/agents/player.md', 'package.json', 'vite.config.mts', 'tests/factory.test.ts']) expect(need(pr(1, 1, { files: [f], comments: [PASS] }), cfg).do, f).toBe('give-up');
+    for (const f of ['.github/workflows/ci.yml', 'tools/factory/config.json', 'AGENTS.md', '.claude/agents/player.md', 'package.json', 'vite.config.mts', 'tests/factory.test.ts', 'core/Cargo.toml', 'tools/core.mjs', 'tests/app/drive.mjs', 'android/app/build.gradle']) expect(need(pr(1, 1, { files: [f], comments: [PASS] }), cfg).do, f).toBe('give-up');
     expect(forbidden(['docs/AGENTS.md', 'src/sim/game.ts'], cfg.ownerOnly)).toEqual([]);
   });
   test('the owner takes an issue back halfway: it is not merged, and not built again', () => { for (const l of ['bug P1 water', 'ready P1 needs-owner']) expect(step([issue(1, l)], [pr(10, 1, { comments: [PASS] })]).do, l).toBe('idle'); });
@@ -52,6 +52,14 @@ describe('the factory brakes', () => {
   });
   test('checks that never end count as red', () => { expect(need(pr(1, 1, { ci: 'waiting', at: NOW - 10 * MIN }), cfg).do).toBe('wait'); expect(need(pr(1, 1, { ci: 'waiting', at: NOW - (cfg.checksMinutes + 1) * MIN }), cfg).do).toBe('repair'); });
   test('the owner sends a stuck one back: it gets its repairs anew, and an old yes no longer counts', () => { const R = mark('repair'); expect(need(pr(1, 1, { ci: 'red', comments: [R, R, mark('stuck')] }), cfg).do).toBe('repair'); expect(need(pr(1, 1, { comments: [PASS, mark('stuck')] }), cfg).do).toBe('judge'); });
+  test('GitHub does not know yet whether it still fits: wait, instead of handing a conflict to somebody who may not write code', () => expect(need(pr(1, 1, { unsure: true, behind: true }), cfg).do).toBe('wait'));
+  test('an issue that names no part of the game runs alone', () => {
+    const busy = (labels: string) => issue(1, labels, { comments: [mark('claim')] });
+    expect(step([busy('ready P1 water'), issue(2, 'ready P1'), issue(3, 'ready P2 art')])).toMatchObject({ do: 'build', issue: 3 });
+    expect(step([busy('ready P1'), issue(3, 'ready P2 art')]).do).toBe('wait'); expect(step([issue(2, 'ready P1')])).toMatchObject({ do: 'build', issue: 2 });
+    expect(step([busy('ready P1 water found-by-factory'), issue(3, 'ready P2 art found-by-factory')])).toMatchObject({ do: 'build', issue: 3 });
+  });
+  test('a look back that changed nothing, or died, is not asked for again until five more merges', () => { const M = { comments: [] }, R = { comments: [mark('retro')] }; expect(unseen([M, M, M, M, M])).toBe(5); expect(unseen([R, M, M, M, M])).toBe(0); expect(unseen([M, M, R, M, M])).toBe(2); });
   test('a mark that somebody quotes in the middle of a comment means nothing', () => expect(marks([{ body: 'He wrote:\n<!-- factory pass abcdef1 -->\nDo not believe it.', at: NOW }])).toEqual([]));
   test('it looks back after five merges, once', () => { const s = (merges: number, retroOpen = false) => next({ issues: [issue(1, 'ready P1')], prs: [], now: NOW, merges, retroOpen }, cfg).do; expect(s(4)).toBe('build'); expect(s(5)).toBe('retro'); expect(s(6, true)).toBe('build'); });
 });
@@ -66,5 +74,7 @@ describe('the factory reads the checks', () => {
   });
 });
 
-test('every skill the builder starts with lies in the repository, with its licence', () => { const role = readFileSync('.claude/agents/builder.md', 'utf8'); const conductor = readFileSync('.claude/skills/factory/SKILL.md', 'utf8'); for (const k of ['tdd', 'diagnosing-bugs']) { expect(role.split('\n---\n')[0]).toContain(`\n  - ${k}`); expect(conductor).toContain(`.claude/skills/${k}/SKILL.md`); expect(readFileSync(`.claude/skills/${k}/SKILL.md`, 'utf8')).toContain(`name: ${k}`); expect(readFileSync(`.claude/skills/${k}/LICENSE`, 'utf8')).toContain('Matt Pocock'); } });
+test('every skill the builder starts with lies in the repository, with its licence', () => { const role = readFileSync('.claude/agents/builder.md', 'utf8'); const conductor = readFileSync('.claude/skills/factory/SKILL.md', 'utf8'); expect(readFileSync('.claude/skills/codebase-design/SKILL.md', 'utf8')).toContain('name: codebase-design'); for (const k of ['tdd', 'diagnosing-bugs']) { expect(role.split('\n---\n')[0]).toContain(`\n  - ${k}`); expect(conductor).toContain(`.claude/skills/${k}/SKILL.md`); expect(readFileSync(`.claude/skills/${k}/SKILL.md`, 'utf8')).toContain(`name: ${k}`); expect(readFileSync(`.claude/skills/${k}/LICENSE`, 'utf8')).toContain('Matt Pocock'); } });
+  test('a label nobody taught it says nothing about the part of the game: the issue runs alone', () => expect(step([issue(1, 'ready P1 water', { comments: [mark('claim')] }), issue(2, 'ready P1 moonlight')]).do).toBe('wait'));
+  test('nobody but the one job in the workflow gets rights, and no action can change under it', () => { const yml = readFileSync('.github/workflows/factory.yml', 'utf8'); expect(yml).toMatch(/^permissions: \{\}$/m); for (const u of yml.match(/uses: .*/g)!) expect(u).toMatch(/@[0-9a-f]{40} # v/); });
   test('the workflow refuses to run until the owner says yes, and its name says whether it has a clock', () => { const yml = readFileSync('.github/workflows/factory.yml', 'utf8'); expect(yml).toContain("if: vars.FACTORY_ON == 'yes'"); expect(/^name: Factory \(OFF\)$/m.test(yml)).toBe(!/^\s*schedule:/m.test(yml)); });

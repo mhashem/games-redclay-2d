@@ -38,6 +38,22 @@
     "tsconfig.json",
     "rust-toolchain.toml",
     "tools/check.mjs",
-    "tools/lines.mjs"
+    "tools/lines.mjs",
+    "capacitor.config.json",
+    "tools/core.mjs",
+    "tests/app/",
+    "core/Cargo.toml",
+    "core/Cargo.lock",
+    "core/rustfmt.toml",
+    "android/build.gradle",
+    "android/settings.gradle",
+    "android/capacitor.settings.gradle",
+    "android/variables.gradle",
+    "android/gradle.properties",
+    "android/gradlew",
+    "android/gradlew.bat",
+    "android/gradle/",
+    "android/app/build.gradle",
+    "android/app/capacitor.build.gradle"
   ]
 }

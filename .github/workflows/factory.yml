@@ -5,13 +5,7 @@ on:
   # schedule:
   #   - cron: '7,37 * * * *'
   workflow_dispatch:
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
-  checks: read
-  actions: read
-  id-token: write # for the Claude app's own token, so that its pushes start the checks
+permissions: {}
 concurrency:
   group: factory
   cancel-in-progress: false
@@ -19,26 +13,34 @@ jobs:
   step:
     name: One step
     if: vars.FACTORY_ON == 'yes'
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      checks: read
+      actions: read
+      id-token: write # for the Claude app's own token, so that its pushes start the checks
     runs-on: ubuntu-latest
     timeout-minutes: 55 # the app's token lives for an hour
     steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v7
+      # Each action is pinned to one commit: a name like v1 can be pointed at other code later, and this job holds a token
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm }
       # Ask the script first: most of the time there is nothing to do, and that costs no Claude at all
       - name: What is next?
         id: next
         run: |
-          git ls-remote --exit-code origin refs/heads/next > /dev/null || git push origin HEAD:refs/heads/next
+          git ls-remote --exit-code origin refs/heads/next > /dev/null || gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/next -f sha="$GITHUB_SHA"
           step=$(node tools/factory/factory.mjs next); echo "$step"
-          case "$step" in *'"do":"wait"'*|*'"do":"idle"'*|*'"do":"stop"'*) ;; *) echo 'work=yes' >> "$GITHUB_OUTPUT" ;; esac
+          case "$(jq -r .do <<< "$step")" in wait|idle|stop) ;; *) echo 'work=yes' >> "$GITHUB_OUTPUT" ;; esac
         env:
           GH_TOKEN: ${{ github.token }}
       - if: steps.next.outputs.work
         run: npm ci && npx playwright install --with-deps chromium
       - if: steps.next.outputs.work
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: '/factory one step'
