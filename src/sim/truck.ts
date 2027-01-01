@@ -22,7 +22,7 @@ export interface Input {
   /** Crawl control: 0 off, 1 to 3. */
   crawl?: number;
 }
-export type TruckEvent = { type: 'up' | 'down' | 'range' | 'refuse' } | { type: 'hit' | 'land' | 'splash'; v: number } | { type: 'break'; axle: number; why: 'blow' | 'twist' };
+export type TruckEvent = { type: 'up' | 'down' | 'range' | 'refuse' | 'rolled' } | { type: 'hit' | 'land' | 'splash'; v: number } | { type: 'break'; axle: number; why: 'blow' | 'twist' };
 
 export interface Wheel {
   om: number; spin: number; z: number; load: number; slip: number; on: boolean;
@@ -129,5 +129,5 @@ export class Truck {
 const RANGE = FRAME.indexOf('range'), NEXT = FRAME.indexOf('next_range');
 numbers(Truck, FRAME, ['low', 'blip', 'manual', 'centreLock', 'barOpen', 'wear', 'planar']);
 
-const KINDS = ['up', 'down', 'range', 'refuse', 'splash', 'hit', 'land', 'break'] as const;
+const KINDS = ['up', 'down', 'range', 'refuse', 'splash', 'hit', 'land', 'break', 'rolled'] as const;
 function event(kind: number, a: number, b: number): TruckEvent { const type = KINDS[kind]; return type === 'break' ? { type, axle: a, why: b ? 'blow' : 'twist' } : type === 'hit' || type === 'land' || type === 'splash' ? { type, v: a } : { type }; }

@@ -9,7 +9,7 @@ export type { CourseName };
 export type Phase = 'count' | 'drive' | 'done';
 export interface Pedals { gas: number; brake: number; hand: boolean }
 export interface Best { time: number; stars: number; tows: number; medal: number; splits: number[] }
-export type GameEvent = TruckEvent | { type: 'count'; left: number } | { type: 'go' } | { type: 'cleared'; name: string; cost: number } | { type: 'checkpoint'; gap: number | null } | { type: 'done' } | { type: 'towed'; tip: string } | { type: 'say'; text: string; bad?: boolean };
+export type GameEvent = TruckEvent | { type: 'count'; left: number } | { type: 'go' } | { type: 'cleared'; name: string; cost: number } | { type: 'checkpoint'; gap: number | null } | { type: 'done' } | { type: 'towed'; tip: string } | { type: 'righted'; cost: number } | { type: 'say'; text: string; bad?: boolean };
 
 export const NAMES: Record<string, [string, string]> = {
   climb: ['Loose climb', 'Steady gas, do not let the tyres dig'], ruts: ['Deep ruts', 'Crawl through, one axle at a time'], logs: ['Fallen trunks', 'One axle at a time'],
@@ -25,6 +25,10 @@ const MOMENTUM = new Set(['climb', 'bog', 'dune', 'sand', 'drift', 'slab', 'drop
 /** Seconds of pedal without getting a metre further, for a truck that rolls to and fro in a hole. */
 export const BARREN = 12;
 export const STUCK_AFTER = 2.2, STUCK_BELOW = 0.12, PULL_BACK = 9;
+/** A rollover in the race: seconds until the run is stopped, and seconds it costs. */
+export const ROLL_STOP = 1, ROLL_COST = 5;
+/** Seconds on all four wheels after which a truck stands well. */
+const STANDS = 0.5;
 /** What the sign says to a vehicle that has not got the range it asks for. */
 const WITHOUT: Record<string, string> = { drop: 'Brake gently all the way down', slab: 'First gear, steady gas' };
 const RANK: Record<Range, number> = { '2H': 0, '4H': 1, '4L': 2 };
@@ -37,12 +41,16 @@ export class Game {
   /** Obstacles or checkpoints behind the player, and what each obstacle cost the weaker axle. */
   passed = 0; costs: number[] = []; splits: number[] = [];
   stars = 0; medal = 0;
+  /** How often the truck ended up on its roof. */
+  rolls = 0;
   // The driver's switches
   locks = 0; crawl = 0; manual = false;
   events: GameEvent[] = [];
   private before = [1, 1]; private moving = 0; private anchor = -99; private idle = 0; private readonly psiSteps: number[];
   /** Furthest place reached, and seconds of pedal since the truck last got a metre further. */
   private furthest = -99; private barren = 0; private spinning = 0;
+  /** In the race: seconds left until a truck that rolled over is stopped, how long it has stood on its wheels, and where it last stood well. */
+  private over = 0; private stood = 0; private stand: number;
   /** Which obstacle the last winch was for, the advice given there already, and what snapped the axle last. */
   private towedAt = -1; private told: string[] = []; private snap: '' | 'blow' | 'twist' = '';
 
@@ -51,7 +59,7 @@ export class Game {
     this.loose = new Loose(this.ground); this.truck = new Truck(sp, this.ground, this.ground.course.START); this.truck.planar = true;
     this.truck.loose = this.loose; this.truck.wear = course !== 'race'; this.loose.wake(this.truck.s);
     this.phase = course === 'race' ? 'count' : 'drive';
-    const T = sp.tyre; this.psiSteps = [T.road, Math.round((T.road + T.trail) / 2), T.trail, T.floor];
+    this.stand = this.truck.s; const T = sp.tyre; this.psiSteps = [T.road, Math.round((T.road + T.trail) / 2), T.trail, T.floor];
     for (let i = 0; i < 120; i++) this.truck.step({ gas: 0, brake: 0, hand: true }); this.truck.events.length = 0; // let it settle
   }
 
@@ -118,8 +126,9 @@ export class Game {
     const t = this.truck, c = this.ground.course; let to = Math.max(c.START, t.s - PULL_BACK);
     if (this.trail) { const o = c.obs[this.passed]; if (o && t.s > o.s - o.half - PULL_BACK) to = Math.max(c.START, o.s - o.half - PULL_BACK); this.charge(); t.repair(); this.before = [1, 1]; this.tows++; }
     else to = Math.max(c.START, t.s - 4);
-    t.place(to); t.events.length = 0; this.stuck = this.idle = this.barren = 0; this.furthest = to; this.help = false; this.crawl = 0; this.loose.wake(to); this.events.push({ type: 'towed', tip: this.tip() });
+    this.putBack(to); this.events.push({ type: 'towed', tip: this.tip() });
   }
+  private putBack(to: number): void { this.truck.place(to); this.truck.events.length = 0; this.stuck = this.idle = this.barren = 0; this.furthest = to; this.help = false; this.crawl = 0; this.loose.wake(to); }
 
   // ---------- One step of 1/120 s ----------
   step(p: Pedals): void {
@@ -131,6 +140,7 @@ export class Game {
     }
     if (this.phase === 'done') { this.move({ gas: 0, brake: Math.abs(t.v) > 0.3 && t.dir > 0 ? 0.5 : 0, hand: true }); return; }
     this.time += dt; if (p.brake > 0.05) this.crawl = 0; this.move(p);
+    if (this.over > 0) { if ((this.over -= dt) <= 0) { this.over = this.stood = 0; this.time += ROLL_COST; this.putBack(this.stand); this.events.push({ type: 'righted', cost: ROLL_COST }); } return; }
 
     const tipped = Math.cos(t.pitch) < 0.41, still = Math.abs(t.v) < 1, snapped = t.broken[0] || t.broken[1];
     const pressing = p.gas > 0.05 || p.brake > 0.05 || this.crawl > 0;
@@ -141,6 +151,7 @@ export class Game {
     // Whoever backs up further than the winch would pull does it on purpose, and starts anew from there
     if (t.s > this.furthest + 1 || p.brake > 0.05 && t.s < this.furthest - PULL_BACK) { this.furthest = t.s; this.barren = 0; } else if (p.gas > 0.05 || this.crawl > 0) this.barren += dt;
     this.moving = Math.abs(t.v) > 0.3 && !tipped ? this.moving + dt : 0;
+    this.stood = !tipped && t.wheels.every(w => w.on) ? this.stood + dt : 0; if (this.stood > STANDS) this.stand = t.s;
     this.help = snapped || (this.help ? (this.moving < 0.5 || this.idle > 1 || this.barren >= BARREN) && Math.abs(t.v) < 3 : this.stuck >= STUCK_AFTER || this.idle >= 5 || this.barren >= BARREN && Math.abs(t.v) < 1);
 
     const c = this.ground.course, rear = t.s - this.sp.LrS;
@@ -156,7 +167,7 @@ export class Game {
     this.loose.wake(this.truck.s);
     this.truck.step({ gas: p.gas, brake: p.brake, hand: p.hand, locks: this.locks, manual: this.manual, crawl: this.crawl });
     this.loose.step();
-    for (const e of this.truck.events.splice(0)) { this.events.push(e); if (e.type === 'break') this.snap = e.why; }
+    for (const e of this.truck.events.splice(0)) { this.events.push(e); if (e.type === 'break') this.snap = e.why; if (e.type === 'rolled' && this.phase === 'drive') { this.rolls++; if (!this.trail) { this.over = ROLL_STOP; this.help = false; } } }
   }
   private finish(): void {
     this.phase = 'done';

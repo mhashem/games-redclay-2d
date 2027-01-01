@@ -141,6 +141,7 @@ pub enum Event {
     Hit,
     Land,
     Break,
+    Rolled,
 }
 impl State {
     pub fn tell(&mut self, what: Event, a: f64, b: f64) {
