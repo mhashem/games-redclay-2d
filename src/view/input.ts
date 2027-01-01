@@ -15,21 +15,26 @@ export function press(el: HTMLElement, f: () => void): void {
   el.addEventListener('click', f);
 }
 
+/** A finger or the mouse on a pedal, and how hard it presses there. `touch` is its name in the browser's list of touches, which is not its name as a pointer; the list gives it a moment after the finger went down. `mouse` is also a pen: not every browser lists that one. */
+interface Finger { pointer: number; mouse: boolean; touch?: number | undefined; press: number }
+/** `fingers`: oldest first. `tap`: the latest press, kept until it was read once, so a tap shorter than one picture still counts. */
+interface PedalButton { el: HTMLElement; fingers: Finger[]; press: number; tap: number }
+const show = (p: PedalButton): void => p.el.style.setProperty('--p', p.press.toFixed(3));
+
 export class Controls {
-  private readonly down = new Set<string>(); private readonly thumb = { gas: 0, brake: 0 };
-  /** The latest press, kept until it was read once, so a tap shorter than one picture still counts. */
-  private readonly tap = { gas: 0, brake: 0 }; private readonly tapped = new Set<string>();
+  private readonly down = new Set<string>(); private readonly tapped = new Set<string>(); private readonly pedals = {} as Record<'gas' | 'brake', PedalButton>;
   constructor(act: Actions, private readonly live: () => boolean) {
     const once: Record<string, () => void> = { Digit1: () => act.range('2H'), Digit2: () => act.range('4H'), Digit3: () => act.range('4L'), KeyL: act.locks, KeyT: act.tyres, KeyX: act.crawl, KeyQ: () => act.gear(-1), KeyE: () => act.gear(1), KeyG: act.auto, KeyC: act.view, KeyR: act.winch };
     addEventListener('keydown', e => {
       act.first(); if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; if (e.code === 'KeyP' || e.code === 'Escape') return act.pause(); if (e.code === 'KeyM') return act.sound();
       if (!live()) return; if (/^(Arrow|Space)/.test(e.code)) { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); } this.down.add(e.code); this.tapped.add(e.code); once[e.code]?.();
     });
-    addEventListener('keyup', e => this.down.delete(e.code)); addEventListener('blur', () => this.release());
+    addEventListener('keyup', e => this.down.delete(e.code)); for (const n of ['blur', 'pagehide']) addEventListener(n, () => this.release()); document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
     addEventListener('pointerdown', e => { act.first(); if (e.pointerType === 'touch') document.documentElement.classList.add('touch'); }, { capture: true });
     for (const n of ['pointerup', 'touchend', 'click']) addEventListener(n, () => act.first(), { capture: true }); // some phones only allow sound from these
     if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('touch');
     this.pedal('pg', 'gas'); this.pedal('pb', 'brake');
+    for (const n of ['touchstart', 'touchend', 'touchcancel'] as const) addEventListener(n, e => this.count(e), { capture: true, passive: true });
     for (const b of document.querySelectorAll<HTMLElement>('#modes [data-m]')) this.button(b, () => act.range(b.dataset.m as '2H'));
     // Levers can also be pulled: the range lever goes to the stop where the thumb lets go, the gear lever flicks up or down
     this.lever('modes', (_, y) => { for (const b of document.querySelectorAll<HTMLElement>('#modes [data-m]:not([hidden])')) { const r = b.getBoundingClientRect(); if (y < r.bottom || b.dataset.m === '4L') { act.range(b.dataset.m as '2H'); return; } } });
@@ -57,18 +62,37 @@ export class Controls {
   }
   /** The finger that just pulled a lever: its own release is no tap on the button below it. Other fingers tap as usual. */
   private pulled: { id: number; until: number; el: HTMLElement | null } = { id: -1, until: 0, el: null }; private readonly levers: (() => void)[] = [];
-  private hold(el: HTMLElement, move: (e: PointerEvent) => void, end: () => void): void {
-    let id = -1; const stop = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; end(); } };
-    el.addEventListener('pointerdown', e => { if (id >= 0) return; id = e.pointerId; try { el.setPointerCapture(id); } catch { /* the finger already left */ } e.preventDefault(); move(e); });
-    el.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(n, stop);
+  /** The one place that decides who holds a pedal: the newest finger that is still on it. During a pause nobody does. */
+  private settle(p: PedalButton): void { p.press = this.live() ? p.fingers.at(-1)?.press ?? 0 : 0; p.tap = p.press || p.tap; show(p); }
+  private pedal(id: string, which: 'gas' | 'brake'): void {
+    const el = $(id), pedal: PedalButton = { el, fingers: [], press: 0, tap: 0 }; this.pedals[which] = pedal;
+    const strength = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return clamp((r.bottom - e.clientY) / r.height * 1.18 - 0.04, 0.08, 1); };
+    el.addEventListener('pointerdown', e => { try { el.setPointerCapture(e.pointerId); } catch { /* the finger already left */ } e.preventDefault(); const mouse = e.pointerType !== 'touch';
+      if (mouse) pedal.fingers = pedal.fingers.filter(f => !f.mouse); // there is only one: its last press is over, reported or not
+      pedal.fingers.push({ pointer: e.pointerId, mouse, press: strength(e) }); this.settle(pedal); });
+    el.addEventListener('pointermove', e => { for (const f of pedal.fingers) if (f.pointer === e.pointerId) { f.press = strength(e); this.settle(pedal); } });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(n, e => { pedal.fingers = pedal.fingers.filter(f => f.pointer !== e.pointerId); this.forget(pedal); });
   }
-  private pedal(id: string, which: 'gas' | 'brake'): void { const el = $(id), set = (v: number) => { this.thumb[which] = v; if (v) this.tap[which] = v; el.style.setProperty('--p', v.toFixed(3)); }; this.hold(el, e => { const r = el.getBoundingClientRect(); set(clamp((r.bottom - e.clientY) / r.height * 1.18 - 0.04, 0.08, 1)); }, () => set(0)); }
-  release(): void { for (const letGo of this.levers) letGo(); this.down.clear(); this.tapped.clear(); this.tap.gas = this.tap.brake = 0; this.thumb.gas = this.thumb.brake = 0; for (const p of ['pg', 'pb']) $(p).style.setProperty('--p', '0'); }
+  /** Some phones swallow the end of a touch when one of their own gestures cuts in, so the browser's list of touches has the last word on who is still there. */
+  private count(e: TouchEvent): void {
+    const begun = e.type === 'touchstart' ? [...e.changedTouches].map(t => t.identifier) : [];
+    for (const pedal of Object.values(this.pedals)) {
+      for (const f of pedal.fingers) if (begun.includes(f.touch!)) f.touch = undefined; // browsers use a name again: this finger has left
+      const unclaimed = [...e.touches].filter(t => pedal.el.contains(t.target as Node)).map(t => t.identifier).filter(t => !pedal.fingers.some(f => f.touch === t));
+      for (const f of [...pedal.fingers].reverse()) f.touch ??= unclaimed.pop();
+      for (const f of pedal.fingers) if (![...e.touches].some(t => t.identifier === f.touch)) f.touch = undefined;
+      this.forget(pedal);
+    }
+  }
+  /** The one place that decides who is still on a pedal: whoever has a name in the list of touches, and the mouse, which needs none. */
+  private forget(p: PedalButton): void { p.fingers = p.fingers.filter(f => f.mouse || f.touch !== undefined); this.settle(p); }
+  /** Nothing presses any more. The fingers stay known: one that is still there after a pause counts again at the next touch or move. */
+  release(): void { for (const letGo of this.levers) letGo(); this.down.clear(); this.tapped.clear(); for (const p of Object.values(this.pedals)) { p.press = p.tap = 0; show(p); } }
 
   /** Without Shift the keyboard gives 70% gas in high range on the trail and 42% in low. In the race it gives everything. */
   read(trail: boolean, low: boolean): Pedals {
     const k = (...c: string[]) => c.some(c => this.down.has(c) || this.tapped.has(c)), full = !trail || k('ShiftLeft', 'ShiftRight'); if (!this.live()) return { gas: 0, brake: 0, hand: false };
     const gas = k('ArrowUp', 'KeyW') ? full ? 1 : low ? 0.42 : 0.70 : 0;
-    const out = { gas: Math.max(gas, this.thumb.gas, this.tap.gas), brake: Math.max(k('ArrowDown', 'KeyS') ? 1 : 0, this.thumb.brake, this.tap.brake), hand: k('Space') }; this.tapped.clear(); this.tap.gas = this.tap.brake = 0; return out;
+    const { gas: g, brake: b } = this.pedals, out = { gas: Math.max(gas, g.press, g.tap), brake: Math.max(k('ArrowDown', 'KeyS') ? 1 : 0, b.press, b.tap), hand: k('Space') }; this.tapped.clear(); g.tap = b.tap = 0; return out;
   }
 }

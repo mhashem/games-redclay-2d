@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import type { Game } from '../../src/sim/game';
+import type { Game, Pedals } from '../../src/sim/game';
 import type { Dust } from '../../src/view/dust';
 import type { Mud } from '../../src/view/mud';
 import { player } from '../player';
@@ -81,6 +81,108 @@ test('a player changes range, gears and view with one hand while the other thumb
   const second = async (s: string) => { const p = { ...await mid(s), id: 2 }; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [gas, p] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [p] }); }; // lifts the second finger only
   await second('#crawl'); await expect(page.locator('#toast')).toContainText('Crawl control'); await second('#auto'); await expect(page.locator('#gmode')).toHaveText('hand'); await second('#modes [data-m="2H"]'); await until(page, g => g.truck.range === '2H'); await second('#cam'); await expect(page.locator('#toast')).toHaveText('Close view'); expect((await page.evaluate(() => window.redclay.game.truck.gas))).toBeGreaterThan(0.2);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await until(page, g => g.truck.gas < 0.05); await page.tap('#auto'); await expect(page.locator('#gmode')).toHaveText('auto');
+});
+
+/** Fingers on a phone, by the browser's own touches. `deaf` keeps the ends of touches from the page, as a phone does when one of its own gestures cuts in. */
+const fingers = async (page: Page) => {
+  await page.addInitScript(() => { for (const n of ['pointerup', 'pointercancel', 'lostpointercapture', 'touchend', 'touchcancel']) addEventListener(n, e => { if ((window as unknown as { deaf?: boolean }).deaf) e.stopImmediatePropagation(); }, { capture: true }); });
+  const cdp = await page.context().newCDPSession(page), send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Finger[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  return {
+    at: async (s: string, id: number, up = 0.5): Promise<Finger> => { const b = (await page.locator(s).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height * (1 - up), id }; },
+    /** All fingers that are on the glass now. */
+    down: (...all: Finger[]) => send('touchStart', all), move: (...all: Finger[]) => send('touchMove', all), lift: (...those: Finger[]) => send('touchEnd', those),
+    lose: async (...those: Finger[]) => { const deaf = (on: boolean) => page.evaluate(on => { (window as unknown as { deaf: boolean }).deaf = on; }, on); await deaf(true); await send('touchEnd', those); await deaf(false); }
+  };
+};
+interface Finger { x: number; y: number; id: number }
+const PEDALS = [['#pg', 'gas'], ['#pb', 'brake']] as const;
+/** What the truck is told by the pedals, 120 times a second. Not its own gas and brake: backwards these two change places. */
+const listen = (page: Page) => page.evaluate(() => { const g = window.redclay.game as Game & { pedals: Pedals }, was = g.step.bind(g); g.step = p => { g.pedals = { ...p }; was(p); }; });
+const pressed = (page: Page, which: 'gas' | 'brake') => expect.poll(() => page.evaluate(w => (window.redclay.game as Game & { pedals?: Pedals }).pedals?.[w], which));
+const notPhone = (isMobile: boolean, screen: string) => !isMobile || screen === 'tablet';
+
+test('a player whose phone swallows the lift of a thumb gets the pedal back at the next touch anywhere', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); await listen(page);
+  for (const [pedal, which] of PEDALS) await test.step(which, async () => {
+    const thumb = await f.at(pedal, 1); await f.down(thumb); await pressed(page, which).toBeGreaterThan(0.4); await f.lose(thumb); await page.waitForTimeout(300); await pressed(page, which).toBeGreaterThan(0.4);
+    const other = await f.at('#view', 2); await f.down(other); await pressed(page, which).toBe(0); await f.lift(other);
+  });
+});
+
+test('a player with two fingers on one pedal, whose phone swallows the lift of the upper one, presses with the thumb that is still there', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); await listen(page);
+  for (const [pedal, which] of PEDALS) for (const landing of ['one after the other', 'together']) await test.step(`${which}, ${landing}`, async () => {
+    const thumb = await f.at(pedal, 1, 0.2), second = await f.at(pedal, 2, 0.95), other = await f.at('#view', 2), moved = await f.at(pedal, 1, 0.4); // the phone uses the name of the lost finger again
+    if (landing !== 'together') { await f.down(thumb); await pressed(page, which).toBeCloseTo(0.20, 1); await f.down(second, thumb); } else await f.down(thumb, second); // the list of fingers is in no order of time
+    await pressed(page, which).toBe(1); await f.lose(second); await page.waitForTimeout(300); await pressed(page, which).toBe(1);
+    await f.down(thumb, other); await pressed(page, which).toBeCloseTo(0.20, 1); await f.move(moved, other); await pressed(page, which).toBeCloseTo(0.43, 1); await f.lift(other); await pressed(page, which).toBeCloseTo(0.43, 1); await f.lift(moved); await pressed(page, which).toBe(0);
+  });
+});
+
+test('a player whose phone swallows the lift of a thumb frees the pedal by pressing it once more, with a thumb or with a pen', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); await listen(page);
+  // Here the phone says nothing at all about fingers on the glass: only the new press itself can free the pedal
+  const send = (pointerType: string, s: string, type: string, pointerId: number, up: number) => page.evaluate(([pointerType, s, type, pointerId, up]) => { const el = document.querySelector(s)!, r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId, pointerType, clientX: r.left + r.width / 2, clientY: r.bottom - r.height * up })); }, [pointerType, s, type, pointerId, up] as const);
+  for (const [pedal, which] of PEDALS) for (const by of ['touch', 'pen']) await test.step(`${which}, ${by}`, async () => {
+    await send(by, pedal, 'pointerdown', 41, 0.4); await pressed(page, which).toBeCloseTo(0.43, 1); await send(by, pedal, 'pointerdown', 42, 0.8); await pressed(page, which).toBeCloseTo(0.90, 1); await send(by, pedal, 'pointerup', 42, 0.8); await pressed(page, which).toBe(0);
+  });
+});
+
+test('a player whose phone swallows the lift of a thumb has the same pedal under the next thumb at once, wherever that one presses and moves', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); await listen(page);
+  for (const [pedal, which] of PEDALS) await test.step(which, async () => {
+    const lost = await f.at(pedal, 1, 0.2), next = await f.at(pedal, 1, 0.8), moved = await f.at(pedal, 1, 0.4); await f.down(lost); await pressed(page, which).toBeCloseTo(0.20, 1); await f.lose(lost);
+    await f.down(next); await pressed(page, which).toBeCloseTo(0.90, 1); await f.move(moved); await pressed(page, which).toBeCloseTo(0.48, 1); await f.lift(moved); await pressed(page, which).toBe(0);
+  });
+});
+
+test('a player who holds a pedal with the mouse keeps it while a finger touches the screen elsewhere, and has it back when a finger on the same pedal lifts', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); await listen(page);
+  for (const [pedal, which] of PEDALS) await test.step(which, async () => {
+    const at = await f.at(pedal, 1), other = await f.at('#view', 2); await page.mouse.move(at.x, at.y); await page.mouse.down(); await pressed(page, which).toBeCloseTo(0.55, 1);
+    await f.down(other); await page.waitForTimeout(300); await pressed(page, which).toBeCloseTo(0.55, 1); await f.lift(other); await page.waitForTimeout(300); await pressed(page, which).toBeCloseTo(0.55, 1);
+    const finger = await f.at(pedal, 2, 0.8), moved = await f.at(pedal, 1, 0.3); await f.down(finger); await pressed(page, which).toBeCloseTo(0.90, 1); await f.lift(finger); await pressed(page, which).toBeCloseTo(0.55, 1);
+    await page.mouse.move(moved.x, moved.y); await pressed(page, which).toBeCloseTo(0.32, 1); await page.mouse.up(); await pressed(page, which).toBe(0);
+  });
+});
+
+test('a player pauses with a thumb on a pedal and drives on: a thumb that stayed counts at once, and one that left and comes back counts from its first press', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); await listen(page);
+  for (const [pedal, which] of PEDALS) await test.step(which, async () => {
+    const thumb = await f.at(pedal, 1), tap = async (s: string) => { const other = await f.at(s, 2); await f.down(thumb, other); await f.lift(other); }, pause = async () => { await tap('#pause'); await expect(page.locator('#phead')).toHaveText('Paused'); await page.waitForTimeout(200); expect(await page.locator(pedal).evaluate(e => Number(e.style.getPropertyValue('--p'))), 'no pedal is pressed during a pause').toBe(0); await page.evaluate(() => { delete (window.redclay.game as Partial<{ pedals: Pedals }>).pedals; }); };
+    await f.down(thumb); await pressed(page, which).toBeCloseTo(0.55); await pause(); await tap('#pgo'); await expect(page.locator('#panel')).toBeHidden(); await pressed(page, which).toBeCloseTo(0.55);
+    const higher = await f.at(pedal, 1, 0.8); await f.move(higher); await pressed(page, which).toBeCloseTo(0.90, 1); await f.lift(higher); await pressed(page, which).toBe(0);
+    await f.down(thumb); await pressed(page, which).toBeCloseTo(0.55); await pause(); await f.lose(thumb); await page.tap('#pgo'); await expect(page.locator('#panel')).toBeHidden(); await page.waitForTimeout(300); await pressed(page, which).toBe(0);
+    await f.down(thumb); await pressed(page, which).toBeCloseTo(0.55); await f.lift(thumb); await pressed(page, which).toBe(0);
+  });
+});
+
+test('a player pauses with two fingers on one pedal and drives on: the newest still has it, also when the older one moves', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); await listen(page);
+  for (const [pedal, which] of PEDALS) await test.step(which, async () => {
+    const thumb = await f.at(pedal, 1, 0.2), newest = await f.at(pedal, 2, 0.8), moved = await f.at(pedal, 1, 0.5), tap = async (s: string) => { const other = await f.at(s, 3); await f.down(thumb, newest, other); await f.lift(other); };
+    await f.down(thumb); await f.down(thumb, newest); await pressed(page, which).toBeCloseTo(0.90, 1); await tap('#pause'); await expect(page.locator('#phead')).toHaveText('Paused'); await tap('#pgo'); await expect(page.locator('#panel')).toBeHidden(); await pressed(page, which).toBeCloseTo(0.90, 1);
+    await f.move(moved, newest); await page.waitForTimeout(300); await pressed(page, which).toBeCloseTo(0.90, 1); await f.lift(newest); await pressed(page, which).toBeCloseTo(0.60, 1); await f.lift(moved); await pressed(page, which).toBe(0);
+  });
+});
+
+test('a player with a thumb on each pedal: each presses for itself, a finger on Tyres disturbs neither, and a second finger that brushes a pedal has it only until it lifts', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); await listen(page);
+  for (const [pedal, which, other, second] of [['#pg', 'gas', '#pb', 'brake'], ['#pb', 'brake', '#pg', 'gas']] as const) await test.step(which, async () => {
+    const thumb = await f.at(pedal, 1), left = await f.at(other, 2, 0.8), tyres = await f.at('#psi', 3), brush = await f.at(pedal, 4, 0.8), both = async (a: number, b: number) => { for (const [w, v] of [[which, a], [second, b]] as const) { await pressed(page, w).toBeGreaterThanOrEqual(v); await pressed(page, w).toBeLessThanOrEqual(v && v + 0.1); } }; // a pressed pedal tilts, so the same place on it counts a little more
+    await f.down(thumb); await f.down(thumb, left); await both(0.54, 0.89); await f.down(thumb, left, tyres); await both(0.54, 0.89); await page.evaluate(() => { document.getElementById('toast')!.textContent = ''; }); await f.lift(tyres); await expect(page.locator('#toast'), 'Tyres answers; a truck that still rolls is told to stop').toContainText(/ psi|tyre pressure/); await both(0.54, 0.89);
+    await f.lift(left); await both(0.54, 0); await f.down(thumb, brush); await both(0.89, 0); await f.lift(brush); await both(0.54, 0); await f.lift(thumb); await both(0, 0);
+  });
+});
+
+test('a player who leaves the page with a thumb on a pedal, also while the truck rolls out behind the finish, leaves no pedal pressed', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); await listen(page);
+  await page.evaluate(() => { window.redclay.game.phase = 'done'; }); // behind the finish there is nothing to pause
+  for (const [pedal, which] of PEDALS) for (const leave of ['pagehide', 'hidden']) await test.step(`${which}, ${leave}`, async () => {
+    const thumb = await f.at(pedal, 1); await f.down(thumb); await pressed(page, which).toBeCloseTo(0.55); await f.lose(thumb);
+    await page.evaluate(leave => { if (leave === 'pagehide') dispatchEvent(new Event('pagehide')); else { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); } }, leave); await pressed(page, which).toBe(0);
+    await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  });
 });
 
 test('a player pulls the levers: the range lever to 4L, the gear lever up', async ({ page }, info) => {
