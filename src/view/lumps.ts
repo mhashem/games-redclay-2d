@@ -15,19 +15,22 @@ const MOST = 160;
 /** What one wheel throws. */
 export class Lumps {
   private due = 0; private ploughed = 0; private deep = false;
-  /** A new drive. */ clear(): void { this.due = this.ploughed = 0; this.deep = false; }
   constructor(private readonly chance: () => number = Math.random) {}
+  /** A new drive. */ clear(): void { this.due = this.ploughed = 0; this.deep = false; }
 
   /** The lumps of the next `dt` seconds on ground that throws `f`, or none of its own. */
   tread(f: Throw | undefined, o: Bite, dt: number): Lump[] {
     const out: Lump[] = [], was = this.deep; this.deep = o.on && !!f?.bow; if (!f || !o.on) return out;
     const much = (v: number, over?: { from: number; each: number }): number => over ? over.each * Math.max(0, Math.abs(v) - over.from) : 0;
     this.due += dt * Math.min(MOST, (much(o.slip, f.spin) + much(o.along, o.chains && f.chains || f.roll)) * clamp(o.load / 6000, 0, 1.5) * (1 - 0.7 * clamp(o.rock, 0, 1))); for (; this.due >= 1; this.due--) out.push(this.fling(f, o));
-    if (f.bow) { const inside = much(o.along, f.bow); this.ploughed += (was ? 0 : Math.min(60, inside * f.bow.entry)) + dt * Math.min(MOST, inside); for (; this.ploughed >= 1; this.ploughed--) out.push(this.plough(f, o, f.bow.push)); }
+    if (f.bow) { const inside = much(o.along, f.bow); this.ploughed += (was ? 0 : Math.min(80, inside * f.bow.entry)) + dt * Math.min(MOST, inside); for (; this.ploughed >= 1; this.ploughed--) out.push(this.plough(f, o, f.bow.push)); }
     return out;
   }
-  /** The wheel drives into it and shoves it up in front, by the same rule as mud. */
-  private plough(f: Throw, o: Bite, push: number): Lump { return { look: f.look, at: -Math.sign(o.along) * (0.35 + 0.5 * this.chance()), ...thrown(o.along * push, o.into, o.slope, this.chance), across: this.size(f) }; }
+  /** The wheel drives into it and shoves it up in front, by the same rule as mud, but never over the roof. */
+  private plough(f: Throw, o: Bite, push: number): Lump {
+    const { vs, vy } = thrown(o.along * push, o.into, o.slope, this.chance);
+    return { look: f.look, at: -Math.sign(o.along) * (0.35 + 0.5 * this.chance()), vs, vy: Math.min(vy, 4 + this.chance()), across: this.size(f) };
+  }
   /** The tread takes a lump along a little way round the wheel and lets go: it leaves the way the tread moves there, at part of its speed. */
   private fling(f: Throw, o: Bite): Lump {
     const R = this.chance, tread = o.along + o.slip, way = Math.sign(tread || o.along || 1), at = lerp(...f.up, R()), fast = Math.abs(tread) * (0.45 + 0.5 * R());

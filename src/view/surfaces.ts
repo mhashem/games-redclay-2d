@@ -29,10 +29,10 @@ export interface Throw {
   /** Smallest and largest, m across. */ across: [number, number]; /** Flattest and steepest way out, above the ground, rad. */ up: [number, number];
 }
 /** All tuned by eye, but for the sizes, which are agreed. */
-const LUMPS: Throw = { look: 'lump', spin: { from: 0.8, each: 22 }, bow: { from: 1.5, each: 14, entry: 0.8, push: 1.5 }, across: [0.03, 0.12], up: [0.35, 1.0] };
+const LUMPS: Throw = { look: 'lump', spin: { from: 0.8, each: 22 }, bow: { from: 1.5, each: 20, entry: 0.9, push: 2.2 }, across: [0.03, 0.12], up: [0.35, 1.0] };
 /** 5.6 m/s is 20 km/h. */
-const CRUMBS: Throw = { look: 'lump', spin: { from: 1.5, each: 14 }, roll: { from: 5.6, each: 7 }, across: [0.02, 0.055], up: [0.15, 0.6] };
-const CHIPS: Throw = { look: 'chip', spin: { from: 1, each: 20 }, chains: { from: 1, each: 8 }, across: [0.015, 0.045], up: [0.06, 0.4] };
+const CRUMBS: Throw = { look: 'lump', spin: { from: 1.5, each: 14 }, roll: { from: 5.6, each: 7 }, across: [0.02, 0.055], up: [0.12, 0.36] };
+const CHIPS: Throw = { look: 'chip', spin: { from: 1, each: 36 }, chains: { from: 1, each: 8 }, across: [0.02, 0.05], up: [0.1, 0.5] };
 /** What comes of each surface: how much it gives against the plain ground of its land, the cloud it gives, and what flies off it. */
 const TABLE: Record<Surface, { much: number; cloud: Cloud; throws?: Throw }> = {
   dirt: { much: 1, cloud: DUST },

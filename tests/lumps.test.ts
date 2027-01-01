@@ -37,6 +37,7 @@ describe('what the wheels throw on the frozen pass', () => {
     const quick = pass(92, 5.6, 2.2), first = quick.all.find(l => l.vs > l.v)!, wave = quick.all.filter(l => l.time < first.time + 0.25), ahead = wave.filter(l => l.vs > l.v && l.at < 0), high = Math.max(...wave.map(l => l.vy ** 2 / 2 / 9.81));
     say('a wave at 20 km/h:', wave.length, 'lumps in a quarter of a second,', ahead.length, 'of them faster than the truck, up to', high.toFixed(1), 'm high'); expect(first.from).toBeGreaterThan(97); expect(first.from).toBeLessThan(102); expect(wave.length).toBeGreaterThan(30); expect(ahead.length).toBeGreaterThan(15); expect(high).toBeGreaterThan(0.5); expect(high).toBeLessThan(2.5);
     const inside = quick.all.filter(l => l.time > first.time + 0.5); expect(inside.length / (2.2 - first.time - 0.5), 'the wave goes on inside the drift, lumps a second').toBeGreaterThan(20);
+    const race = second(DRIFT, { along: 14, into: 3, slope: 0.3 }); expect(race.length).toBeGreaterThan(100); expect(Math.max(...race.map(l => l.vy ** 2 / 2 / 9.81)), 'at 50 km/h over a hump it stays below the roof').toBeLessThan(1.6);
     const creep = pass(97, 1.1, 4); expect(creep.fast).toBeLessThan(1.5); expect(creep.to).toBeGreaterThan(100); expect(creep.all.length).toBeLessThan(3);
   });
   test('on packed snow crumbs fly off the tread above 20 km/h, and below it only when the wheel spins; bare stone gives fewer', () => {
@@ -46,7 +47,7 @@ describe('what the wheels throw on the frozen pass', () => {
   });
   test('wheels that spin on ice throw chips in a flat fan, and so do chains that only roll; a tyre that rolls on ice throws nothing', () => {
     const spin = pass(202, 0, 1.2), chains = pass(202, 3.5, 2, 'dustchaser'), ICE = 212; say('chips, spinning and rolling on chains, front and rear:', spin.all.length, chains.of); expect(spin.slip).toBeGreaterThan(2.5);
-    expect(spin.all.length).toBeGreaterThan(20); for (const l of spin.all) { expect(l.look).toBe('chip'); expect(l.across).toBeLessThan(0.05); expect(l.vy ** 2 / 2 / 9.81, 'how high it flies').toBeLessThan(0.5); } expect(mean(spin.all.map(lands))).toBeLessThan(-0.3);
+    expect(spin.all.length).toBeGreaterThan(20); for (const l of spin.all) { expect(l.look).toBe('chip'); expect(l.across).toBeLessThanOrEqual(0.05); expect(l.vy ** 2 / 2 / 9.81, 'how high it flies').toBeLessThan(0.5); } expect(mean(spin.all.map(lands))).toBeLessThan(-0.3);
     expect(second(ICE, { along: 5, slip: 0.4 })).toEqual([]); expect(second(ICE, { along: 5, slip: 0.4, chains: true }).length).toBeGreaterThan(10); expect(chains.of[0], 'no chains in front').toBe(0); expect(chains.of[1]).toBeGreaterThan(10);
   });
 });

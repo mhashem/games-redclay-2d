@@ -74,7 +74,7 @@ export class Scene {
   private dress(t: Theme): void {
     if (this.look === t) return; if (this.look) this.backdrop.destroy(); this.look = t; this.backdrop = new Backdrop(t, this.art[`${t.id}-back`]); for (const o of Object.values(this.pieces)) o.destroy(); this.pieces = {};
     const [light, shade] = t.drawn.colours.soft; for (const b of this.bits) b.sprite.texture = this.puff; this.lump?.destroy(true);
-    this.lump = paint(64, 64, g => { const edge = [[3, 36], [9, 14], [30, 3], [52, 10], [61, 31], [54, 54], [30, 61], [10, 54]]; for (const [c, k] of [[shade, 1], [light, 0.72]] as const) { g.fillStyle = c; g.beginPath(); for (const [x, y] of edge) g.lineTo(32 + (x - 32) * k - 4 * (1 - k), 32 + (y - 32) * k - 28 * (1 - k)); g.fill(); } });
+    this.lump = paint(64, 64, g => { const edge = [[3, 36], [9, 14], [30, 3], [52, 10], [61, 31], [54, 54], [30, 61], [10, 54]]; for (const [c, k] of [[shade, 1], [light, 0.64]] as const) { g.fillStyle = c; g.beginPath(); for (const [x, y] of edge) g.lineTo(32 + (x - 32) * k - 4 * (1 - k), 32 + (y - 32) * k - 28 * (1 - k)); g.fill(); } });
     const { source } = this.art[`${t.id}-road`]; for (const [n, [x, y, w, h]] of Object.entries(t.drawn.road.pieces)) this.pieces[n] = new Texture({ source, frame: new Rectangle(x, y, w, h) });
   }
 
@@ -128,7 +128,7 @@ export class Scene {
 
   private puffAt(kind: Kind, s: number, y: number, vs: number, vy: number, size: number): void {
     const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length], soft = kind === 'spray'; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, grow: soft ? 1.3 : 0, life: soft ? 0.6 : 1.4, a: soft ? 0.30 : kind === 'drop' ? 0.75 : 1, drag: soft ? 1.5 : 0, g: 9.8 }); b.max = b.life;
-    b.sprite.texture = soft ? this.puff : kind === 'lump' ? this.lump! : this.clod; b.sprite.tint = { mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4, lump: 0xffffff, chip: 0xffffff }[kind]; b.sprite.rotation = kind === 'lump' ? Math.random() - 0.5 /* its shaded side stays below */ : Math.random() * 6; b.sprite.visible = true;
+    b.sprite.texture = soft ? this.puff : kind === 'lump' ? this.lump! : this.clod; b.sprite.tint = { mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4, lump: 0xffffff, chip: 0xffffff }[kind]; b.sprite.rotation = kind === 'lump' ? Math.random() - 0.5 /* its shaded side stays below */ : Math.random() * 6; b.sprite.visible = false; /* until it has its own place and size */
   }
   /** One wheel throws `n` bits of mud or water: at the angle at which it went in, see `thrown`. */
   private throw(n: number, water: boolean, s: number, y: number, wheel: number, along: number, into: number, slope: number): void {
@@ -170,11 +170,11 @@ export class Scene {
     }
     for (const b of this.bits) {
       if (!b.on) continue; b.life -= dt; b.vy -= b.g * dt; const k = Math.exp(-b.drag * dt); b.vs *= k; b.vy *= k; b.s += b.vs * dt; b.y += b.vy * dt; b.size += b.grow * dt; let gone = b.life <= 0;
-      if (b.g > 0 && b.y < Math.max(g.height(b.s, 0), g.water(b.s))) gone = true;
+      const floor = Math.max(g.height(b.s, 0), g.water(b.s)); if (b.g > 0 && b.y < floor) gone = true;
       // Mud sticks where it hits the bodywork; drops of clean water rinse the spot they cross
       if (!gone && dt > 0 && (b.kind === 'mud' || b.kind === 'drop')) { const [x, y] = this.rig.local(t, b.s, b.y); if (this.rig.mud.hits(x, y)) { if (b.kind === 'drop') this.rig.mud.splat(x, y, 0.05, -0.10); else { b.reach -= Math.hypot(b.vs - t.vs, b.vy - t.vy) * dt; if (b.reach <= 0) { this.rig.mud.splat(x, y, b.size * 2 + 0.02, 0.45 + 0.4 * Math.random()); gone = true; } } } }
-      if (gone) { b.on = false; b.sprite.visible = false; continue; }
-      const q = b.life / b.max; b.sprite.position.set(X(c, b.s), Y(c, b.y)); b.sprite.width = b.sprite.height = b.size * 2 * c.zoom; if (!b.drag && b.kind !== 'lump') { b.sprite.rotation = Math.atan2(-b.vy, b.vs); b.sprite.width *= 1 + Math.min(1.2, Math.hypot(b.vs, b.vy) * 0.16); } /* drawn out along its path */ b.sprite.alpha = b.a * (b.drag ? Math.min(1, q) * Math.min(1, (1 - q) * 8 + 0.2) : 1);
+      if (gone) { b.on = false; b.sprite.visible = false; if (b.kind === 'lump' && b.size > 0.025 && b.life > 0) for (let k = 0; k < 3; k++) this.puffAt('lump', b.s, floor + 0.03, b.vs * 0.3 + R() - 0.5, 0.5 + R(), b.size * (0.2 + 0.15 * R())); /* a big one breaks up where it lands */ continue; }
+      const q = b.life / b.max; b.sprite.visible = true; b.sprite.position.set(X(c, b.s), Y(c, b.y)); b.sprite.width = b.sprite.height = b.size * 2 * c.zoom; if (!b.drag && b.kind !== 'lump') { b.sprite.rotation = Math.atan2(-b.vy, b.vs); b.sprite.width *= 1 + Math.min(1.2, Math.hypot(b.vs, b.vy) * 0.16); } /* drawn out along its path */ b.sprite.alpha = b.a * (b.drag ? Math.min(1, q) * Math.min(1, (1 - q) * 8 + 0.2) : 1);
     }
   }
 

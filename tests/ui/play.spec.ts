@@ -7,7 +7,7 @@ import { player } from '../player';
 import { COVER, note, start, stop } from './lines';
 
 interface Clouds { children: { visible: boolean; alpha: number; x: number; width: number; height: number }[] }
-interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; sprite: { width: number } }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: { zoom: number } }
+interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; sprite: { visible: boolean; width: number } }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: { zoom: number } }
 declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
 
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
@@ -337,13 +337,15 @@ test('a player on the frozen pass sees no dust: nothing at a walking pace or on 
 /** Drives over the frozen pass with the camera on, at a steady speed or with the gas on the floor when `v` is 0, and looks at what flies. Everything in metres. */
 const plough = (page: Page, at: number, v: number, seconds: number) => page.evaluate(([at, v, seconds]) => {
   const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still as (dt: number) => void, before = s.thrown; s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H'); t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R; s.dust.clear(); for (const b of s.bits) b.on = false;
-  const out = { thrown: 0, most: 0, clouds: 0, ahead: 0, behind: 0, high: 0, widest: 0, slip: 0, kinds: [] as string[] }, kinds = new Set<string>();
-  for (let k = 0; k < 60 * seconds; k++) { for (let q = 0; q < 2; q++) g.step(v ? { gas: t.v < v ? 0.6 : 0, brake: 0, hand: false } : { gas: 1, brake: 0, hand: false }); draw.call(s, 1 / 60); const on = s.bits.filter(b => b.on), front = t.wheels[1].s, rear = t.wheels[3].s;
-    out.most = Math.max(out.most, on.length); out.clouds = Math.max(out.clouds, s.dust.puffs.filter(p => p.on).length); out.slip = Math.max(out.slip, t.slip); for (const b of on) { kinds.add(b.kind); out.high = Math.max(out.high, b.y - g.ground.height(b.s)); out.widest = Math.max(out.widest, b.sprite.width / s.lens.zoom); } out.ahead = Math.max(out.ahead, on.filter(b => b.s > front + 0.3).length); out.behind = Math.max(out.behind, on.filter(b => b.s < rear - 0.3).length); }
+  const out = { thrown: 0, most: 0, clouds: 0, ahead: 0, behind: 0, high: 0, widest: 0, crumbs: 0, slip: 0, kinds: [] as string[] }, kinds = new Set<string>();
+  for (let k = 0; k < 60 * seconds; k++) { for (let q = 0; q < 2; q++) g.step(v ? { gas: t.v < v ? 0.6 : 0, brake: 0, hand: false } : { gas: 1, brake: 0, hand: false }); draw.call(s, 1 / 60); const on = s.bits.filter(b => b.on && b.sprite.visible), front = t.wheels[1].s, rear = t.wheels[3].s;
+    out.most = Math.max(out.most, on.length); out.clouds = Math.max(out.clouds, s.dust.puffs.filter(p => p.on).length); out.slip = Math.max(out.slip, t.slip); for (const b of on) { kinds.add(b.kind); out.high = Math.max(out.high, b.y - g.ground.height(b.s)); out.widest = Math.max(out.widest, b.sprite.width / s.lens.zoom); } out.crumbs = Math.max(out.crumbs, on.filter(b => b.kind === 'lump' && b.sprite.width < 0.028 * s.lens.zoom).length); out.ahead = Math.max(out.ahead, on.filter(b => b.s > front + 0.3).length); out.behind = Math.max(out.behind, on.filter(b => b.s < rear - 0.3).length); }
   s.app.render = paint; out.thrown = s.thrown - before; out.kinds = [...kinds].sort(); return out;
 }, [at, v, seconds] as const);
-test('a player on the frozen pass sees snow fly: lumps behind wheels that dig in a drift', async ({ page }, info) => {
-  test.skip(!['phone-upright', 'phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'snow', truck: 0 }); await page.click('#go');
-  const dig = await plough(page, 108, 0, 1.5); console.log(info.project.name, 'digging in a drift', dig); expect(dig.thrown).toBeGreaterThan(30); expect(dig.behind).toBeGreaterThan(8); expect(dig.widest).toBeGreaterThan(0.08);
-  expect(errors).toEqual([]);
+test('a player on the frozen pass sees snow fly: a wave in front of a truck that drives into a drift, lumps behind wheels that dig in one and break up as they land, chips and no cloud on the ice', async ({ page }, info) => {
+  test.skip(!['phone-upright', 'phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'snow', truck: 0 }); await page.click('#go'); const what = info.project.name;
+  const wave = await plough(page, 92, 5.6, 1.7); console.log(what, 'into the drift at 20 km/h', wave); expect(wave.ahead).toBeGreaterThan(20); expect(wave.high).toBeGreaterThan(0.5); expect(wave.widest).toBeGreaterThan(0.08);
+  const dig = await plough(page, 108, 0, 1.5); console.log(what, 'digging in a drift', dig); expect(dig.thrown).toBeGreaterThan(30); expect(dig.behind).toBeGreaterThan(20); expect(dig.crumbs, 'pieces of lumps that have landed').toBeGreaterThan(3);
+  const ice = await plough(page, 202, 0, 1.2); console.log(what, 'spinning on the ice', ice); expect(ice.slip).toBeGreaterThan(2.5); expect(ice.kinds).toEqual(['chip']); expect(ice.thrown).toBeGreaterThan(20); expect(ice.behind).toBeGreaterThan(3); expect(ice.clouds).toBe(0); expect(ice.high).toBeLessThan(0.6);
+  const run = await plough(page, 85, 8.3, 7); console.log(what, 'through the drifts', run); expect(run.thrown).toBeGreaterThan(100); expect(run.most).toBeLessThan(400); expect(run.widest, 'none is drawn in the size and place of an older one').toBeLessThan(0.13); expect(errors).toEqual([]);
 });
