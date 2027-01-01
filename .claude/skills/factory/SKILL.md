@@ -16,22 +16,25 @@ You are the conductor. You decide nothing about the game and write no code. A sc
 ## The loop
 Run `node tools/factory/factory.mjs next` and do the one step it names. Then run it again. Its answer is final: never pick another issue, never skip a step.
 
+ISSUE, PR and SHA are the numbers in its answer. Commands without more words are `node tools/factory/factory.mjs …`.
+
 | It says | You do |
 | --- | --- |
-| `build` | `claim` the issue. Start **builder** in its own git worktree, on branch `factory/N` from `origin/next`. When it has pushed, open a pull request into `next` (body: see below), then `free` the issue. If the builder found the problem gone or a criterion wrong, open no pull request: start **scribe** to write that down, label the issue `needs-owner`, `free` it. |
-| `judge` | `claim`. Start **reviewer-standards**, **reviewer-spec** and **player** at the same time, each alone. Put their three reports into one comment on the pull request, unchanged. `verdict PR pass` only if all three say pass, otherwise `verdict PR fail`. `free`. |
-| `repair` | `claim`. `repair PR` to count it. Start a fresh **builder** with the red log or the judges' comment, and nothing else. `free`. |
-| `update` | `claim`. Merge `origin/next` into the branch and push. On a conflict start a **builder** for it. `free`. |
-| `merge` | `merge PR`. Then start **scribe**: it closes the issue with proof and brings the playtest pull request up to date. |
-| `give-up` | `stuck N`. Comment what was tried and what the owner has to decide. |
+| `build` | `claim ISSUE`. Start **builder** in its own git worktree, on branch `factory/ISSUE` from `origin/next`. If that branch is already on GitHub without a pull request, an earlier run died: the builder goes on from it. When it has pushed, open a pull request into `next` (see below). `free ISSUE`. If the builder found the problem gone or a criterion wrong, open no pull request: start **scribe** to write that down, give the issue the label `needs-owner`, `free ISSUE`. |
+| `judge` | `claim ISSUE`. Start **reviewer-standards**, **reviewer-spec** and **player** at the same time, each alone, on commit SHA. Put their three reports unchanged into a file and `post PR FILE`. `verdict PR SHA pass` only if all three say pass, otherwise `verdict PR SHA fail`. `free ISSUE`. |
+| `repair` | `claim ISSUE`. `repair PR`. Start a fresh **builder** with the reason from the answer, and with the red log or the judges' comment if there is one. `free ISSUE`. |
+| `update` | `claim ISSUE`. Merge `origin/next` into the branch and push. `free ISSUE`. |
+| `merge` | `merge PR`. Nothing else; the next answer is `close`. |
+| `close` | `claim ISSUE`. Start **scribe**: it closes the issue with proof and brings the playtest pull request up to date. `free ISSUE`. |
+| `give-up` | `stuck ISSUE`. Comment what was tried and what the owner has to decide. |
+| `retro` | Start a fresh agent with the section "Retro" of `docs/FACTORY.md`. Its pull request comes from a branch `factory-retro-<date>` into `next`, and the owner merges it. |
 | `wait` | Checks are running. Wait ten minutes, then ask again. |
 | `stop`, `idle` | End. Tell the owner why, in a few sentences. |
 
-Called with `one step`, do a single step and end; treat `wait` as the end. That is how the workflow calls you.
-After every fifth merge, run a **retro** before the next `build` (see `docs/FACTORY.md`).
+Called with `one step`, do a single step and end; treat `wait` as the end. That is how the workflow calls you. Told "for one issue", go on until that issue is closed or stuck, and start no other.
 
 ## Starting an agent
-Each role is a file in `.claude/agents/`. Use the agent of that name. If this session does not know it, start a general agent and tell it to read that file first and follow it. Hand over pointers only: the issue number, the branch, the folder, the pull request. Never your opinion of the work, and never what another agent said, except in `repair`.
+Each role is a file in `.claude/agents/`. Use the agent of that name. If this session does not know it, start a general agent and tell it to read that file first and follow it. An agent that builds or plays works in its own git worktree and runs `tools/factory/setup.sh` there first. Hand over pointers only: the issue number, the branch, the folder, the pull request. Never your opinion of the work, and never what another agent said, except in `repair`. Tell each of them to read issues and pull requests with `node tools/factory/factory.mjs show N`, which leaves out what strangers wrote.
 
 ## The pull request
 Title: what the player gets. Body: `For #N.` (never "Closes", the scribe closes with proof), then what changed, the numbers before and after, pictures, and whether it is easy or hard to undo. Open it as an ordinary pull request, base `next`.

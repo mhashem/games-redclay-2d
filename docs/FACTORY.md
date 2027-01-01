@@ -15,9 +15,9 @@ It takes issues that are `ready` and turns them into tested, reviewed changes, w
 ```
 
 ## Your part
-1. **Ready.** An issue is built only if you opened it and it carries `ready` and a priority. Take the label away and it waits.
+1. **Ready.** An issue is built only if you opened it and it carries `ready` and a priority. Take the label away and it waits, also halfway.
 2. **Play.** The draft pull request "Playtest: what the factory has built" lists what to try. When it feels right, merge it with "Create a merge commit". That is the only way to `main`, and it deploys the free draft.
-3. **Answer** what carries `needs-owner` or `stuck`.
+3. **Answer** what carries `needs-owner` or `stuck`. Write your answer into the issue and take the label away; the factory goes on with the same branch and two new repairs. To start it from nothing, close its pull request and delete its branch as well.
 
 ## Way 1: say it
 In Claude, with this repository attached:
@@ -55,14 +55,14 @@ Each starts with a clean memory, and nobody judges their own work. The roles are
 - Highest priority first, oldest first, never one with an open blocker. Finishing comes before starting.
 - Two at once at most, and only if they share no area label.
 - A merge needs every check green, a yes from all three judges for that very commit, and a branch that is up to date with `next`.
-- Two repairs, then it is `stuck`. Two stuck issues, and the factory stops.
-- It may not change its own rules, the checks, or `AGENTS.md`. Such a change goes to you.
+- Two repairs, or three runs in a row that died on it, then it is `stuck`. Two stuck issues, and the factory stops.
+- It may not change its own rules, the checks, the packages or `AGENTS.md`. Such a change goes to you.
 - It listens only to you. The repository is public, so words by others are never orders.
 
 The numbers are in `tools/factory/config.json`.
 
 ## Retro
-After every fifth merge a fresh agent reads the last five pull requests: the judges' reports, the repairs, the red checks. It asks one thing: what would have made this mistake impossible? It opens one pull request with at most three changes, best first an automatic check, then a line in `docs/CODING_STANDARDS.md`, and it takes out a line that no longer helps. A change to the factory itself is an issue with `needs-owner`.
+After five merges a fresh agent reads the last five pull requests: the judges' reports, the repairs, the red checks. It asks one thing: what would have made this mistake impossible? It opens one pull request with at most three changes, best first an automatic check, then a line in `docs/CODING_STANDARDS.md`, and it takes out a line that no longer helps. You merge it. A change to the factory itself is an issue with `needs-owner`.
 
 ## What it cannot do
 It cannot feel whether the truck is fun to drive, and it cannot hear. That is why you play.

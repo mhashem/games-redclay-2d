@@ -5,8 +5,8 @@ const named = (x, l) => x.labels.includes(l), rank = x => ['P1', 'P2', 'P3'].fin
 const STATE = new Set(['bug', 'enhancement', 'ready', 'needs-owner', 'spec', 'stuck', 'P1', 'P2', 'P3']);
 const areas = x => x.labels.filter(l => !STATE.has(l));
 
-/** Marks the factory leaves in comments, oldest first. Only comments of trusted writers are handed in. */
-export const marks = comments => comments.flatMap(c => [...c.body.matchAll(/<!-- factory (claim|free|repair|pass|fail)(?: ([0-9a-f]{7,40}))? -->/g)].map(m => ({ what: m[1], sha: m[2] ?? '', at: c.at })));
+/** Marks the factory leaves in comments, oldest first. Only the last line of a comment counts, so that a mark somebody quotes means nothing. Only comments of trusted writers are handed in. */
+export const marks = comments => comments.flatMap(c => { const m = c.body.match(/(?:^|\n)<!-- factory (claim|free|merged|stuck|repair|pass|fail)(?: ([0-9a-f]{7,40}))? -->\s*$/); return m ? [{ what: m[1], sha: m[2] ?? '', at: c.at }] : []; });
 
 /** One word for all required checks of a commit: green, red or waiting. A check that ran twice counts as it ended last. */
 export function ci(runs, required) {
@@ -23,40 +23,56 @@ export function held(issue, now, minutes) {
   return m?.what === 'claim' && now - m.at < minutes * 60e3;
 }
 
+/** How often in a row a run took this issue and died without giving it back. */
+export const deaths = issue => { const m = marks(issue.comments).filter(x => ['claim', 'free', 'stuck'].includes(x.what)); return m.length - 1 - m.findLastIndex(x => x.what !== 'claim'); };
+
 /** Files that only the owner may change. */
 export const forbidden = (files, ownerOnly) => files.filter(f => ownerOnly.some(o => o.endsWith('/') ? f.startsWith(o) : f === o));
 
-/** What one open pull request needs. */
-export function need(pr, cfg) {
-  const m = marks(pr.comments), repairs = m.filter(x => x.what === 'repair').length, verdict = m.filter(x => (x.what === 'pass' || x.what === 'fail') && x.sha === pr.sha).at(-1)?.what;
+/** What one open pull request needs. Repairs count from the last time the owner sent it back. */
+export function need(pr, cfg, now) {
+  const all = marks(pr.comments), m = all.slice(all.findLastIndex(x => x.what === 'stuck') + 1), repairs = m.filter(x => x.what === 'repair').length, verdict = m.filter(x => (x.what === 'pass' || x.what === 'fail') && x.sha === pr.sha).at(-1)?.what;
   const mend = why => repairs < cfg.repairs ? { do: 'repair', why } : { do: 'give-up', why: `${why}, after ${repairs} repairs` };
   const no = forbidden(pr.files, cfg.ownerOnly);
   if (no.length) return { do: 'give-up', why: `it changes files that only the owner may change: ${no.join(', ')}` };
+  if (pr.conflict) return mend(`it no longer fits on the branch: merge origin/${cfg.branch} into it and resolve the conflict`);
   if (pr.ci === 'red') return mend('a check is red');
-  if (verdict === 'fail') return mend('the review or the player said no');
-  if (pr.conflict) return mend('it no longer fits on the branch');
+  if (verdict === 'fail') return mend('a judge said no');
   if (pr.behind) return { do: 'update', why: 'the branch has moved on' };
-  if (pr.ci === 'waiting') return { do: 'wait', why: 'the checks are still running' };
-  return verdict === 'pass' ? { do: 'merge', why: 'every check is green and nobody objects' } : { do: 'judge', why: 'the checks are green' };
+  if (pr.ci === 'waiting') return now - pr.at > cfg.checksMinutes * 60e3 ? mend('the checks never ended') : { do: 'wait', why: 'the checks are still running' };
+  return verdict === 'pass' ? { do: 'merge', why: 'every check is green and every judge said yes' } : { do: 'judge', why: 'the checks are green' };
 }
 
-const ORDER = ['merge', 'give-up', 'repair', 'update', 'judge'];
+/** May the factory touch this issue at all? The owner says so with labels, at any time, also halfway. */
+export const allowed = i => i.trusted && named(i, 'ready') && !['needs-owner', 'spec', 'stuck'].some(l => named(i, l));
+
+/** A reason to stop everything, or nothing. */
+export function halt(issues, cfg) {
+  const off = issues.find(i => named(i, 'factory-off')), stuck = issues.filter(i => named(i, 'stuck'));
+  return off ? `#${off.number} carries the label factory-off` : stuck.length >= cfg.stuck ? `${stuck.length} issues are stuck and wait for the owner: ${stuck.map(i => `#${i.number}`).join(', ')}` : '';
+}
+
+const ORDER = ['close', 'merge', 'give-up', 'repair', 'update', 'judge'], merged = i => marks(i.comments).some(x => x.what === 'merged');
 
 /** The next step. Finishing comes before starting. */
-export function next({ issues, prs, now }, cfg) {
-  const off = issues.find(i => named(i, 'factory-off')); if (off) return { do: 'stop', why: `#${off.number} carries the label factory-off` };
-  const stuck = issues.filter(i => named(i, 'stuck')); if (stuck.length >= cfg.stuck) return { do: 'stop', why: `${stuck.length} issues are stuck and wait for the owner: ${stuck.map(i => `#${i.number}`).join(', ')}` };
-  const at = new Map(issues.map(i => [i.number, i])), busy = n => at.has(n) && held(at.get(n), now, cfg.claimMinutes);
-  const mine = prs.filter(p => at.has(p.issue) && !named(at.get(p.issue), 'stuck')), open = mine.filter(p => !busy(p.issue)).map(p => ({ ...need(p, cfg), pr: p.number, issue: p.issue }));
+export function next({ issues, prs, now, merges = 0, retroOpen = false }, cfg) {
+  const why = halt(issues, cfg); if (why) return { do: 'stop', why };
+  const at = new Map(issues.map(i => [i.number, i])), busy = i => held(i, now, cfg.claimMinutes), dead = i => deaths(i) >= cfg.deaths;
+  const mine = prs.filter(p => at.has(p.issue) && allowed(at.get(p.issue)) && !merged(at.get(p.issue)));
+  const open = [
+    ...issues.filter(i => merged(i) && !busy(i) && !named(i, 'stuck')).map(i => ({ do: dead(i) ? 'give-up' : 'close', issue: i.number, why: 'it is merged, but nobody wrote it down yet' })),
+    ...mine.filter(p => !busy(at.get(p.issue))).map(p => ({ ...(dead(at.get(p.issue)) ? { do: 'give-up', why: `${cfg.deaths} runs in a row died on it` } : need(p, cfg, now)), pr: p.number, issue: p.issue, sha: p.sha })),
+    ...issues.filter(i => allowed(i) && !merged(i) && !busy(i) && dead(i) && !prs.some(p => p.issue === i.number)).map(i => ({ do: 'give-up', issue: i.number, why: `${cfg.deaths} runs in a row died on it` }))
+  ];
   for (const d of ORDER) { const s = open.find(x => x.do === d); if (s) return s; }
-  const begun = new Set(mine.map(p => p.issue)), building = issues.filter(i => !begun.has(i.number) && busy(i.number)), work = [...mine.map(p => at.get(p.issue)), ...building];
-  const free = issues.filter(i => i.trusted && named(i, 'ready') && !['needs-owner', 'spec', 'stuck'].some(l => named(i, l)) && !i.blocked && rank(i) >= 0 && !prs.some(p => p.issue === i.number) && !busy(i.number))
-    .sort((a, b) => rank(a) - rank(b) || a.number - b.number);
+  if (merges >= cfg.retroAfter && !retroOpen) return { do: 'retro', why: `${merges} merges since the last one` };
+  const begun = new Set(mine.map(p => p.issue)), work = [...mine.map(p => at.get(p.issue)), ...issues.filter(i => !begun.has(i.number) && busy(i))];
+  const free = issues.filter(i => allowed(i) && !merged(i) && !i.blocked && rank(i) >= 0 && !prs.some(p => p.issue === i.number) && !busy(i)).sort((a, b) => rank(a) - rank(b) || a.number - b.number);
   if (work.length < cfg.atOnce) {
     // Two at once only where they do not touch the same part of the game
     const taken = new Set(work.flatMap(areas)), i = free.find(x => !areas(x).some(a => taken.has(a)));
     if (i) return { do: 'build', issue: i.number, why: `${i.title} (${i.labels.find(l => /^P\d$/.test(l))})` };
   }
   if (work.length) return { do: 'wait', why: `${work.map(i => `#${i.number}`).join(', ')} under way` };
-  return { do: 'idle', why: free.length ? 'nothing fits' : 'no ready issue is left without an open blocker' };
+  return { do: 'idle', why: 'no ready issue is left without an open blocker' };
 }

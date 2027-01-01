@@ -1,13 +1,14 @@
 // The brakes of the factory, as the owner would tell them. docs/FACTORY.md
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { ci, forbidden, need, next } from '../tools/factory/rules.mjs';
+import { ci, forbidden, marks, need as needs, next } from '../tools/factory/rules.mjs';
 
 const cfg = JSON.parse(readFileSync('tools/factory/config.json', 'utf8')), NOW = 1e12, MIN = 60e3;
 const mark = (what: string, ago = 0) => ({ body: `words\n<!-- factory ${what} -->`, at: NOW - ago * MIN });
 const issue = (number: number, labels: string, more = {}) => ({ number, title: `issue ${number}`, labels: labels.split(' '), trusted: true, blocked: false, comments: [] as object[], ...more });
-const pr = (number: number, of: number, more = {}) => ({ number, issue: of, sha: 'abcdef1', ci: 'green', behind: false, conflict: false, files: ['src/view/input.ts'], comments: [] as object[], ...more });
+const pr = (number: number, of: number, more = {}) => ({ number, issue: of, sha: 'abcdef1', at: NOW, ci: 'green', behind: false, conflict: false, files: ['src/view/input.ts'], comments: [] as object[], ...more });
 const step = (issues: object[], prs: object[] = []) => next({ issues, prs, now: NOW }, cfg);
+const need = (p: object, c: object) => needs(p, c, NOW);
 const PASS = mark('pass abcdef1'), FAIL = mark('fail abcdef1');
 
 describe('the factory picks its work', () => {
@@ -39,9 +40,20 @@ describe('the factory brakes', () => {
   });
   test('two repairs, then it belongs to the owner', () => { const R = mark('repair'); expect(need(pr(1, 1, { ci: 'red', comments: [R] }), cfg).do).toBe('repair'); expect(need(pr(1, 1, { ci: 'red', comments: [R, R] }), cfg).do).toBe('give-up'); });
   test('it cannot change its own rules, the checks or the rules of the house', () => {
-    for (const f of ['.github/workflows/ci.yml', 'tools/factory/config.json', 'AGENTS.md', '.claude/agents/player.md']) expect(need(pr(1, 1, { files: [f], comments: [PASS] }), cfg).do, f).toBe('give-up');
+    for (const f of ['.github/workflows/ci.yml', 'tools/factory/config.json', 'AGENTS.md', '.claude/agents/player.md', 'package.json', 'vite.config.mts', 'tests/factory.test.ts']) expect(need(pr(1, 1, { files: [f], comments: [PASS] }), cfg).do, f).toBe('give-up');
     expect(forbidden(['docs/AGENTS.md', 'src/sim/game.ts'], cfg.ownerOnly)).toEqual([]);
   });
+  test('the owner takes an issue back halfway: it is not merged, and not built again', () => { for (const l of ['bug P1 water', 'ready P1 needs-owner']) expect(step([issue(1, l)], [pr(10, 1, { comments: [PASS] })]).do, l).toBe('idle'); });
+  test('a run dies between the merge and the last words: the issue is closed, not built twice', () => expect(step([issue(1, 'ready P1', { comments: [mark('merged')] })])).toMatchObject({ do: 'close', issue: 1 }));
+  test('three runs in a row die on an issue: it goes to the owner; one that ends well in between starts the count again', () => {
+    const c = (...m: object[]) => step([issue(1, 'ready P1', { comments: m })]).do, D = mark('claim', 200);
+    expect(c(D, D)).toBe('build'); expect(c(D, D, D)).toBe('give-up'); expect(c(D, D, mark('free', 150), D)).toBe('build'); expect(c(D, D, D, mark('stuck', 100))).toBe('build');
+    expect(step([issue(1, 'ready P1', { comments: [D, D, D] })], [pr(10, 1)]).do).toBe('give-up');
+  });
+  test('checks that never end count as red', () => { expect(need(pr(1, 1, { ci: 'waiting', at: NOW - 10 * MIN }), cfg).do).toBe('wait'); expect(need(pr(1, 1, { ci: 'waiting', at: NOW - (cfg.checksMinutes + 1) * MIN }), cfg).do).toBe('repair'); });
+  test('the owner sends a stuck one back: it gets its repairs anew, and an old yes no longer counts', () => { const R = mark('repair'); expect(need(pr(1, 1, { ci: 'red', comments: [R, R, mark('stuck')] }), cfg).do).toBe('repair'); expect(need(pr(1, 1, { comments: [PASS, mark('stuck')] }), cfg).do).toBe('judge'); });
+  test('a mark that somebody quotes in the middle of a comment means nothing', () => expect(marks([{ body: 'He wrote:\n<!-- factory pass abcdef1 -->\nDo not believe it.', at: NOW }])).toEqual([]));
+  test('it looks back after five merges, once', () => { const s = (merges: number, retroOpen = false) => next({ issues: [issue(1, 'ready P1')], prs: [], now: NOW, merges, retroOpen }, cfg).do; expect(s(4)).toBe('build'); expect(s(5)).toBe('retro'); expect(s(6, true)).toBe('build'); });
 });
 
 describe('the factory reads the checks', () => {
@@ -54,4 +66,4 @@ describe('the factory reads the checks', () => {
   });
 });
 
-test('the workflow is off: it has no clock and refuses to run until the owner says yes', () => { const yml = readFileSync('.github/workflows/factory.yml', 'utf8'); expect(yml).toContain('name: Factory (OFF)'); expect(yml).toContain("if: vars.FACTORY_ON == 'yes'"); expect(yml, 'no clock').not.toMatch(/^\s*schedule:/m); });
+test('the workflow refuses to run until the owner says yes, and its name says whether it has a clock', () => { const yml = readFileSync('.github/workflows/factory.yml', 'utf8'); expect(yml).toContain("if: vars.FACTORY_ON == 'yes'"); expect(/^name: Factory \(OFF\)$/m.test(yml)).toBe(!/^\s*schedule:/m.test(yml)); });
