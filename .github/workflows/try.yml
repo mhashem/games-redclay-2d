@@ -1,0 +1,48 @@
+name: Try phones
+on: { push: { branches: [try-phone] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: rustup toolchain install
+      - run: pip install --quiet --break-system-packages pillow && npm ci && npm run app
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: ./gradlew assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v7
+        with: { name: apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: a34, img: 'android-34;google_apis', gpu: '-gpu swiftshader_indirect' }
+          - { n: a35novk, img: 'android-35;google_apis', gpu: '-gpu swiftshader_indirect -feature -Vulkan' }
+          - { n: a35lava, img: 'android-35;google_apis', gpu: '-gpu lavapipe' }
+          - { n: a33, img: 'android-33;google_apis', gpu: '-gpu swiftshader_indirect' }
+          - { n: a35c2, img: 'android-35;google_apis', gpu: '-gpu swiftshader_indirect', cores: 2 }
+          - { n: a36, img: 'android-36;google_apis', gpu: '-gpu swiftshader_indirect' }
+    name: ${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v7
+        with: { name: apk }
+      - env: { ANDROID_AVD_HOME: /home/runner/avd, GPU: '${{ matrix.gpu }}', CORES: '${{ matrix.cores }}' }
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools emulator "system-images;${{ matrix.img }};x86_64" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"; echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "system-images;${{ matrix.img }};x86_64" -d pixel_6
+          bash tests/app/phone.sh; for i in 1 2; do code=0; node tests/app/drive.mjs app-debug.apk || code=$?; echo "ROUND $i code $code"; tail -3 emulator.log; top -bn1 | head -12 | tail -6; [ $code = 3 ] && bash tests/app/phone.sh; done; exit $code
