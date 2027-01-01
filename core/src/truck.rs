@@ -32,6 +32,8 @@ const SLUMP: f64 = 0.6;
 /// Pressure in the side walls of a tyre, psi, and one psi in Pa.
 const WALL_PSI: f64 = 4.0;
 const PSI: f64 = 6895.0;
+/// A tyre or the hull this deep in the water is held back in full, m. Our own estimate: half of it is the 15 cm where the drag used to start, which was our choice too.
+const WADE: f64 = 0.3;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Input {
@@ -82,6 +84,10 @@ pub struct Truck {
     pub sp: Spec,
     /// Slope of the ground across the road under each axle, shared by its two tyres (from the slice before).
     shelf: [f64; 2],
+    /// How deep each tyre is in the water, m.
+    dip: [f64; 4],
+    /// How much the water holds the truck back, 0 to 1.
+    hold: f64,
     pub drive: [f64; 4],
     g5: Vec<f64>,
     pad_gas: f64,
@@ -103,7 +109,7 @@ fn half_turn(a: f64) -> f64 {
 impl Truck {
     pub fn new(sp: Spec, g: &mut impl Surface, s: f64, range: f64, psi: f64) -> Self {
         let g5 = vec![0.0; sp.touch[0].len()];
-        let mut t = Truck { st: State::default(), sp, shelf: [0.0; 2], drive: [0.0; 4], g5, pad_gas: 0.0, pad_brake: 0.0, hand: false };
+        let mut t = Truck { st: State::default(), sp, shelf: [0.0; 2], dip: [0.0; 4], hold: 0.0, drive: [0.0; 4], g5, pad_gas: 0.0, pad_brake: 0.0, hand: false };
         let f = &mut t.st.f;
         (f.range, f.next_range, f.psi, f.tc, f.down) = (range, -1.0, psi, 1.0, 4.0);
         t.st.health = [1.0; 2];
@@ -129,7 +135,7 @@ impl Truck {
         (f.gas, f.stop, f.ped, f.eng, f.rpm, f.gear, f.dir) = (0.0, 0.0, 0.0, p.idle * PI / 30.0, p.idle, 1.0, 1.0);
         (f.shift, f.since_shift, f.boost, f.oil, f.changing, f.next_range) = (0.0, 9.0, 0.0, 85.0, 0.0, -1.0);
         (f.cc, f.ca, f.cv, f.scrape, f.belly, f.air, f.hurt, f.slip) = (0.0, 0.0, f64::NAN, 0.0, 0.0, 0.0, 0.0, 0.0);
-        (f.wind, f.road, f.road_was) = (0.0, 0.0, 0.0);
+        (f.wind, f.road, f.road_was, f.wading, self.hold) = (0.0, 0.0, 0.0, 0.0, 0.0);
         f.belt = if p.belt > 0.0 { self.sp.gears[0] } else { 0.0 };
         let y = f.y;
         self.st.axles = [Axle::default(); 2];
@@ -208,12 +214,8 @@ impl Truck {
             self.slice(dt / SLICES as f64, to / dt, g, loose.as_deref_mut());
         }
 
+        self.wade(g);
         let st = &mut self.st;
-        let deep = g.water(st.f.s) - g.height(st.f.s, st.f.line);
-        if deep > 0.15 && st.f.wading <= 0.15 && speed > 3.0 {
-            st.tell(Event::Splash, 0.0, 0.0);
-        }
-        st.f.wading = deep.max(0.0);
         if st.f.down == 0.0 {
             st.f.air += dt;
         } else {
@@ -221,6 +223,36 @@ impl Truck {
                 st.tell(Event::Land, st.f.air, 0.0);
             }
             st.f.air = 0.0;
+        }
+    }
+
+    /// Water acts on what is in it: the tyres, and the hull from its lowest point up. The first part to go in makes the splash.
+    fn wade<S: Surface>(&mut self, g: &mut S) {
+        let f = self.st.f;
+        let (cp, sp, cr, sr) = (cos(f.pitch), sin(f.pitch), cos(f.roll), sin(f.roll));
+        let (mut low, mut ahead) = (f64::INFINITY, 0.0);
+        let level = g.water(f.s);
+        if level > f64::NEG_INFINITY {
+            for b in self.sp.body.iter().flatten() {
+                let z = cr * b.z - (b.w * sr).abs();
+                let y = f.y + sp * b.x + cp * z;
+                if y < low {
+                    (low, ahead) = (y, cp * b.x - sp * z);
+                }
+            }
+        }
+        let hull = (level - low).max(0.0);
+        // How fast the lowest part goes down, m/s
+        let mut into = if hull > 0.0 { -(f.vy + f.wp * ahead) } else { 0.0 };
+        for (i, o) in self.st.wheels.iter().enumerate().filter(|(_, o)| yes(o.water)) {
+            into = into.max(-(f.vy + f.wp * (o.s - f.s) + cp * self.st.axles[i / 2].v));
+        }
+        let held = |deep: f64| (deep / WADE).min(1.0);
+        let was = self.hold;
+        self.hold = held(hull).max(self.dip.iter().map(|&d| held(d)).sum::<f64>() / 4.0);
+        self.st.f.wading = hull;
+        if self.hold > 0.0 && was == 0.0 && hypot(f.vs, f.vy) > 3.0 {
+            self.st.tell(Event::Splash, into.max(0.0), 0.0);
         }
     }
 
@@ -674,7 +706,9 @@ impl Truck {
                     // a bare stone in the snow
                     (srf.mu, srf.keep, srf.fade, srf.over) = (0.5, 0.84, 0.16, 3.5);
                 }
-                (o.wet, o.rock, o.water) = (srf.wet, srf.rock, flag(srf.water));
+                // The ground below may be flooded; the tyre is in the water only when it reaches down into it
+                self.dip[i] = if srf.water { (ground.water(o.s) - (o.y - tyre.r * cl)).max(0.0) } else { 0.0 };
+                (o.wet, o.rock, o.water) = (srf.wet, srf.rock, flag(self.dip[i] > 0.0));
                 if on {
                     down += 1.0;
                     let c = clamp(at / sum / tyre.r, -0.84, 0.84);
@@ -890,7 +924,7 @@ impl Truck {
         tr += b.tr;
         // Air and water
         let v = hypot(f0.vs, f0.vy);
-        let air = 0.62 * p.cda * v + if f0.wading > 0.15 { 260.0 * v.min(9.0) } else { 0.0 };
+        let air = 0.62 * p.cda * v + 260.0 * v.min(9.0) * self.hold;
         ff -= air * (f0.vs * cp + f0.vy * sp);
 
         // Everything together. Forward motion and pitch are solved as a pair, because the axles hang below the frame's balance point
