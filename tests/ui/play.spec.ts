@@ -119,12 +119,12 @@ test('a player with two fingers on one pedal, whose phone swallows the lift of t
   });
 });
 
-test('a player whose phone swallows the lift of a thumb frees the pedal by pressing it once more', async ({ page, isMobile }, info) => {
+test('a player whose phone swallows the lift of a thumb frees the pedal by pressing it once more, with a thumb or with a pen', async ({ page, isMobile }, info) => {
   test.skip(notPhone(isMobile, info.project.name)); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); await listen(page);
   // Here the phone says nothing at all about fingers on the glass: only the new press itself can free the pedal
-  const send = (s: string, type: string, pointerId: number, up: number) => page.evaluate(([s, type, pointerId, up]) => { const el = document.querySelector(s)!, r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.bottom - r.height * up })); }, [s, type, pointerId, up] as const);
-  for (const [pedal, which] of PEDALS) await test.step(which, async () => {
-    await send(pedal, 'pointerdown', 41, 0.4); await pressed(page, which).toBeCloseTo(0.43, 1); await send(pedal, 'pointerdown', 42, 0.8); await pressed(page, which).toBeCloseTo(0.90, 1); await send(pedal, 'pointerup', 42, 0.8); await pressed(page, which).toBe(0);
+  const send = (pointerType: string, s: string, type: string, pointerId: number, up: number) => page.evaluate(([pointerType, s, type, pointerId, up]) => { const el = document.querySelector(s)!, r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId, pointerType, clientX: r.left + r.width / 2, clientY: r.bottom - r.height * up })); }, [pointerType, s, type, pointerId, up] as const);
+  for (const [pedal, which] of PEDALS) for (const by of ['touch', 'pen']) await test.step(`${which}, ${by}`, async () => {
+    await send(by, pedal, 'pointerdown', 41, 0.4); await pressed(page, which).toBeCloseTo(0.43, 1); await send(by, pedal, 'pointerdown', 42, 0.8); await pressed(page, which).toBeCloseTo(0.90, 1); await send(by, pedal, 'pointerup', 42, 0.8); await pressed(page, which).toBe(0);
   });
 });
 
@@ -136,11 +136,13 @@ test('a player whose phone swallows the lift of a thumb has the same pedal under
   });
 });
 
-test('a player who holds a pedal with the mouse keeps it while a finger touches the screen elsewhere', async ({ page, isMobile }, info) => {
+test('a player who holds a pedal with the mouse keeps it while a finger touches the screen elsewhere, and has it back when a finger on the same pedal lifts', async ({ page, isMobile }, info) => {
   test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'trail', truck: 2 }); await page.tap('#go'); await listen(page);
   for (const [pedal, which] of PEDALS) await test.step(which, async () => {
     const at = await f.at(pedal, 1), other = await f.at('#view', 2); await page.mouse.move(at.x, at.y); await page.mouse.down(); await pressed(page, which).toBeCloseTo(0.55, 1);
-    await f.down(other); await page.waitForTimeout(300); await pressed(page, which).toBeCloseTo(0.55, 1); await f.lift(other); await page.waitForTimeout(300); await pressed(page, which).toBeCloseTo(0.55, 1); await page.mouse.up(); await pressed(page, which).toBe(0);
+    await f.down(other); await page.waitForTimeout(300); await pressed(page, which).toBeCloseTo(0.55, 1); await f.lift(other); await page.waitForTimeout(300); await pressed(page, which).toBeCloseTo(0.55, 1);
+    const finger = await f.at(pedal, 2, 0.8), moved = await f.at(pedal, 1, 0.3); await f.down(finger); await pressed(page, which).toBeCloseTo(0.90, 1); await f.lift(finger); await pressed(page, which).toBeCloseTo(0.55, 1);
+    await page.mouse.move(moved.x, moved.y); await pressed(page, which).toBeCloseTo(0.32, 1); await page.mouse.up(); await pressed(page, which).toBe(0);
   });
 });
 

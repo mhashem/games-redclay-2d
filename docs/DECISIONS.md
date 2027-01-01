@@ -178,5 +178,5 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 
 ## Pedals and lost fingers (1 January)
 - **The browser's list of fingers on the glass decides who is still on a pedal.** A phone may swallow the end of a touch when one of its own gestures cuts in. At the next touch anywhere a finger that is no longer in the list is forgotten, also when another one rests on the same pedal. No timer does this: holding the gas for a minute is normal.
-- **The newest finger on a pedal has it.** When it is gone, a thumb that is still there takes over, as hard as it last pressed.
+- **The newest finger on a pedal has it.** When it is gone, a thumb that is still there takes over, as hard as it last pressed. The same holds for a mouse or a pen, which the list of fingers need not name.
 - **A pause presses nothing but forgets no finger.** A thumb that stayed on the pedal counts again after *Keep driving*, without moving.

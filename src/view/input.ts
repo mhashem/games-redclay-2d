@@ -15,7 +15,7 @@ export function press(el: HTMLElement, f: () => void): void {
   el.addEventListener('click', f);
 }
 
-/** A finger or the mouse on a pedal, and how hard it presses there. `touch` is its name in the browser's list of touches, which is not its name as a pointer; the list gives it a moment after the finger went down. */
+/** A finger or the mouse on a pedal, and how hard it presses there. `touch` is its name in the browser's list of touches, which is not its name as a pointer; the list gives it a moment after the finger went down. `mouse` is also a pen: not every browser lists that one. */
 interface Finger { pointer: number; mouse: boolean; touch?: number | undefined; press: number }
 /** `fingers`: oldest first. `tap`: the latest press, kept until it was read once, so a tap shorter than one picture still counts. */
 interface PedalButton { el: HTMLElement; fingers: Finger[]; press: number; tap: number }
@@ -67,10 +67,11 @@ export class Controls {
   private pedal(id: string, which: 'gas' | 'brake'): void {
     const el = $(id), pedal: PedalButton = { el, fingers: [], press: 0, tap: 0 }; this.pedals[which] = pedal;
     const strength = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return clamp((r.bottom - e.clientY) / r.height * 1.18 - 0.04, 0.08, 1); };
-    el.addEventListener('pointerdown', e => { try { el.setPointerCapture(e.pointerId); } catch { /* the finger already left */ } e.preventDefault(); pedal.fingers.push({ pointer: e.pointerId, mouse: e.pointerType !== 'touch', press: strength(e) }); this.settle(pedal); });
+    el.addEventListener('pointerdown', e => { try { el.setPointerCapture(e.pointerId); } catch { /* the finger already left */ } e.preventDefault(); const mouse = e.pointerType !== 'touch';
+      if (mouse) pedal.fingers = pedal.fingers.filter(f => !f.mouse); // there is only one: its last press is over, reported or not
+      pedal.fingers.push({ pointer: e.pointerId, mouse, press: strength(e) }); this.settle(pedal); });
     el.addEventListener('pointermove', e => { for (const f of pedal.fingers) if (f.pointer === e.pointerId) { f.press = strength(e); this.settle(pedal); } });
-    // With a finger that lifts go those the browser never listed as touches: nothing else would ever end them
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(n, e => { pedal.fingers = pedal.fingers.filter(f => f.pointer !== e.pointerId && f.touch !== undefined); this.settle(pedal); });
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(n, e => { pedal.fingers = pedal.fingers.filter(f => f.pointer !== e.pointerId); this.forget(pedal); });
   }
   /** Some phones swallow the end of a touch when one of their own gestures cuts in, so the browser's list of touches has the last word on who is still there. */
   private count(e: TouchEvent): void {
@@ -79,9 +80,12 @@ export class Controls {
       for (const f of pedal.fingers) if (begun.includes(f.touch!)) f.touch = undefined; // browsers use a name again: this finger has left
       const unclaimed = [...e.touches].filter(t => pedal.el.contains(t.target as Node)).map(t => t.identifier).filter(t => !pedal.fingers.some(f => f.touch === t));
       for (const f of [...pedal.fingers].reverse()) f.touch ??= unclaimed.pop();
-      pedal.fingers = pedal.fingers.filter(f => f.mouse || [...e.touches].some(t => t.identifier === f.touch)); this.settle(pedal);
+      for (const f of pedal.fingers) if (![...e.touches].some(t => t.identifier === f.touch)) f.touch = undefined;
+      this.forget(pedal);
     }
   }
+  /** The one place that decides who is still on a pedal: whoever has a name in the list of touches, and the mouse, which needs none. */
+  private forget(p: PedalButton): void { p.fingers = p.fingers.filter(f => f.mouse || f.touch !== undefined); this.settle(p); }
   /** Nothing presses any more. The fingers stay known: one that is still there after a pause counts again at the next touch or move. */
   release(): void { for (const letGo of this.levers) letGo(); this.down.clear(); this.tapped.clear(); for (const p of Object.values(this.pedals)) { p.press = p.tap = 0; show(p); } }
 
