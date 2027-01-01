@@ -11,5 +11,4 @@ up() { for _ in $(seq 120); do [ "$(timeout 10 "$adb" shell getprop sys.boot_com
 up
 # It paints some ten times slower than a real phone. Android has a setting for such phones: how much longer it waits before it says "isn't responding"
 "$adb" root > /dev/null; timeout 30 "$adb" wait-for-device; "$adb" shell 'setprop ro.hw_timeout_multiplier 10; setprop sys.boot_completed 0; stop; start'; sleep 5; up
-echo "patience: $("$adb" shell getprop ro.hw_timeout_multiplier)
-
+echo "patience: $("$adb" shell getprop ro.hw_timeout_multiplier)"
