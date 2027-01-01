@@ -50,6 +50,10 @@ describe('a rollover on a trail', () => {
   test('a player who comes back onto the wheels by luck pays for the rollover all the same, and the next winch is another one', () => {
     const g = new Game('trail', spec('ridge')); on(g, () => g.truck.s > 60); flip(g); on(g, told => told.includes('rolled')); g.truck.place(g.truck.s); on(g, () => g.truck.s > 75); expect(g.tows).toBe(1); g.help = true; g.rescue(); expect(g.tows).toBe(2);
   });
+  test('a player who rolls over, hops on over the bumps with never four wheels down for long, and rolls over again pays twice', () => {
+    const g = new Game('trail', spec('ridge')), t = g.truck, gas = (seconds: number) => { for (let i = 0; i < 120 * seconds; i++) g.step({ gas: 0.5, brake: 0, hand: false }); }; on(g, () => t.s > 50); flip(g); on(g, told => told.includes('rolled')); t.place(t.s);
+    for (let k = 0; k < 6; k++) { t.y += 0.3; gas(0.4); } flip(g); on(g, told => told.includes('rolled')); expect(g.tows).toBe(2);
+  });
   test('a truck that tumbles on without ever standing well has had one accident', () => {
     const g = new Game('trail', spec('ridge')); on(g, () => g.truck.s > 60); let told = 0; const wait = (seconds: number) => { for (let i = 0; i < 120 * seconds; i++) g.step({ gas: 0, brake: 0, hand: true }); told += kinds(g.events.splice(0), 'rolled'); };
     for (let k = 0; k < 2; k++) { flip(g); wait(1.5); g.truck.place(g.truck.s); wait(0.2); } expect(g.tows).toBe(1); expect(g.rolls).toBe(1); expect(told).toBe(1);
