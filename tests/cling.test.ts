@@ -1,8 +1,9 @@
 // "A vehicle shows where it has been: snow in the tread and in the arches." Decoration only. The numbers of the mud are in mud.test.ts.
 import { describe, expect, test } from 'vitest';
 import { Game } from '../src/sim/game';
-import { wheelsOf } from '../src/sim/trucks';
-import { Mud } from '../src/view/mud';
+import { rng } from '../src/sim/course2d.js';
+import { TRUCKS, wheelsOf } from '../src/sim/trucks';
+import { bodyOf, Mud } from '../src/view/mud';
 import { clingsOn, under } from '../src/view/surfaces';
 import { say, spec } from './kit';
 
@@ -39,5 +40,17 @@ describe('snow on the vehicle', () => {
     const m = new Mud(box), at = (x: number, of?: 'snow') => m.amount(x - 0.1, x + 0.1, -0.1, 0.1, of); m.splat(-1, 0, 0.3, 0.9); m.splat(1, 0, 0.3, 0.9, true); expect(at(-1)).toBeGreaterThan(0.7); expect(at(-1, 'snow')).toBe(0); expect(at(1, 'snow')).toBe(at(1)); expect(at(1)).toBeGreaterThan(0.7);
     m.splat(-1, 0, 0.3, 1, true); m.splat(1, 0, 0.3, 1); expect(at(-1, 'snow')).toBeGreaterThan(0.7); expect(at(1, 'snow')).toBeLessThan(0.2); expect(at(1)).toBeGreaterThan(0.7);
     m.tread[0].mud.fill(1); m.tread[0].snow.fill(1); for (let i = 0; i < 300; i++) m.roll(0, -i * 0.05, 0.4, 0.9, -1, 2, 1 / 60); expect(most(m.tread[0].snow), 'a bog covers the snow in the tread').toBeLessThan(0.3); expect(least(m.tread[0].mud)).toBe(1);
+  });
+  test('snow falls off in pieces and never runs down; a rough road shakes it off sooner', () => {
+    const left = (jolt: number) => { const m = new Mud(box), R = rng(6); m.splat(0, 0.6, 0.6, 1, true); const was = m.amount(-2, 2), sides = m.amount(-2, 2, -0.45, -0.05); let drops = 0, last = was, fell = 0; for (let i = 0; i < 60 * 40; i++) { m.settle(1 / 60, R, jolt); const now = m.amount(-2, 2); if (now < last) { drops++; fell = Math.max(fell, last - now); } last = now; } expect(m.amount(-2, 2, -0.45, -0.05), 'nothing runs down').toBe(sides); return { rest: last / was, drops, biggest: fell / was }; };
+    const calm = left(0), rough = left(1); say('snow left after 40 s on a smooth and on a rough road:', calm.rest.toFixed(2), rough.rest.toFixed(2)); expect(calm.drops, 'pieces').toBeGreaterThan(0); expect(calm.drops).toBeLessThan(40); expect(calm.biggest, 'a piece one can see').toBeGreaterThan(0.01); expect(calm.rest).toBeGreaterThan(0.6); expect(rough.rest).toBeLessThan(calm.rest * 0.7);
+  });
+  test('on every vehicle snow lies thick round the wheels and thin on the cab, and the warm bonnet loses it first', () => {
+    for (const sp of TRUCKS) {
+      const m = new Mud([-sp.LrS - 1, 1.6, sp.LfS + sp.LrS + 2, 3.2], undefined, bodyOf(sp)), R = rng(8), hub = sp.axleY - sp.cgS, roof = Math.max(...sp.hull!.map(p => p[1])) - sp.cgS, top = sp.hull!.filter(p => p[1] - sp.cgS > roof - 0.15).map(p => p[0] + sp.back), cab = top.reduce((a, v) => a + v, 0) / top.length, half = hub + 0.8 * (roof - hub);
+      for (let k = 0; k < 20; k++) for (let x = -3; x < 3; x += 0.15) for (let y = -1.5; y < 1.6; y += 0.15) m.splat(x, y, 0.2, 0.3, true);
+      const arch = m.amount(-sp.LrS - 0.1, -sp.LrS + 0.1, hub + sp.R * 1.1, hub + sp.R * 1.3, 'snow'), pane = m.amount(cab - 0.15, cab + 0.15, half - 0.1, half + 0.1, 'snow'); expect(arch, sp.id).toBeGreaterThan(0.9); expect(pane, `${sp.id}: the driver stays to be seen`).toBeLessThan(0.15);
+      const bonnet = () => m.amount(sp.LfS, sp.LfS + 0.2, hub + sp.R * 1.7, hub + sp.R * 1.9, 'snow'), tail = () => m.amount(-sp.LrS - 0.3, -sp.LrS - 0.1, hub + sp.R * 1.2, hub + sp.R * 1.4, 'snow'), b = bonnet(), t = tail(); expect(b, sp.id).toBeGreaterThan(0.3); for (let i = 0; i < 60 * 30; i++) m.settle(1 / 60, R); expect(bonnet() / b, `${sp.id}: bonnet`).toBeLessThan(0.7 * tail() / t); expect(tail() / t).toBeGreaterThan(0.6);
+    }
   });
 });
