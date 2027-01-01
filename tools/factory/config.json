@@ -2,7 +2,7 @@
   "branch": "next",
   "atOnce": 2,
   "repairs": 2,
-  "deaths": 3,
+  "tries": 3,
   "stuck": 2,
   "retroAfter": 5,
   "claimMinutes": 90,
@@ -54,6 +54,22 @@
     "android/gradlew.bat",
     "android/gradle/",
     "android/app/build.gradle",
-    "android/app/capacitor.build.gradle"
+    "android/app/capacitor.build.gradle",
+    "docs/CODING_STANDARDS.md",
+    ".npmrc",
+    ".cargo/",
+    "core/.cargo/",
+    "core/build.rs",
+    "vitest.config.ts",
+    "vitest.config.js",
+    "vitest.config.mjs",
+    "vitest.config.cjs",
+    "vitest.config.mts",
+    "vitest.config.cts",
+    "vite.config.ts",
+    "vite.config.js",
+    "vite.config.mjs",
+    "vite.config.cjs",
+    "vite.config.cts"
   ]
 }

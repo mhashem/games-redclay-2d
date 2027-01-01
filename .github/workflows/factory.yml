@@ -18,7 +18,7 @@ jobs:
       pull-requests: write
       issues: write
       checks: read
-      actions: read
+      actions: write # to start a failed check once more
       id-token: write # for the Claude app's own token, so that its pushes start the checks
     runs-on: ubuntu-latest
     timeout-minutes: 55 # the app's token lives for an hour

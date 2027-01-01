@@ -36,26 +36,33 @@ describe('the factory brakes', () => {
   test('a merge needs green checks and a yes for this very commit', () => {
     expect(need(pr(1, 1, { comments: [PASS] }), cfg).do).toBe('merge'); expect(need(pr(1, 1), cfg).do).toBe('judge');
     expect(need(pr(1, 1, { sha: '1234567', comments: [PASS] }), cfg).do).toBe('judge');
-    for (const [more, want] of [[{ ci: 'waiting' }, 'wait'], [{ ci: 'red' }, 'repair'], [{ behind: true }, 'update'], [{ conflict: true }, 'repair'], [{ comments: [PASS, FAIL] }, 'repair']] as const) expect(need(pr(1, 1, { comments: [PASS], ...more }), cfg).do).toBe(want);
+    for (const [more, want] of [[{ ci: 'waiting' }, 'wait'], [{ ci: 'red' }, 'rerun'], [{ behind: true }, 'update'], [{ conflict: true }, 'repair'], [{ comments: [PASS, FAIL] }, 'repair']] as const) expect(need(pr(1, 1, { comments: [PASS], ...more }), cfg).do).toBe(want);
   });
-  test('two repairs, then it belongs to the owner', () => { const R = mark('repair'); expect(need(pr(1, 1, { ci: 'red', comments: [R] }), cfg).do).toBe('repair'); expect(need(pr(1, 1, { ci: 'red', comments: [R, R] }), cfg).do).toBe('give-up'); });
+  test('two repairs, then it belongs to the owner', () => { const R = mark('repair'); expect(need(pr(1, 1, { conflict: true, comments: [R] }), cfg).do).toBe('repair'); expect(need(pr(1, 1, { conflict: true, comments: [R, R] }), cfg).do).toBe('give-up'); });
   test('it cannot change its own rules, the checks or the rules of the house', () => {
-    for (const f of ['.github/workflows/ci.yml', 'tools/factory/config.json', 'AGENTS.md', '.claude/agents/player.md', 'package.json', 'vite.config.mts', 'tests/factory.test.ts', 'core/Cargo.toml', 'tools/core.mjs', 'tests/app/drive.mjs', 'android/app/build.gradle']) expect(need(pr(1, 1, { files: [f], comments: [PASS] }), cfg).do, f).toBe('give-up');
+    for (const f of ['.github/workflows/ci.yml', 'tools/factory/config.json', 'AGENTS.md', '.claude/agents/player.md', 'package.json', 'vite.config.mts', 'tests/factory.test.ts', 'core/Cargo.toml', 'tools/core.mjs', 'tests/app/drive.mjs', 'android/app/build.gradle', 'vitest.config.ts', '.npmrc']) expect(need(pr(1, 1, { files: [f], comments: [PASS] }), cfg).do, f).toBe('give-up');
     expect(forbidden(['docs/AGENTS.md', 'src/sim/game.ts'], cfg.ownerOnly)).toEqual([]);
   });
   test('the owner takes an issue back halfway: it is not merged, and not built again', () => { for (const l of ['bug P1 water', 'ready P1 needs-owner']) expect(step([issue(1, l)], [pr(10, 1, { comments: [PASS] })]).do, l).toBe('idle'); });
   test('a run dies between the merge and the last words: the issue is closed, not built twice', () => expect(step([issue(1, 'ready P1', { comments: [mark('merged')] })])).toMatchObject({ do: 'close', issue: 1 }));
-  test('three runs in a row die on an issue: it goes to the owner; one that ends well in between starts the count again', () => {
-    const c = (...m: object[]) => step([issue(1, 'ready P1', { comments: m })]).do, D = mark('claim', 200);
-    expect(c(D, D)).toBe('build'); expect(c(D, D, D)).toBe('give-up'); expect(c(D, D, mark('free', 150), D)).toBe('build'); expect(c(D, D, D, mark('stuck', 100))).toBe('build');
-    expect(step([issue(1, 'ready P1', { comments: [D, D, D] })], [pr(10, 1)]).do).toBe('give-up');
+  test('three runs in a row get nowhere with an issue, whether they died or gave it back: it goes to the owner', () => {
+    const c = (...m: object[]) => step([issue(1, 'ready P1', { comments: m })]).do, D = mark('claim', 200), F = mark('free', 150);
+    expect(c(D, D)).toBe('build'); expect(c(D, D, D)).toBe('give-up'); expect(c(D, F, D, F, D, F)).toBe('give-up'); expect(c(D, D, D, mark('stuck', 100))).toBe('build');
+    const judged = (at: number, ...m: object[]) => step([issue(1, 'ready P1', { comments: [D, D, D] })], [pr(10, 1, { at: NOW - at * MIN, comments: m })]).do;
+    expect(judged(300)).toBe('give-up'); expect(judged(100), 'a new commit is progress').toBe('judge'); expect(judged(300, mark('repair', 100)), 'so is a repair').toBe('judge');
+    expect(step([issue(1, 'ready P1', { merged: true, comments: [D, F, D, F, D, F] })]).do, 'nobody manages to close it').toBe('give-up');
+  });
+  test('the owner merges by hand, or a run dies right after the merge: the issue is not built again', () => expect(step([issue(1, 'ready P1', { merged: true })]).do).toBe('close'));
+  test('a red check gets one more chance for the same commit, then it is repaired', () => {
+    const red = (...m: object[]) => need(pr(1, 1, { ci: 'red', comments: m }), cfg).do, again = (ago: number, sha = 'abcdef1') => ({ body: `x\n<!-- factory rerun ${sha} -->`, at: NOW - ago * MIN });
+    expect(red()).toBe('rerun'); expect(red(again(1))).toBe('wait'); expect(red(again(20))).toBe('repair'); expect(red(again(20, '1234567'))).toBe('rerun');
   });
   test('checks that never end count as red', () => { expect(need(pr(1, 1, { ci: 'waiting', at: NOW - 10 * MIN }), cfg).do).toBe('wait'); expect(need(pr(1, 1, { ci: 'waiting', at: NOW - (cfg.checksMinutes + 1) * MIN }), cfg).do).toBe('repair'); });
-  test('the owner sends a stuck one back: it gets its repairs anew, and an old yes no longer counts', () => { const R = mark('repair'); expect(need(pr(1, 1, { ci: 'red', comments: [R, R, mark('stuck')] }), cfg).do).toBe('repair'); expect(need(pr(1, 1, { comments: [PASS, mark('stuck')] }), cfg).do).toBe('judge'); });
+  test('the owner sends a stuck one back: it gets its repairs anew, and an old yes no longer counts', () => { const R = mark('repair'); expect(need(pr(1, 1, { conflict: true, comments: [R, R, mark('stuck')] }), cfg).do).toBe('repair'); expect(need(pr(1, 1, { comments: [PASS, mark('stuck')] }), cfg).do).toBe('judge'); });
   test('GitHub does not know yet whether it still fits: wait, instead of handing a conflict to somebody who may not write code', () => expect(need(pr(1, 1, { unsure: true, behind: true }), cfg).do).toBe('wait'));
   test('an issue that names no part of the game runs alone', () => {
     const busy = (labels: string) => issue(1, labels, { comments: [mark('claim')] });
-    expect(step([busy('ready P1 water'), issue(2, 'ready P1'), issue(3, 'ready P2 art')])).toMatchObject({ do: 'build', issue: 3 });
+    expect(step([busy('ready P1 water'), issue(2, 'ready P1'), issue(3, 'ready P2 art')]).do, 'nothing overtakes it').toBe('wait'); expect(step([busy('ready P1 water'), issue(2, 'ready P3'), issue(3, 'ready P2 art')])).toMatchObject({ do: 'build', issue: 3 });
     expect(step([busy('ready P1'), issue(3, 'ready P2 art')]).do).toBe('wait'); expect(step([issue(2, 'ready P1')])).toMatchObject({ do: 'build', issue: 2 });
     expect(step([busy('ready P1 water found-by-factory'), issue(3, 'ready P2 art found-by-factory')])).toMatchObject({ do: 'build', issue: 3 });
   });
