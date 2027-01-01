@@ -1,5 +1,5 @@
 {
-  "branch": "factory-pipeline",
+  "branch": "assembly",
   "atOnce": 2,
   "repairs": 2,
   "tries": 3,
