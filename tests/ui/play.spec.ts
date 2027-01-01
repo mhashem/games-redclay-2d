@@ -478,3 +478,22 @@ test('a player who drives through the first drift sees white tyres and snow in t
   const half = (from: number): [number, number][] => Array.from({ length: 40 }, (_, i) => [from + (i % 8) * 0.05, P.hub + 0.25 + Math.floor(i / 8) * 0.05]); await page.evaluate(hub => { const s = window.redclay.scene, m = s.rig.mud; window.redclay.game.truck.place(60); m.data.fill(0); for (let i = 0; i < 3; i++) for (let x = 0; x < 0.5; x += 0.1) for (let y = 0.2; y < 0.55; y += 0.1) { m.splat(-0.85 + x, hub + y, 0.15, 0.9); m.splat(-0.15 + x, hub + y, 0.15, 0.9, true); } }, P.hub);
   const mud = await colours(page, `${what}-mud-and-snow`, half(-0.8)), snow = await colours(page, `${what}-mud-and-snow`, half(-0.1)); console.log(what, 'mud and snow', mud, snow); expect(mud.dark).toBeGreaterThan(0.7); expect(mud.white).toBeLessThan(0.1); expect(snow.white).toBeGreaterThan(0.7); expect(errors).toEqual([]);
 });
+/** A truck that is white all over is driven five times over the same stretch, at 15 km/h, too slow to throw new snow: how much of the snow is gone after that. */
+const shaken = (page: Page, at: number) => page.evaluate(at => {
+  const g = window.redclay.game, t = g.truck, s = window.redclay.scene, m = s.rig.mud, paint = s.app.render, draw = s.still as (dt: number) => void, v = 4.2, thrown = s.thrown, all = () => m.amount(-9, 9, -9, 9, 'snow'); s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H');
+  m.data.fill(0); for (let k = 0; k < 20; k++) for (let x = -3; x < 3; x += 0.15) for (let y = -1.5; y < 1.6; y += 0.15) m.splat(x, y, 0.2, 0.3, true); const was = all();
+  for (let n = 0; n < 5; n++) { t.place(at); t.v = t.vs = v; for (const w of t.wheels) w.om = v / g.sp.R; for (let k = 0; k < 60 * 4; k++) { for (let q = 0; q < 2; q++) g.step({ gas: t.v < v ? 0.5 : 0, brake: t.v > v + 0.5 ? 0.3 : 0, hand: false }); draw.call(s, 1 / 60); } }
+  s.app.render = paint; return { gone: 1 - all() / was, to: t.s, thrown: s.thrown - thrown };
+}, at);
+/** 200 lumps of snow fly at a clean truck that stands still, in front of its bodywork round the place `x`, `y`: how many are still in the air a tenth of a second later, and how much lies there. */
+const pelted = (page: Page, x: number, y: number) => page.evaluate(([x, y]) => {
+  const g = window.redclay.game, t = g.truck, s = window.redclay.scene, m = s.rig.mud, paint = s.app.render, draw = s.still as (dt: number) => void, cos = Math.cos(t.pitch), sin = Math.sin(t.pitch); s.app.render = () => { }; g.phase = 'drive'; t.place(60); m.data.fill(0); let hits = 0;
+  s.bits.forEach((b, i) => { b.on = i < 200; if (!b.on) return; const a = x - 0.2 + 0.2 * i / 200; if (m.hits(a, y) && m.hits(a + 0.15, y - 0.03)) hits++; Object.assign(b, { kind: 'lump', s: t.s + a * cos - y * sin, y: t.y + a * sin + y * cos, vs: 2, vy: 0, reach: 0.1, size: 0.03, grow: 0, life: 1.4, max: 1.4, a: 1, drag: 0, g: 9.8 }); });
+  for (let k = 0; k < 6; k++) draw.call(s, 1 / 60); s.app.render = paint; return { hits, flying: s.bits.filter(b => b.on).length, lies: m.amount(x - 0.1, x + 0.1, y - 0.1, y + 0.1, 'snow') };
+}, [x, y] as const);
+test('a player with snow on the truck loses it sooner on the log road than on a smooth one; lumps that hit the cab bounce off, those that hit an arch stay there', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name), 'nothing in here depends on the screen'); await open(page, { course: 'snow', truck: 0 }); await page.click('#go'); const what = info.project.name;
+  const smooth = await shaken(page, 40), logs = await shaken(page, 302); console.log(what, 'snow shaken off on a smooth road', smooth, 'and on logs', logs); expect(smooth.thrown + logs.thrown, 'nothing new comes on').toBe(0); expect(smooth.gone).toBeLessThan(0.3); expect(logs.gone, 'by chance alone it is never more than a fifth').toBeGreaterThan(0.38);
+  const P = await page.evaluate(() => { const { LrS, axleY, cgS, R } = window.redclay.game.sp; return { LrS, hub: axleY - cgS, R }; }), cab = await pelted(page, -0.3, 0.8), arch = await pelted(page, -P.LrS, P.hub + P.R * 1.4); console.log(what, 'lumps at the cab', cab, 'and at the arch', arch);
+  for (const o of [cab, arch]) expect(o.hits, 'all of them fly in front of bodywork').toBe(200); expect(cab.flying).toBeGreaterThan(150); expect(arch.flying, 'they stay, and do not break up as on the ground').toBe(0); expect(arch.lies).toBeGreaterThan(0.5); expect(cab.lies).toBeLessThan(0.15); expect(errors).toEqual([]);
+});
