@@ -50,6 +50,12 @@ public class PhonePlugin extends Plugin {
         }
     }
 
+    /** A call, another app, the lock: the game pauses at once. The page alone hears of it late or, when it comes back quickly, never. */
+    @Override
+    protected void handleOnPause() {
+        notifyListeners("away", new JSObject());
+    }
+
     /** Otherwise the phone would keep calling, and holding on to, a game that is gone. */
     @Override
     protected void handleOnDestroy() {

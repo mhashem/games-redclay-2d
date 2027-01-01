@@ -16,5 +16,7 @@ export const phone = {
   awake(on: boolean): void { void native?.awake({ on }); },
   leave(): void { void native?.leave(); },
   onBack(f: () => void): void { native?.addListener('back', f); },
+  /** Something else came in front: a call, another app, the lock. */
+  onAway(f: () => void): void { native?.addListener('away', f); },
   onHeat(f: (hot: boolean) => void): void { native?.addListener('heat', o => f(!!o.hot)); }
 };

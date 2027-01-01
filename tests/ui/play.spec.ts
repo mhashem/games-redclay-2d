@@ -189,8 +189,8 @@ test('a player whose connection drops sees a message and a retry button that wor
 
 /** Stands in for PhonePlugin.java: the same calls, and a note of each. */
 const inApp = (page: Page, saved: object | null, buzzes = true) => page.addInitScript(([saved, buzzes]) => {
-  const w = window as unknown as { Capacitor: unknown; app: { calls: [string, unknown][]; back?: () => void; heat?: (o: { hot: boolean }) => void } }, calls: [string, unknown][] = [], note = (name: string) => (o: unknown) => { calls.push([name, o]); return Promise.resolve(); }; w.app = { calls };
-  w.Capacitor = { Plugins: { Phone: { pulse: note('pulse'), save: note('save'), awake: note('awake'), leave: note('leave'), load: () => Promise.resolve({ text: saved ? JSON.stringify(saved) : '', buzzes, test: true }), addListener: (name: 'back' | 'heat', f: () => void) => { w.app[name] = f; } } } };
+  const w = window as unknown as { Capacitor: unknown; app: { calls: [string, unknown][]; back?: () => void; away?: () => void; heat?: (o: { hot: boolean }) => void } }, calls: [string, unknown][] = [], note = (name: string) => (o: unknown) => { calls.push([name, o]); return Promise.resolve(); }; w.app = { calls };
+  w.Capacitor = { Plugins: { Phone: { pulse: note('pulse'), save: note('save'), awake: note('awake'), leave: note('leave'), load: () => Promise.resolve({ text: saved ? JSON.stringify(saved) : '', buzzes, test: true }), addListener: (name: 'back' | 'away' | 'heat', f: () => void) => { w.app[name] = f; } } } };
 }, [saved, buzzes] as const);
 const app = <T>(page: Page, f: string): Promise<T> => page.evaluate(`(app => ${f})(window.app)`);
 
@@ -213,6 +213,8 @@ test('in the app a player keeps the results, feels the truck, leaves with the ba
   // A knock, a landing and an axle that snaps: each is felt
   await page.evaluate(() => { const g = window.redclay.game; g.phase = 'drive'; g.events.push({ type: 'hit', v: 3 } as never); }); await expect.poll(() => app(page, "app.calls.filter(c => c[0] === 'pulse').length")).toBeGreaterThan(0);
   for (const e of [{ type: 'land', v: 3 }, { type: 'break', axle: 1, why: 'blow' }]) { await page.waitForTimeout(350); const n = await app<number>(page, "app.calls.filter(c => c[0] === 'pulse').length"); await page.evaluate(e => { window.redclay.game.events.push(e as never); }, e); await expect.poll(() => app(page, "app.calls.filter(c => c[0] === 'pulse').length"), { message: e.type }).toBeGreaterThan(n); }
+  // A call comes in: paused, and it waits for the player
+  await app(page, 'app.away()'); await expect(page.locator('#phead')).toHaveText('Paused'); await page.click('#pgo'); await expect(page.locator('#panel')).toBeHidden();
   // Back: pause, then the first screen, then away
   await app(page, 'app.back()'); await expect(page.locator('#phead')).toHaveText('Paused'); expect(await app(page, "app.calls.filter(c => c[0] === 'awake').at(-1)")).toEqual(['awake', { on: false }]); expect(await layout(page)).toEqual([]); await expect(page.locator('#ptable')).toContainText('This phone');
   await page.click('#pfeel'); await expect(page.locator('#pfeel')).toHaveText('Vibration off'); expect(JSON.parse(await app(page, "app.calls.filter(c => c[0] === 'save').at(-1)[1].text"))).toMatchObject({ feel: false, course: 'canyon', 'canyon:atlas': { stars: 2 } }); expect(await app(page, "app.calls.some(c => c[0] === 'awake' && !c[1].on)")).toBe(true); const quiet = await app<number>(page, "app.calls.filter(c => c[0] === 'pulse').length"); await page.click('#pgo'); expect(await app(page, "app.calls.filter(c => c[0] === 'awake').at(-1)"), 'on again after the pause').toEqual(['awake', { on: true }]); await page.evaluate(() => { window.redclay.game.events.push({ type: 'hit', v: 3 } as never); }); await page.waitForTimeout(500); expect(await app(page, "app.calls.filter(c => c[0] === 'pulse').length")).toBe(quiet);

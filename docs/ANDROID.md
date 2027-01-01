@@ -18,6 +18,7 @@ The finished app is `android/app/build/outputs/apk/debug/app-debug.apk`. CI buil
 | Vibration that follows the truck: stones, digging tyres, an axle near its limit | `src/view/feel.ts` decides, `PhonePlugin.java` shakes |
 | Results kept with the app and taken along to a new phone | `store.ts`, `PhonePlugin.java`, `data_extraction_rules.xml` |
 | Back button: pause, first screen, away | `main.ts` |
+| A call or another app in front pauses the drive at once | `PhonePlugin.java`, `main.ts` |
 | Screen stays on while driving | `main.ts` |
 | Fewer dots when pictures come late, or when the phone gets hot | `src/view/pace.ts` |
 

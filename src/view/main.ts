@@ -69,7 +69,7 @@ function card(head: string, big: string, sub: string, rows: [string, string][], 
 press($('pgo'), () => screen === 'pause' ? resume() : begin()); press($('pagain'), begin); press($('phome'), () => void title());
 const tellFeel = (): void => { $('pfeel').textContent = feel.on ? 'Vibration on' : 'Vibration off'; $('pfeel').setAttribute('aria-pressed', String(feel.on)); }; tellFeel();
 press($('pfeel'), () => { feel.on = !feel.on; write('feel', feel.on); tellFeel(); feel.clunk(); });
-phone.onBack(() => screen === 'play' ? pause() : screen === 'title' ? phone.leave() : void title()); phone.onHeat(hot => { pace.heat(hot); if (ready) sharpen(); });
+phone.onBack(() => screen === 'play' ? pause() : screen === 'title' ? phone.leave() : void title()); phone.onAway(pause); phone.onHeat(hot => { pace.heat(hot); if (ready) sharpen(); });
 
 function finished(): void {
   screen = 'done'; controls.release(); sound.silence(); phone.awake(false); const r = game.result(), id = game.sp.id, old = bestOf(game.course, id), record = better(game.course, r, old); if (record) keep(game.course, id, r);
