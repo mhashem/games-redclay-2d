@@ -49,8 +49,8 @@ export class Game {
   private before = [1, 1]; private moving = 0; private anchor = -99; private idle = 0; private readonly psiSteps: number[];
   /** Furthest place reached, and seconds of pedal since the truck last got a metre further. */
   private furthest = -99; private barren = 0; private spinning = 0;
-  /** In the race: seconds left until a truck that rolled over is stopped, how long it has stood on its wheels, and where it last stood well. */
-  private over = 0; private stood = 0; private stand: number;
+  /** A rollover that is not over yet, seconds left until the race is stopped for it, how long the truck has stood on its wheels, and where it last stood well. */
+  private fell = false; private over = 0; private stood = 0; private stand: number;
   /** Which obstacle the last winch was for, the advice given there already, and what snapped the axle last. */
   private towedAt = -1; private told: string[] = []; private snap: '' | 'blow' | 'twist' = '';
 
@@ -123,12 +123,12 @@ export class Game {
   /** Winch on the trail, back on the road in the race. */
   rescue(): void {
     if (this.phase !== 'drive' || !this.help) return;
-    const t = this.truck, c = this.ground.course; let to = Math.max(c.START, t.s - PULL_BACK);
-    if (this.trail) { const o = c.obs[this.passed]; if (o && t.s > o.s - o.half - PULL_BACK) to = Math.max(c.START, o.s - o.half - PULL_BACK); this.charge(); t.repair(); this.before = [1, 1]; this.tows++; }
+    const t = this.truck, c = this.ground.course; let to = clamp(t.s - PULL_BACK, c.START, c.FINISH - PULL_BACK); // who slid over the finish on the roof comes back for it
+    if (this.trail) { const o = c.obs[this.passed]; if (o && t.s > o.s - o.half - PULL_BACK) to = Math.max(c.START, o.s - o.half - PULL_BACK); this.charge(); t.repair(); this.before = [1, 1]; if (!this.fell) this.tows++; /* a rollover has paid for it already */ }
     else to = Math.max(c.START, t.s - 4);
     this.putBack(to); this.events.push({ type: 'towed', tip: this.tip() });
   }
-  private putBack(to: number): void { this.truck.place(to); this.truck.events.length = 0; this.stuck = this.idle = this.barren = 0; this.furthest = to; this.help = false; this.crawl = 0; this.loose.wake(to); }
+  private putBack(to: number): void { this.truck.place(to); this.truck.events.length = 0; this.stuck = this.idle = this.barren = 0; this.furthest = to; this.help = this.fell = false; this.stood = this.crawl = 0; this.loose.wake(to); }
 
   // ---------- One step of 1/120 s ----------
   step(p: Pedals): void {
@@ -140,7 +140,7 @@ export class Game {
     }
     if (this.phase === 'done') { this.move({ gas: 0, brake: Math.abs(t.v) > 0.3 && t.dir > 0 ? 0.5 : 0, hand: true }); return; }
     this.time += dt; if (p.brake > 0.05) this.crawl = 0; this.move(p);
-    if (this.over > 0) { if ((this.over -= dt) <= 0) { this.over = this.stood = 0; this.time += ROLL_COST; this.putBack(this.stand); this.events.push({ type: 'righted', cost: ROLL_COST }); } return; }
+    if (this.over > 0) { if ((this.over -= dt) <= 0) { this.over = 0; this.time += ROLL_COST; this.putBack(this.stand); this.events.push({ type: 'righted', cost: ROLL_COST }); } return; }
 
     const tipped = Math.cos(t.pitch) < 0.41, still = Math.abs(t.v) < 1, snapped = t.broken[0] || t.broken[1];
     const pressing = p.gas > 0.05 || p.brake > 0.05 || this.crawl > 0;
@@ -151,9 +151,10 @@ export class Game {
     // Whoever backs up further than the winch would pull does it on purpose, and starts anew from there
     if (t.s > this.furthest + 1 || p.brake > 0.05 && t.s < this.furthest - PULL_BACK) { this.furthest = t.s; this.barren = 0; } else if (p.gas > 0.05 || this.crawl > 0) this.barren += dt;
     this.moving = Math.abs(t.v) > 0.3 && !tipped ? this.moving + dt : 0;
-    this.stood = !tipped && t.wheels.every(w => w.on) ? this.stood + dt : 0; if (this.stood > STANDS) this.stand = t.s;
+    this.stood = !tipped && t.wheels.every(w => w.on) ? this.stood + dt : 0; if (this.stood > STANDS) { this.stand = t.s; this.fell = false; }
     this.help = snapped || (this.help ? (this.moving < 0.5 || this.idle > 1 || this.barren >= BARREN) && Math.abs(t.v) < 3 : this.stuck >= STUCK_AFTER || this.idle >= 5 || this.barren >= BARREN && Math.abs(t.v) < 1);
 
+    if (tipped) return; // nothing counts upside down: neither an obstacle nor a checkpoint nor the finish
     const c = this.ground.course, rear = t.s - this.sp.LrS;
     if (this.trail) {
       const o = c.obs[this.passed];
@@ -167,7 +168,12 @@ export class Game {
     this.loose.wake(this.truck.s);
     this.truck.step({ gas: p.gas, brake: p.brake, hand: p.hand, locks: this.locks, manual: this.manual, crawl: this.crawl });
     this.loose.step();
-    for (const e of this.truck.events.splice(0)) { this.events.push(e); if (e.type === 'break') this.snap = e.why; if (e.type === 'rolled' && this.phase === 'drive') { this.rolls++; if (!this.trail) { this.over = ROLL_STOP; this.help = false; } } }
+    for (const e of this.truck.events.splice(0)) { if (e.type === 'rolled' && !this.roll()) continue; this.events.push(e); if (e.type === 'break') this.snap = e.why; }
+  }
+  /** The truck lies on its roof: the race is stopped soon, a trail costs a winch. Until it has stood well again it is the same accident. */
+  private roll(): boolean {
+    if (this.phase !== 'drive' || this.fell) return false;
+    this.fell = true; this.rolls++; if (this.trail) this.tows++; else { this.over = ROLL_STOP; this.help = false; } return true;
   }
   private finish(): void {
     this.phase = 'done';

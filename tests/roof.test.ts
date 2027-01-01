@@ -1,6 +1,6 @@
 // A crash has a price: what a truck does on its roof, and what that costs.
 import { describe, expect, test } from 'vitest';
-import { Game, type GameEvent } from '../src/sim/game';
+import { CHECKPOINTS, Game, type GameEvent } from '../src/sim/game';
 import { player } from './player';
 import { asphalt, pad, run, say, spec, Truck, TRUCKS } from './kit';
 
@@ -33,5 +33,36 @@ describe('a rollover in the race', () => {
   test('a race with one rollover takes at least 5 s longer than the same race without', () => {
     const race = (roll: boolean): number => { const g = new Game('race', spec('ridge')); on(g, () => g.truck.s > 620); if (roll) flip(g); on(g, () => g.phase === 'done'); expect(g.rolls).toBe(roll ? 1 : 0); return g.time; }, clean = race(false), rolled = race(true);
     say('the race takes', clean.toFixed(1), 's, with one rollover', rolled.toFixed(1), 's'); expect(rolled - clean).toBeGreaterThan(5);
+  });
+});
+
+describe('a rollover on a trail', () => {
+  test('a player who rolls over and then drives a clean run gets two stars, not three', () => {
+    const g = new Game('trail', spec('ridge')); while (g.truck.psi > g.sp.tyre.trail) g.stepTyres(); on(g, () => g.truck.s > 60); flip(g); on(g, () => g.help); expect(g.rolls).toBe(1); expect(g.tows).toBe(1);
+    g.rescue(); expect(g.tows, 'the winch that fetches it from its roof is the one already counted').toBe(1); expect(Math.cos(g.truck.pitch)).toBeGreaterThan(0.99);
+    on(g, () => g.phase === 'done'); expect(g.health).toBeGreaterThan(0.75); expect(g.tows).toBe(1); expect(g.stars).toBe(2);
+  });
+  test('a player who comes back onto the wheels by luck pays for the rollover all the same, and the next winch is another one', () => {
+    const g = new Game('trail', spec('ridge')); on(g, () => g.truck.s > 60); flip(g); on(g, told => told.includes('rolled')); g.truck.place(g.truck.s); on(g, () => g.truck.s > 75); expect(g.tows).toBe(1); g.help = true; g.rescue(); expect(g.tows).toBe(2);
+  });
+  test('a truck that tumbles on without ever standing well has had one accident', () => {
+    const g = new Game('trail', spec('ridge')); on(g, () => g.truck.s > 60); let told = 0; const wait = (seconds: number) => { for (let i = 0; i < 120 * seconds; i++) g.step({ gas: 0, brake: 0, hand: true }); told += kinds(g.events.splice(0), 'rolled'); };
+    for (let k = 0; k < 2; k++) { flip(g); wait(1.5); g.truck.place(g.truck.s); wait(0.2); } expect(g.tows).toBe(1); expect(g.rolls).toBe(1); expect(told).toBe(1);
+  });
+});
+
+describe('only wheels count', () => {
+  test.each([0, 3])('a player who slides over checkpoint %i on the roof has not passed it, is put back before it, and passes it on the wheels', i => {
+    const g = new Game('race', spec('ridge')), t = g.truck, at = CHECKPOINTS[i]; on(g, () => g.phase === 'drive'); g.passed = i; t.place(at - 12); on(g, () => t.s > at - 9); flip(g); t.vs = 20;
+    on(g, () => t.s > at + 2); expect(Math.cos(t.pitch)).toBeLessThan(0); expect(g.passed).toBe(i); on(g, told => told.includes('righted')); expect(g.passed).toBe(i); expect(t.s).toBeLessThan(at);
+    const told = on(g, () => g.passed > i); expect(t.s).toBeCloseTo(at, 0); expect(kinds(told, 'checkpoint')).toBe(1); expect(Math.cos(t.pitch)).toBeGreaterThan(0.8);
+  });
+  test.each(['race', 'trail'] as const)('a player who slides over the finish of the %s on the roof has to come back for it on the wheels', course => {
+    const g = new Game(course, spec('ridge')), t = g.truck, end = g.ground.course.FINISH; on(g, () => g.phase === 'drive'); g.passed = course === 'race' ? CHECKPOINTS.length : g.ground.course.obs.length; t.place(end - 12); on(g, () => t.s > end - 10); flip(g); t.vs = 20;
+    on(g, () => t.s > end + 2); expect(g.phase).toBe('drive'); on(g, () => Math.abs(t.v) < 0.3 || g.rolls > 0 && t.s < end); expect(g.phase).toBe('drive'); if (course === 'trail') { on(g, () => g.help); g.rescue(); }
+    expect(t.s).toBeLessThan(end); on(g, () => g.phase === 'done'); expect(Math.cos(t.pitch)).toBeGreaterThan(0.8); expect(g.stars).toBe(course === 'race' ? 0 : 2);
+  });
+  test('an obstacle that a player slides past on the roof is not cleared', () => {
+    const g = new Game('trail', spec('ridge')), t = g.truck, o = g.ground.course.obs[0]; t.place(o.s + o.half - 2); on(g, () => true); flip(g); t.vs = 18; on(g, () => g.help); expect(t.s - g.sp.LrS).toBeGreaterThan(o.s + o.half); expect(g.passed).toBe(0); g.rescue(); expect(t.s).toBeLessThan(o.s - o.half);
   });
 });
