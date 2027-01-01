@@ -34,7 +34,7 @@
 - **Locks and crawl control** switch off when leaving 4L, if the truck cannot use them there.
 - **"Back on the road"** in the race moves the truck 4 m back.
 - **A tap shorter than one picture** still counts as a press.
-- **Bow wave, dust and mud** are only decoration; everything else on the canvas is read from the simulation.
+- **Bow wave, dust and mud** (dust since 31 December in `dust.ts`, see below) are only decoration; everything else on the canvas is read from the simulation.
 
 ## Step 8: after a review by a second AI agent
 - **Reverse** needs a standstill for 0.4 s when the brake was pressed to stop a moving truck, forwards or backwards. Before, the brake gave reverse gas to a truck that rolled back downhill.
@@ -112,7 +112,6 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **Two trucks in the list, not a switch:** with roof and with cage they differ in tyres, axles, springs, weight and best times, so each is a truck of its own.
 - **Real size and parts, our own shape.** Sizes, angles, gears and parts are facts. The body is drawn anew, without the maker's name, badge, slotted grille or tyre lettering, as for every truck here.
 - **`trucks.json` stays as given;** the new ones are in `own-trucks.json` and stand behind the first four, so saved choices still fit. A colour that is missing or damaged in the save becomes the first paint.
-- **Springs, dampers and arms are drawn by the game** (`rods.ts`, `rig.ts`) between a picture of what lies behind the wheels and the body, exactly as long as the simulation has them. The first four trucks keep their simpler springs.
 - **A tread can be good at something** (`tyre.tread`). Tyres without it, all of the first four trucks, grip as before.
 - **86 and 97 to 1 in first gear of 4L,** 1.6 to 1.9 times as low as the lowest truck of the specification (52). The four-wheel test truck then needs the same steady converter as the game, or its push flips from slice to slice; `truck.ts` uses it above 60 to 1, so the four given trucks are untouched.
 - **The front shafts of the hard top were set too weak at first** (5,600 Nm, a guess). With the shorter factory travel the four-wheel truck lifts wheels in the deep ruts of the trail (214 m), the locked front axle sends everything to one wheel, and the guess cost it 12% of its health. It was twist at crawling speed, neither a blow nor the bump stop. The limit now follows from the thickness of the real shafts (`docs/NUMBERS.md`): 6,300 Nm, and the axle comes through sound.
@@ -127,3 +126,51 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **`tests/player.ts` has a lighter foot on snow:** it remembers how much gas made the wheels spin and stays a little below, as a careful driver does. In deep fresh snow it stays on the gas like anywhere else.
 - **The winch says "less gas" only to someone whose wheels were spinning,** and never in deep fresh snow, where more slip gives more push.
 - **A hop over soft ground** used to lift the ground under the tyre and hit it on landing; a wheel in the air now remembers how deep it had sunk.
+
+## On an iPhone in Safari (31 December)
+- **Safari floats its address over the top middle** of a phone lying down and takes every tap there, the winch button included. Outside a home screen app the course line now stands beside the clock and everything the game says lies below 58 px. Size of the address read from a player's picture: 185 x 45 points from 8 points down.
+- **The picture fills the whole screen,** under the notch and the home bar; controls and words keep clear of both.
+- **Every control in the drive ignores scrolling, long presses and double taps.** A thumb that rolled a little used to become a scroll, and the press was lost.
+- **Sound plays with the silent switch on,** as in a music player, because the game has a sound button of its own. With that off, the player's own music goes on. After a phone call the next touch brings the sound back.
+- **The engine is heard on the loudspeaker of a phone.** At idle nearly all of it lay below 150 Hz; its overtones between 400 and 4000 Hz are now part of the sound.
+- **Netlify's own badge** covered 4L and the gas pedal. It belongs to the host, not the game, and is turned off in the project's settings there.
+
+## Dust (31 December)
+- **No physics engine for it.** The game already knows the load, speed and slip of each wheel, and that is what raises dust. Each cloud is one picture with a place, a speed and a size; a second of it costs the processor about half a millisecond.
+- **Raised** by rolling and by scrubbing, times the load, on dry ground only. Mud, water and ice give none, bare rock hardly any, fresh snow more than packed. A tyre out of the ford or the bog stays clean for five metres and is dry after thirteen. A landing after more than a tenth of a second in the air raises a burst.
+- **Fades by spreading:** a cloud grows and the same dust covers more, so more light comes through. The truck drags air along, further back a light wind is left.
+- **Limits for a phone:** at most 80 clouds, and all together they may cover the screen less than three times (measured: 2.5 at most in 100 seconds of the desert with a careful player). A first version reached six. The fuller the screen, the fewer new clouds come, each holding more; clouds off the screen are not drawn.
+- **Decoration only.** How much a wheel raises is tuned by eye, not measured.
+
+## Physics in Rust (31 December)
+- **Moved, not rewritten.** Truck, drivetrain, tyres, soil, ruts and loose stones do in Rust what they did in TypeScript. The game runs them as WebAssembly, 103 KB inside the script. Courses, rules, screens and drawing stay in TypeScript: they change often and cost little.
+- **How it was compared.** An independent review drove both side by side on the same ground, the old code with the same sine and power: 90 drives, 1.8 hours of play, every number of the truck at every step. 88 are equal to the last bit, two differ from the 16th digit on. In the game itself the course is now sampled every 4 cm, which moves it by less than a thousandth of a millimetre; a truck on rock magnifies even that, so whole drives part in detail. Over 90 whole courses the stars, medals and winches were the same and the mean times within half a second.
+- **The same everywhere.** Sine, power and the rest come from one library compiled in, so no phone uses its own. `tests/tape.test.ts` records drives in WebAssembly and `core/tests/replay.rs` replays them as an ordinary program: every number is the same to the last bit.
+- **Speed, measured on one server, not on a phone:** a second of play took 2.9 to 4.0 ms of physics before and takes 1.3 to 1.7 ms now, 2.1 to 2.5 times less. Drawing was and is the larger part, so this alone does not make a slow phone smooth.
+- **The course is handed over as a strip,** a point every 4 cm with what lies there. The physics never has to ask back while it drives. Only the surfaces of the tests are asked, call by call.
+- **No binding generator.** Plain numbers in shared memory, found by name, so reading the truck for the picture costs nothing and no glue code has to be shipped.
+- **Tests that changed with it.** That brakes add no push in reverse is now tested in Rust, where a single slice can be looked at. The tests of the specification's wide ground use `tests/wide.ts`, and the game's own ground got the same stories about ruts plus a comparison of the whole course as drawn and as felt. The formula for tyre stiffness is checked on a parked truck instead of against itself. No limit was loosened.
+- **A physics that does not start is said out loud.** `start.ts` loads the game and shows a message and a retry button when WebAssembly is switched off or the memory for it is refused.
+- **Against the specification,** which asks for TypeScript: the owner decided on Rust for the physics.
+
+## Android (31 December)
+- **Capacitor 9, not 8 as planned,** since it is the current one. It asks for Node 24 to build; the game itself does not.
+- **One small plugin of our own** instead of five ready ones. The game needs seven calls: shake, load, save, stay awake, leave, the back button and heat. The ready vibration plugin knows three strengths only, too coarse to feel an axle load up.
+- **Vibration only says what is true.** Each push comes from the truck's own numbers. A smooth road is silent, and the motor rests most of the time.
+- **Dots, not effects.** One picture takes 0.7 to 0.9 ms of script and about 15 drawing calls on the server, so what is left for a phone to save is the number of dots painted. The game takes away sharpness in steps down to 55% per side and keeps every effect.
+- **Not measured yet:** pictures a second, heat and battery on a real phone.
+
+## Seven vehicles (1 January)
+- **Chosen by the owner:** rock crawler, rally car, dune buggy, farm buggy, monster truck, Baja truck, forward-cab truck. Each has the mechanics of its kind and no more: only the forward-cab truck has crawler gears and portal axles (its three locks are in the data but do nothing in the flat game, where no wheel has a partner beside it), the crawler has both axles locked for good, the buggy and the Baja truck push with the rear wheels only, the rally car and the monster truck have no low range.
+- **New in the physics,** because these need it: other wheels at the back than in front, a friction clutch in place of the converter, a belt drive, springs of nitrogen, axles that are always locked, a tread for sand, and a load each tyre is made for. The six first trucks do not use any of it: 30 whole courses with them were the same to the last bit before the next point.
+- **An axle never leaves the truck.** The lower stops held only 9,000 N a side, so after a hard landing an axle could hang a metre and more below the body, in the old trucks too. Past the stop they now hold 200,000. Calm drives are not touched by it.
+- **Who works a clutch shifts up on a hill only with speed to spare,** because the hill takes speed while the clutch is open. A turbo wakes up early in an engine that turns slowly.
+- **A place that asks for 4L is not closed to a vehicle without it.** The sign stays; it rolls through with a run-up. A careful player finishes all four lands in each of the seven with three stars, no tow and healthy axles, and wins a medal in the race.
+- **The six first trucks stay at the head of the list,** so saved choices still fit.
+
+## One drawn look (1 January, asked for by the owner)
+- **Everything is drawn now:** lands, trucks, ground. It replaces the photographs and scans of the first look, and with them the lighting worked out per dot. The specification asks for late sun, haze and moss; the owner's drawings decide instead.
+- **The ground is still what the tyres feel.** Its line comes from the simulation, with ruts, holes and stones. Each soil has its own drawing along that line: clay, mud, deep sand or snow, rock, ice, boards.
+- **Skid plates are drawn where the simulation has them,** up to 12 cm below what the drawings show, so nobody scrapes on something unseen. Every upper corner of the body that can hit lies within 6 cm of the drawn outline. **Not so at Clay's bumpers:** there the body of the specification reaches 20 cm further than the drawing.
+- **Mud lies in flat patches** with a ragged edge, darker while wet; the lines of the drawing show through.
+- **Lighter.** 13 vehicles and four lands take the 4.7 MB that six vehicles and four lands took. Before the first drive 560 KB of pictures are loaded instead of 1,390, and one picture takes about 0.5 ms of script and 12 drawing calls on the server instead of 0.8 and 15. Only the chosen vehicle, paint and land are loaded.

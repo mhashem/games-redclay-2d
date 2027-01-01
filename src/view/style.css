@@ -1,4 +1,4 @@
-:root { --cream: #fbf0d2; --leaf: #12301f; --leaf2: #1d4a2c; --sun: #f3ae24; --clay: #b5441f; --ink: #1b2412; --m: max(12px, env(safe-area-inset-left)); --plate: rgba(14, 34, 22, .84); }
+:root { --cream: #fbf0d2; --leaf: #12301f; --leaf2: #1d4a2c; --sun: #f3ae24; --clay: #b5441f; --ink: #1b2412; --m: max(12px, env(safe-area-inset-left), env(safe-area-inset-right)); --b: max(8px, env(safe-area-inset-bottom)); --t: max(8px, env(safe-area-inset-top)); --plate: rgba(14, 34, 22, .84); }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #24401f; color: var(--cream); font: 600 17px/1.3 "Saira Condensed", "Arial Narrow", sans-serif; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-variant-numeric: tabular-nums; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
@@ -12,19 +12,20 @@ svg { fill: currentColor; display: block; } svg.ln { fill: none; stroke: current
 .sm { font-size: 14px; } small { font-size: 13px; font-weight: 500; }
 
 /* Title */
-#title { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 12px; padding: clamp(16px, 4vw, 48px); background: linear-gradient(90deg, rgba(12, 30, 18, .88), rgba(12, 30, 18, .55) 34%, transparent 56%); overflow: auto; }
+#title { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 12px; padding: max(clamp(16px, 4vw, 48px), var(--t)) max(clamp(16px, 4vw, 48px), var(--m)) max(clamp(16px, 4vw, 48px), var(--b)); background: linear-gradient(90deg, rgba(12, 30, 18, .88), rgba(12, 30, 18, .55) 34%, transparent 56%); overflow: auto; }
 h1 { font: 400 clamp(44px, 7vw, 88px)/.88 "Saira Stencil One", Impact, sans-serif; margin: 0; max-width: 5em; }
 #title p { margin: 0; max-width: 25em; font-size: 18px; font-weight: 500; }
 .seg { display: flex; gap: 5px; flex-wrap: wrap; } .seg button { background: var(--plate); min-height: 44px; min-width: 44px; padding: 6px 13px; border-radius: 4px; font-size: 18px; } .seg button[aria-pressed=true] { background: var(--cream); color: var(--ink); }
 #pick { display: flex; align-items: center; gap: 12px; } #pick button { width: 46px; height: 50px; border-radius: 4px; background: var(--plate); display: grid; place-items: center; } #pick svg { width: 22px; }
-#pick div { min-width: 190px; line-height: 1.1; } #tname { display: block; font-size: 28px; } #tkind { font-size: 16px; font-weight: 500; }
+#pick button { flex: none; } #pick div { min-width: 190px; max-width: 250px; line-height: 1.1; } #tname { display: block; font-size: 28px; } #tkind { font-size: 16px; font-weight: 500; }
 .line { display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; } #specs { display: flex; gap: 18px; margin: 0; } #specs div { line-height: 1.1; } #specs dt { font-size: 14px; font-weight: 500; } #specs dd { margin: 0; font-size: 20px; font-weight: 700; }
 #paints { display: flex; } #paints button { width: 44px; height: 44px; background: none; display: grid; place-items: center; } #paints button::before { content: ""; width: 28px; height: 28px; border-radius: 50%; background: var(--c); border: 2px solid rgba(251, 240, 210, .45); } #paints button[aria-pressed=true]::before { border: 3px solid var(--cream); width: 36px; height: 36px; }
 #title #goal { font-size: 17px; } #title #keys { font-size: 15px; max-width: 32em; opacity: .92; } .touch #keys { display: none; }
 
-@media (max-height: 480px) { #title { gap: 7px; padding: 8px 26px; } h1 { font-size: 32px; max-width: none; } #title p { font-size: 15px; max-width: 26em; } #title #goal { font-size: 15px; } #title #keys { display: none; } #tname { font-size: 23px; } #pick button { height: 44px; } .cta { min-height: 46px; padding: 6px 28px; font-size: 21px; } .seg button { padding: 4px 12px; } #specs dd { font-size: 17px; } }
-@media (orientation: landscape) { #paints { position: absolute; right: clamp(16px, 4vw, 48px); bottom: 24px; padding: 2px 6px; border-radius: 26px; background: rgba(12, 30, 18, .72); } } /* on the soil under the truck */
-@media (orientation: landscape) and (max-height: 480px) { #paints { bottom: 6px; } }
+@media (max-height: 480px) { #title { gap: 7px; padding: 8px max(26px, var(--m)) var(--b); } h1 { font-size: 32px; max-width: none; } #title p { font-size: 15px; max-width: 26em; } #title #goal { font-size: 15px; } #title #keys { display: none; } #tname { font-size: 23px; } #pick button { height: 44px; } .cta { min-height: 46px; padding: 6px 28px; font-size: 21px; } .seg button { padding: 4px 12px; } #specs dd { font-size: 17px; } }
+@media (orientation: landscape) { #paints { position: absolute; right: max(clamp(16px, 4vw, 48px), var(--m)); bottom: 24px; padding: 2px 6px; border-radius: 26px; background: rgba(12, 30, 18, .72); } } /* on the soil under the truck */
+@media (orientation: landscape) and (max-height: 480px) { #paints { bottom: var(--b); } }
+@media (orientation: portrait) and (max-height: 740px) { h1 { font-size: 34px; max-width: none; } #title { gap: 8px; } #title p { font-size: 16px; } }
 @media (orientation: portrait) { #title { background: linear-gradient(0deg, rgba(12, 30, 18, .96) 42%, rgba(12, 30, 18, .55) 60%, transparent 76%); } }
 
 /* Driving. The middle of the screen belongs to the truck: pedals, levers and switches stand in the two lower corners, the
@@ -33,15 +34,15 @@ h1 { font: 400 clamp(44px, 7vw, 88px)/.88 "Saira Stencil One", Impact, sans-seri
   --steel: linear-gradient(135deg, #e6e3dc, #8b8882 30%, #cbc8c1 52%, #5f5c57 78%, #9a968f); }
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: var(--soft); }
 #hud::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 110px; background: linear-gradient(0deg, rgba(8, 8, 9, .58), transparent); }
-#hud button { pointer-events: auto; background: var(--glass); text-shadow: inherit; }
-#clock { position: absolute; left: var(--m); top: 8px; line-height: 1; } #count { display: block; font-size: 30px; } #time { font-size: 18px; }
-#mid { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#hud button { pointer-events: auto; touch-action: none; /* a thumb that rolls a little is still a tap, not a scroll */ background: var(--glass); text-shadow: inherit; }
+#clock { position: absolute; left: var(--m); top: var(--t); line-height: 1; } #count { display: block; font-size: 30px; } #time { font-size: 18px; }
+#mid { position: absolute; left: 50%; top: calc(var(--t) - 2px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 #strip { width: min(44vw, 560px); height: 38px; }
 #sign { display: flex; align-items: center; gap: 9px; background: rgba(20, 20, 21, .74); border-radius: 4px; padding: 3px 12px 3px 4px; line-height: 1.1; white-space: nowrap; font-size: 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14); } #sign.low { background: #9a2a12; } #need { background: var(--cream); color: var(--ink); border-radius: 3px; padding: 3px 7px; text-shadow: none; } #shint { font-size: 15px; } #sign.near #shint { display: none; }
 #toast { background: var(--cream); color: var(--ink); text-shadow: none; border-radius: 4px; padding: 4px 14px; font-size: 17px; line-height: 1.2; text-align: center; max-width: min(88vw, 420px); } #toast.bad { background: #8f2f14; color: var(--cream); }
 #toast:not([hidden]) ~ #sign, #rescue:not([hidden]) ~ #sign { display: none; }
 #hud #rescue { background: var(--sun); text-shadow: none; white-space: nowrap; min-height: 46px; padding: 5px 30px; font-size: 21px; margin-bottom: 4px; }
-#tools { position: absolute; right: var(--m); top: 8px; display: flex; gap: 5px; } #tools button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 1px 1px rgba(255, 255, 255, .28), inset 0 -2px 3px rgba(0, 0, 0, .4); } #tools svg { width: 22px; filter: drop-shadow(0 1px 2px rgba(8, 8, 9, .9)); }
+#tools { position: absolute; right: var(--m); top: var(--t); display: flex; gap: 5px; } #tools button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 1px 1px rgba(255, 255, 255, .28), inset 0 -2px 3px rgba(0, 0, 0, .4); } #tools svg { width: 22px; filter: drop-shadow(0 1px 2px rgba(8, 8, 9, .9)); }
 #big { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font: 400 clamp(80px, 17vw, 180px)/1 "Saira Stencil One", Impact, sans-serif; }
 
 /* Instruments: round dials whose lower edge runs off the screen, like a dashboard */
@@ -51,13 +52,13 @@ h1 { font: 400 clamp(44px, 7vw, 88px)/.88 "Saira Stencil One", Impact, sans-seri
 #unit.warm { color: var(--sun); } #unit.hot { color: #ff8a61; } #verdict { position: absolute; left: 0; right: 0; bottom: 100%; text-align: center; font-size: 24px; white-space: nowrap; }
 
 /* Rocker switches with a lamp */
-#aids { position: absolute; left: var(--m); bottom: 12px; display: flex; flex-direction: column; gap: 5px; }
+#aids { position: absolute; left: var(--m); bottom: max(12px, var(--b)); display: flex; flex-direction: column; gap: 5px; }
 #hud #aids button { position: relative; width: 60px; height: 46px; padding-top: 7px; border-radius: 6px; line-height: 1; font-size: 17px; background: linear-gradient(180deg, rgba(74, 73, 71, .82), rgba(33, 33, 34, .82) 46%, rgba(18, 18, 19, .84)); box-shadow: 0 0 0 1.5px rgba(8, 8, 9, .8), inset 0 1px 0 rgba(255, 255, 255, .30), inset 0 -2px 2px rgba(0, 0, 0, .5); } .two small { display: block; }
 #aids button::before { content: ""; position: absolute; left: 30%; right: 30%; top: 4px; height: 4px; border-radius: 2px; background: #3a2a12; box-shadow: inset 0 1px 1px rgba(0, 0, 0, .7); }
 #aids button[aria-pressed=true]::before { background: #ffb52e; box-shadow: 0 0 7px 1px rgba(255, 176, 40, .85); } #hud #aids button[aria-pressed=true], #hud #aids button:active { background: linear-gradient(180deg, rgba(20, 20, 21, .86), rgba(40, 40, 41, .84) 55%, rgba(76, 75, 73, .84)); } #aids button[aria-pressed=true] span { color: #ffcf70; } #aids button.idle { opacity: .6; }
 
 /* Levers: a slot in a plate, and a knob that travels in it */
-#levers { position: absolute; right: var(--m); bottom: 12px; display: flex; gap: 8px; align-items: flex-end; }
+#levers { position: absolute; right: var(--m); bottom: max(12px, var(--b)); display: flex; gap: 8px; align-items: flex-end; }
 .lever { position: relative; width: var(--lever); border-radius: calc(var(--lever) / 2); background: var(--glass); box-shadow: 0 0 0 1.5px rgba(190, 186, 178, .50), inset 0 2px 5px rgba(0, 0, 0, .55); display: flex; flex-direction: column; touch-action: none; }
 .lever::before { content: ""; position: absolute; left: 50%; top: 16px; bottom: 16px; width: 9px; margin-left: -4.5px; border-radius: 5px; background: #0a0a0b; box-shadow: inset 0 2px 3px #000, 0 1px 0 rgba(255, 255, 255, .22); }
 #hud .lever button { position: relative; width: 100%; height: var(--stop); background: none; border-radius: calc(var(--lever) / 2); font-size: 19px; touch-action: none; }
@@ -69,7 +70,7 @@ h1 { font: 400 clamp(44px, 7vw, 88px)/.88 "Saira Stencil One", Impact, sans-seri
 
 /* Pedals: a steel plate with rubber pads. Pressing tips it away from you, and the light beside it shows how far */
 #touch { display: none; } .touch #touch { display: block; }
-#hud .pedal { position: absolute; bottom: 12px; width: var(--pw); height: var(--ph); border-radius: 12px; opacity: .84; touch-action: none; background: var(--steel); box-shadow: 0 5px 10px rgba(0, 0, 0, .55), inset 0 1px 1px rgba(255, 255, 255, .8), inset 0 -2px 3px rgba(0, 0, 0, .45); transform: perspective(300px) rotateX(calc(var(--p, 0) * 16deg)); transform-origin: 50% 100%; }
+#hud .pedal { position: absolute; bottom: max(12px, var(--b)); width: var(--pw); height: var(--ph); border-radius: 12px; opacity: .84; touch-action: none; background: var(--steel); box-shadow: 0 5px 10px rgba(0, 0, 0, .55), inset 0 1px 1px rgba(255, 255, 255, .8), inset 0 -2px 3px rgba(0, 0, 0, .45); transform: perspective(300px) rotateX(calc(var(--p, 0) * 16deg)); transform-origin: 50% 100%; }
 .pedal::before { content: ""; position: absolute; inset: 8px 8px 26px; border-radius: 7px; background: repeating-linear-gradient(0deg, #101011 0 3px, #353536 4px, #232324 10px, #161617 12px, #101011 14px); box-shadow: 0 1px 0 rgba(255, 255, 255, .5), inset 0 2px 4px #000; }
 .pedal i { position: absolute; left: 8px; right: 8px; bottom: 26px; top: 8px; border-radius: 7px; transform-origin: 50% 100%; transform: scaleY(var(--p, 0)); background: linear-gradient(0deg, rgba(255, 168, 30, .62), rgba(255, 168, 30, .34)); } #hud .pedal span { position: absolute; left: 0; right: 0; bottom: 4px; font-size: 16px; font-weight: 700; color: #1c1b1a; text-shadow: 0 1px 0 rgba(255, 255, 255, .5); }
 #pg { right: var(--m); } #pb { left: var(--m); }
@@ -79,18 +80,24 @@ h1 { font: 400 clamp(44px, 7vw, 88px)/.88 "Saira Stencil One", Impact, sans-seri
 @media (max-height: 480px) {
   :root { --pw: 90px; --ph: 108px; --lever: 48px; --stop: 44px; --dial: 74px; }
   #hud::before { height: 78px; } #count { font-size: 25px; } #time { font-size: 16px; } #strip { height: 32px; } #sign { font-size: 16px; padding-block: 2px; } #need { padding: 2px 6px; } #shint { font-size: 14px; } #toast { font-size: 16px; padding-block: 3px; }
-  .touch #aids, .touch #levers { bottom: 8px; } #hud .pedal { bottom: 8px; } #aids { gap: 4px; } #hud #aids button { width: 54px; height: 44px; font-size: 16px; } #levers { gap: 6px; } #verdict { font-size: 20px; } #unit { bottom: 1px; } .dial b { bottom: 2px; }
+  .touch #aids, .touch #levers { bottom: var(--b); } #hud .pedal { bottom: var(--b); } #aids { gap: 4px; } #hud #aids button { width: 54px; height: 44px; font-size: 16px; } #levers { gap: 6px; } #verdict { font-size: 20px; } #unit { bottom: 1px; } .dial b { bottom: 2px; }
 }
 @media (max-height: 480px) and (max-width: 740px) { :root { --dial: 62px; } #dash { gap: 2px; } }
 @media (max-height: 340px) { #title #goal { display: none; } #title { gap: 5px; } h1 { font-size: 28px; } #tools button { margin-top: -3px; } }
 
-@media (orientation: portrait) { .touch #dash { bottom: 176px; } .touch .dial, .touch .dial.main { height: auto; aspect-ratio: 1; } }
+@media (orientation: portrait) { .touch #dash { bottom: calc(164px + max(12px, var(--b))); } .touch .dial, .touch .dial.main { height: auto; aspect-ratio: 1; } }
 
 /* Phone upright: pedals in the corners, levers and switches between them, instruments above */
 @media (orientation: portrait) and (max-width: 700px) {
-  :root { --pw: 92px; --ph: 142px; --lever: 50px; --stop: 46px; --dial: 84px; } #mid { top: 60px; } #strip { width: calc(100vw - 24px); }
+  :root { --pw: 92px; --ph: 142px; --lever: 50px; --stop: 46px; --dial: 84px; } #mid { top: calc(var(--t) + 52px); } #strip { width: calc(100vw - 24px); }
   #hud::before { height: 260px; } .touch #aids { left: calc(var(--m) + var(--pw) + 8px); } #aids { gap: 3px; } #hud #aids button { width: 50px; } .touch #levers { right: calc(var(--m) + var(--pw) + 8px); gap: 6px; }
-  .touch #dash { bottom: calc(12px + var(--ph) + 12px); } #big { top: 22%; }
+  .touch #dash { bottom: calc(max(12px, var(--b)) + var(--ph) + 12px); } #big { top: 22%; }
+}
+
+/* Safari on a phone lying down floats its address over the top middle of the page, some 186 x 54, and takes every tap there.
+   The course line moves beside the clock, and everything the game says goes below */
+@media (orientation: landscape) and (max-height: 480px) {
+  .floating #mid { left: 0; right: 0; top: 58px; transform: none; } .floating #strip { position: absolute; top: -50px; left: calc(var(--m) + 60px); width: calc(50vw - 167px - var(--m)); }
 }
 
 /* Pause and results */

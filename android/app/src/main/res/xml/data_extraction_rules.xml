@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Results go along to a new phone; the browser's own files do not. -->
+<data-extraction-rules>
+    <cloud-backup><include domain="sharedpref" path="red-clay-run-2d.xml" /></cloud-backup>
+    <device-transfer><include domain="sharedpref" path="red-clay-run-2d.xml" /></device-transfer>
+</data-extraction-rules>

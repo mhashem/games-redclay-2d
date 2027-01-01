@@ -7,7 +7,7 @@ import { driveOn, report, sitDown, type Report, type Style } from './drivers';
 
 const OUT = 'test-results/sanity'; mkdirSync(OUT, { recursive: true });
 const pick = (flag: string, all: string[]): string[] => { const asked = (process.env[flag] ?? '').split(/[\s,]+/).filter(Boolean); for (const a of asked) if (!all.includes(a)) throw new Error(`${flag} does not know "${a}". Choose from: ${all.join(', ')}`); return asked.length ? asked : all; };
-const TRUCKS = ['ridge', 'atlas', 'mesa', 'clay', 'clash', 'clashcage'], COURSES = ['trail', 'desert', 'snow', 'canyon', 'race'], STYLES: Style[] = ['careful', 'learner', 'rush', 'fiddler'], SCREENS = { phone: [844, 390, true], 'in-app-phone': [750, 312, true], upright: [390, 844, true], tablet: [768, 1024, true], laptop: [1366, 768, false], desktop: [1920, 1080, false] } as const;
+const TRUCKS = ['ridge', 'atlas', 'mesa', 'clay', 'clash', 'clashcage', 'rockspider', 'gravelfox', 'sandhopper', 'ranchhand', 'bigrumble', 'dustchaser', 'irongoat'], COURSES = ['trail', 'desert', 'snow', 'canyon', 'race'], STYLES: Style[] = ['careful', 'learner', 'rush', 'fiddler'], SCREENS = { phone: [844, 390, true], 'in-app-phone': [750, 312, true], upright: [390, 844, true], tablet: [768, 1024, true], laptop: [1366, 768, false], desktop: [1920, 1080, false] } as const;
 type Screen = keyof typeof SCREENS;
 const courses = pick('SANITY_COURSES', COURSES), trucks = pick('SANITY_TRUCKS', TRUCKS), styles = pick('SANITY_STYLES', STYLES) as Style[], screens = pick('SANITY_SCREENS', Object.keys(SCREENS)) as Screen[];
 

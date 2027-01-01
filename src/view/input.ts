@@ -5,6 +5,16 @@ import type { Pedals } from '../sim/game';
 export interface Actions { range(r: '2H' | '4H' | '4L'): void; locks(): void; tyres(): void; crawl(): void; gear(way: 1 | -1): void; auto(): void; view(): void; winch(): void; pause(): void; sound(): void; first(): void }
 const $ = (id: string) => document.getElementById(id)!;
 
+/** The finger whose press was answered: the click that follows it, if one does, is not a second press, also not on what now lies under the finger. */
+const answered = { finger: -1, until: 0 };
+addEventListener('click', e => { if ((e as PointerEvent).pointerId === answered.finger && e.timeStamp <= answered.until) { e.stopPropagation(); e.preventDefault(); } }, { capture: true });
+/** A button of a menu. It acts when the finger lifts: a phone that is busy, just after loading for example, sends no click at all. Mouse and keyboard click as ever. */
+export function press(el: HTMLElement, f: () => void): void {
+  let finger = -1; el.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') finger = e.pointerId; }); el.addEventListener('pointercancel', () => { finger = -1; }); // it scrolls
+  el.addEventListener('pointerup', e => { if (e.pointerId !== finger) return; finger = -1; const r = el.getBoundingClientRect(); if ((el as HTMLButtonElement).disabled || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return; answered.finger = e.pointerId; answered.until = e.timeStamp + 1000; f(); });
+  el.addEventListener('click', f);
+}
+
 export class Controls {
   private readonly down = new Set<string>(); private readonly thumb = { gas: 0, brake: 0 };
   /** The latest press, kept until it was read once, so a tap shorter than one picture still counts. */
@@ -17,7 +27,7 @@ export class Controls {
     });
     addEventListener('keyup', e => this.down.delete(e.code)); addEventListener('blur', () => this.release());
     addEventListener('pointerdown', e => { act.first(); if (e.pointerType === 'touch') document.documentElement.classList.add('touch'); }, { capture: true });
-    for (const n of ['pointerup', 'click']) addEventListener(n, () => act.first(), { capture: true }); // some phones only allow sound from these
+    for (const n of ['pointerup', 'touchend', 'click']) addEventListener(n, () => act.first(), { capture: true }); // some phones only allow sound from these
     if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('touch');
     this.pedal('pg', 'gas'); this.pedal('pb', 'brake');
     for (const b of document.querySelectorAll<HTMLElement>('#modes [data-m]')) this.button(b, () => act.range(b.dataset.m as '2H'));
@@ -25,12 +35,14 @@ export class Controls {
     this.lever('modes', (_, y) => { for (const b of document.querySelectorAll<HTMLElement>('#modes [data-m]:not([hidden])')) { const r = b.getBoundingClientRect(); if (y < r.bottom || b.dataset.m === '4L') { act.range(b.dataset.m as '2H'); return; } } });
     this.lever('gears', d => { if (Math.abs(d) > 22) act.gear(d < 0 ? 1 : -1); });
     for (const [id, f] of [['lock', act.locks], ['psi', act.tyres], ['crawl', act.crawl], ['auto', act.auto], ['gdn', () => act.gear(-1)], ['gup', () => act.gear(1)], ['cam', act.view], ['mute', act.sound], ['pause', act.pause], ['rescue', act.winch]] as [string, () => void][]) this.button($(id), f);
+    // Phones answer a long press, a double tap or a swipe from the edge with a menu, a magnifier or the page before; not on the controls of the game
+    for (const b of document.querySelectorAll('#hud button')) b.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
     addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault());
   }
-  /** A button. Browsers send no click for a second finger, so touch acts when the finger lifts, whatever the other thumb does. */
+  /** A button. Browsers send no click for a second finger, so a finger or a pen acts when it lifts, whatever the other thumb does. */
   private button(el: HTMLElement, f: () => void): void {
     let finger = -1, until = 0;
-    el.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') finger = e.pointerId; });
+    el.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') finger = e.pointerId; });
     el.addEventListener('pointerup', e => { if (e.pointerId !== finger) return; finger = -1; if (e.pointerId === this.pulled.id && e.timeStamp <= this.pulled.until && this.pulled.el?.contains(el)) { until = this.pulled.until; this.pulled.id = -1; return; } const r = el.getBoundingClientRect(); if (e.clientX < r.left - 8 || e.clientX > r.right + 8 || e.clientY < r.top - 8 || e.clientY > r.bottom + 8) return; until = e.timeStamp + 700; f(); });
     el.addEventListener('pointercancel', () => { finger = -1; }); el.addEventListener('click', e => { const own = this.pulled; if (e.timeStamp > until && !(own.id === (e as PointerEvent).pointerId && e.timeStamp <= own.until && own.el?.contains(el))) f(); });
   }

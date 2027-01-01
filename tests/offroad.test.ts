@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { Game } from '../src/sim/game';
-import { Ground } from '../src/sim/ground';
+import { Wide } from './wide';
 import { drive } from './drive';
 import { asphalt, DEG, input, pad, run, say, spec, STEP, Truck, TRUCKS } from './kit';
 
@@ -64,7 +64,7 @@ describe('ranges and locks', () => {
 
 describe('slow going', () => {
   test('crawl control holds walking pace up and down 20 degrees without a pedal', () => {
-    for (const P of TRUCKS) for (const g of [0.36, -0.36]) {
+    for (const P of TRUCKS.filter(P => P.modes.includes('4L'))) for (const g of [0.36, -0.36]) {
       const t = run(new Truck(P, pad(s => Math.max(0, s - 4) * g), 0), { hand: true }, 1); t.setRange('4L'); run(t, { hand: true }, 1.6);
       let lo = 9, hi = 0; run(t, { crawl: 2, locks: 1 }, 16, (t, k) => { if (k > 9) { lo = Math.min(lo, t.v); hi = Math.max(hi, t.v); } });
       say(P.id, g > 0 ? 'up' : 'down', lo.toFixed(2), 'to', hi.toFixed(2), 'm/s'); expect(lo).toBeGreaterThan(0.4); expect(hi).toBeLessThan(1.5);
@@ -103,14 +103,7 @@ describe('damage and the belly', () => {
     const drop = (course: 'trail' | 'race') => { const g = new Game(course, spec('ridge')); for (let i = 0; i < 400; i++) g.step({ gas: 0, brake: 0, hand: true }); g.truck.y += 2.2; for (let i = 0; i < 240; i++) g.step({ gas: 0, brake: 0, hand: true }); return g.health; };
     expect(drop('trail')).toBeLessThan(1); expect(drop('race')).toBe(1);
   });
-  test('in reverse, too, braking a spinning wheel never adds push of its own', () => {
-    // Two equal trucks back up with one side on ice; for one single moment the second has no such brakes
-    const ice = pad(undefined, (_, l) => l < 0 ? 0.03 : 0.9), after = (brakes: boolean): number => {
-      const t = run(new Truck({ ...spec('ridge') }, ice, 0), {}, 1); t.setRange('4L'); run(t, {}, 1.2); run(t, { brake: 0.4 }, 1.1);
-      expect(t.dir).toBe(-1); expect(Math.abs(t.wheels[2].om - t.wheels[3].om) * t.sp.R).toBeGreaterThan(1.5); (t.sp as { atrac?: boolean }).atrac = brakes; const inside = t as unknown as { power(dt: number): void; drive: number[] }; inside.power(1 / 240); return -inside.drive.reduce((a, d) => a + d, 0); // backwards counts as plus
-    };
-    const w = after(true), wo = after(false); expect(wo).toBeGreaterThan(500); expect(w).toBeLessThan(wo - 50);
-  });
+  // That braking a spinning wheel adds no push of its own in reverse is tested in core/tests/replay.rs, where one slice can be looked at
 });
 
 describe('it always holds together', () => {
@@ -118,21 +111,19 @@ describe('it always holds together', () => {
     const go = () => { const r = drive('mesa', 'trail', { only: 'rocks', skill: 0.9 }); return [r.time, r.truck.s, r.truck.y, r.truck.roll, r.truck.eng]; };
     expect(go()).toEqual(go());
   });
-  test('random hands on every control for three minutes, every truck: the maths holds and nobody falls through the ground', () => {
-    let x = 7; const rnd = () => (x = x * 16807 % 2147483647) / 2147483647;
-    for (const P of TRUCKS) {
-      const g = new Ground('trail'), t = new Truck(P, g, 60); t.wear = true; let o = input();
-      for (let i = 0; i < 120 * 180; i++) {
-        if (i % 40 === 0) {
-          o = input({ gas: rnd() < 0.6 ? rnd() : 0, brake: rnd() < 0.25 ? rnd() : 0, steer: rnd() * 2 - 1, hand: rnd() < 0.05, locks: Math.floor(rnd() * 3), manual: rnd() < 0.5, crawl: rnd() < 0.1 ? 2 : 0 });
-          if (rnd() < 0.15) t.setRange(P.modes[Math.floor(rnd() * P.modes.length)]); if (rnd() < 0.1) t.setPressure(5 + rnd() * 30); if (rnd() < 0.2) t.askGear(rnd() < 0.5 ? 1 : -1); if (rnd() < 0.02) t.repair();
-        }
-        t.step(o); t.events.length = 0;
-        if (!Number.isFinite(t.s + t.y + t.pitch + t.roll + t.eng + t.oil + t.strain[0] + t.wheels[0].om)) throw new Error(`${P.id} lost its numbers at step ${i}`);
-        if (Math.hypot(t.vs, t.vy) > 60) throw new Error(`${P.id} was flung away at step ${i}`);
-        for (const w of t.wheels) if (Math.abs(t.roll) < 0.9 && w.y < g.height(w.s, w.l) - 0.02) throw new Error(`${P.id} is under the ground at step ${i}`);
-        if (Math.abs(t.roll) > 1.3 || t.s > g.course.FINISH || t.s < 30) t.place(Math.max(60, Math.min(g.course.FINISH - 20, t.s)));
+  test.each(TRUCKS.map((P, i) => [P.id, i] as const))('random hands on every control of %s for three minutes: the maths holds and nobody falls through the ground', (_id, i0) => {
+    const P = TRUCKS[i0]; let x = 7 + 1000 * i0; const rnd = () => (x = x * 16807 % 2147483647) / 2147483647;
+    const g = new Wide('trail'), t = new Truck(P, g, 60); t.wear = true; let o = input();
+    for (let i = 0; i < 120 * 180; i++) {
+      if (i % 40 === 0) {
+        o = input({ gas: rnd() < 0.6 ? rnd() : 0, brake: rnd() < 0.25 ? rnd() : 0, steer: rnd() * 2 - 1, hand: rnd() < 0.05, locks: Math.floor(rnd() * 3), manual: rnd() < 0.5, crawl: rnd() < 0.1 ? 2 : 0 });
+        if (rnd() < 0.15) t.setRange(P.modes[Math.floor(rnd() * P.modes.length)]); if (rnd() < 0.1) t.setPressure(5 + rnd() * 30); if (rnd() < 0.2) t.askGear(rnd() < 0.5 ? 1 : -1); if (rnd() < 0.02) t.repair();
       }
+      t.step(o); t.events.length = 0;
+      if (!Number.isFinite(t.s + t.y + t.pitch + t.roll + t.eng + t.oil + t.strain[0] + t.wheels[0].om)) throw new Error(`${P.id} lost its numbers at step ${i}`);
+      if (Math.hypot(t.vs, t.vy) > 60) throw new Error(`${P.id} was flung away at step ${i}`);
+      for (const w of t.wheels) if (Math.abs(t.roll) < 0.9 && w.y < g.height(w.s, w.l) - 0.02) throw new Error(`${P.id} is under the ground at step ${i}`);
+      if (Math.abs(t.roll) > 1.3 || t.s > g.course.FINISH || t.s < 30) t.place(Math.max(60, Math.min(g.course.FINISH - 20, t.s)));
     }
   });
 });

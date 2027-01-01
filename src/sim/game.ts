@@ -2,8 +2,8 @@
 import { clamp } from './course2d.js';
 import { Ground, type CourseName } from './ground';
 import { Loose } from './loose';
-import type { Range, TruckSpec } from './trucks';
-import { CRAWL, SLICES, STEP, Truck, type TruckEvent } from './truck';
+import { fit, type Range, type TruckSpec } from './trucks';
+import { CRAWL, STEP, Truck, type TruckEvent } from './truck';
 
 export type { CourseName };
 export type Phase = 'count' | 'drive' | 'done';
@@ -25,6 +25,8 @@ const MOMENTUM = new Set(['climb', 'bog', 'dune', 'sand', 'drift', 'slab', 'drop
 /** Seconds of pedal without getting a metre further, for a truck that rolls to and fro in a hole. */
 export const BARREN = 12;
 export const STUCK_AFTER = 2.2, STUCK_BELOW = 0.12, PULL_BACK = 9;
+/** What the sign says to a vehicle that has not got the range it asks for. */
+const WITHOUT: Record<string, string> = { drop: 'Brake gently all the way down', slab: 'First gear, steady gas' };
 const RANK: Record<Range, number> = { '2H': 0, '4H': 1, '4L': 2 };
 
 export class Game {
@@ -45,7 +47,7 @@ export class Game {
   private towedAt = -1; private told: string[] = []; private snap: '' | 'blow' | 'twist' = '';
 
   constructor(readonly course: CourseName, readonly sp: TruckSpec, readonly best: Best | null = null, ground?: Ground) {
-    this.ground = ground ?? new Ground(course, true); this.ground.heal();
+    this.ground = ground ?? new Ground(course); this.ground.heal();
     this.loose = new Loose(this.ground); this.truck = new Truck(sp, this.ground, this.ground.course.START); this.truck.planar = true;
     this.truck.loose = this.loose; this.truck.wear = course !== 'race'; this.loose.wake(this.truck.s);
     this.phase = course === 'race' ? 'count' : 'drive';
@@ -58,11 +60,13 @@ export class Game {
   get health(): number { return Math.min(...this.truck.health); }
   get progress(): number { const c = this.ground.course; return clamp((this.truck.s - c.START) / (c.FINISH - c.START), 0, 1); }
 
-  /** The obstacle ahead or under the truck, and whether the selected range is enough for it. */
-  get sign(): { kind: string; name: string; hint: string; need: Range; enough: boolean; distance: number } | null {
+  /** The best range this vehicle has for a place that asks for `need`. */
+  fit(need: Range): Range { return fit(this.sp.modes, need); }
+  /** The obstacle ahead or under the truck, what the sign tells this vehicle, and whether the selected range is enough for it. */
+  get sign(): { kind: string; name: string; hint: string; need: Range | 'Slow' | 'Go'; enough: boolean; distance: number } | null {
     const o = this.trail ? this.ground.course.obs[this.passed] : undefined; if (!o) return null;
-    const t = this.truck, need = o.need as Range, asked = t.nextRange ?? t.range, [name, hint] = NAMES[o.kind];
-    return { kind: o.kind, name, hint, need, enough: RANK[asked] >= RANK[need], distance: Math.max(0, o.s - o.half - (t.s + this.sp.half[1])) };
+    const t = this.truck, need = o.need as Range, best = this.fit(need), asked = t.nextRange ?? t.range, [name, hint] = NAMES[o.kind];
+    return { kind: o.kind, name, hint: best === need ? hint : WITHOUT[o.kind] ?? hint, need: best === need ? need : need === '4L' ? 'Slow' : 'Go', enough: RANK[asked] >= RANK[best], distance: Math.max(0, o.s - o.half - (t.s + this.sp.half[1])) };
   }
 
   // ---------- Switches ----------
@@ -91,18 +95,18 @@ export class Game {
     this.say(`${Math.round(t.psi)} psi${t.psi < was ? ', softer: more grip' : ', road pressure'}`); return true;
   }
   stepCrawl(): void {
-    if (!this.truck.low) { this.crawl = 0; this.say('Crawl control works in 4L', true); return; }
+    if (!this.truck.low) { this.crawl = 0; this.say(this.sp.modes.includes('4L') ? 'Crawl control works in 4L' : 'No crawl control without a low range', true); return; }
     this.crawl = (this.crawl + 1) % (CRAWL.length + 1); this.say(this.crawl ? `Crawl control ${(CRAWL[this.crawl - 1] * 3.6).toFixed(1)} km/h` : 'Crawl control off');
   }
-  setManual(on: boolean): void { this.manual = on; this.say(on ? 'Manual gears' : 'Automatic gears'); }
-  askGear(way: 1 | -1): void { if (!this.manual) this.setManual(true); this.truck.askGear(way); }
+  setManual(on: boolean): void { if (this.sp.belt) { this.say('A belt drive has no gears to change'); return; } this.manual = on; this.say(on ? 'Manual gears' : 'Automatic gears'); }
+  askGear(way: 1 | -1): void { if (!this.manual) this.setManual(true); if (this.manual) this.truck.askGear(way); }
 
   /** What the obstacle under the truck has cost so far: the most either axle lost. */
   private charge(): number { const t = this.truck, lost = Math.max(0, ...t.health.map((h, a) => this.before[a] - h)); this.before = [...t.health]; return this.costs[this.passed] = (this.costs[this.passed] ?? 0) + lost; }
 
   /** What a friend beside the road would say after a winch: another piece of advice each time in a row, as far as it applies. */
   private tip(): string {
-    const o = this.trail ? this.ground.course.obs[this.passed] : undefined, snap = this.snap; this.snap = ''; if (!o) return ''; const t = this.truck, asked = t.nextRange ?? t.range, need = o.need as Range, tips: string[] = [];
+    const o = this.trail ? this.ground.course.obs[this.passed] : undefined, snap = this.snap; this.snap = ''; if (!o) return ''; const t = this.truck, asked = t.nextRange ?? t.range, need = this.fit(o.need as Range), tips: string[] = [];
     if (this.towedAt !== this.passed) this.told = []; this.towedAt = this.passed; if (snap) return snap === 'blow' ? 'Slower, one axle at a time' : 'Less gas once a tyre grips';
     if (RANK[asked] < RANK[need]) tips.push(`Try ${need}`); if (t.psi > this.sp.tyre.trail + 0.5) tips.push('Let air out of the tyres');
     if (this.ground.cold(o.s) && o.kind !== 'drift' && this.spinning > 0.5) tips.push('Less gas, spinning wheels lose the snow'); tips.push(MOMENTUM.has(o.kind) ? 'Take a run-up and stay on the gas' : 'Push harder over the edge', 'Back up, then go faster'); let next = tips.find(x => !this.told.includes(x)); if (!next) { const last = this.told.at(-1); this.told = []; next = tips.find(x => x !== last)!; } this.told.push(next); return next;
@@ -151,7 +155,7 @@ export class Game {
   private move(p: Pedals): void {
     this.loose.wake(this.truck.s);
     this.truck.step({ gas: p.gas, brake: p.brake, hand: p.hand, locks: this.locks, manual: this.manual, crawl: this.crawl });
-    this.loose.step(STEP, SLICES);
+    this.loose.step();
     for (const e of this.truck.events.splice(0)) { this.events.push(e); if (e.type === 'break') this.snap = e.why; }
   }
   private finish(): void {

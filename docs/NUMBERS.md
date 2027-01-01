@@ -12,7 +12,7 @@ Truck numbers live in `src/data/trucks.json` and `src/data/own-trucks.json`; `do
 **Flat ground of the game** (`ALONG` in `src/sim/ground.ts`, steepness limits, stone heights): our own estimates, tuned until `tests/player.ts` finished every course in all four trucks without the winch and rushing still cost axle health.
 **Mud** (how much sticks, dries and washes off): our own estimates, for the picture only.
 
-## Soft ground (`src/sim/soil.ts`)
+## Soft ground (numbers in `src/sim/soil.ts`, formulas in `core/src/soil.rs`)
 **Published formulas:** Bekker (pressure and depth, sinkage of a wheel, drag of the rut), Mohr-Coulomb and Janosi-Hanamoto (push after a way of shearing), Lyasko 2010 (a slipping tyre sinks deeper). A soft tyre counts as a larger round one (Schmid): both have the same length on the ground. Its own flattening follows from a patch of load divided by pressure, with 4 psi for the side walls (estimated).
 
 | Soil | n | kc | kphi | c, kPa | phi | K, m | Source |
@@ -44,3 +44,17 @@ Both are measured after the four-door Wrangler Rubicon with the 2.0 turbo and th
 **Estimated:** weight of both versions (standard truck, plus tyres, lift, axles, cage, bumpers, less roof and half doors, plus a driver of 75 kg: 2,220 and 2,470 kg, 52% in front with the driver); travel of the hard top (23 cm in front, 24.5 at the rear); axle housings (radius 126 mm, caged 147 mm as for other axles of that class, which leaves 29 and 33 cm under them; the skid plate stands 33 and 48 cm high); rates of the coil-overs (28,000 and 26,000 N/m); damping; height of the balance point (0.77 and 0.84 m); resistance to turning; weight and strength of the axles; track, width, length and height of the caged one (its cage ends at 1.99 m); air drag; brakes; torque between the two published points and at the start (`launch`, set so that the road test fits); engine inertia; grip on asphalt.
 **Tread** (`tyre.tread`), estimated: against an ordinary tyre the all-terrain tread has 97% of the grip in mud and 105% on packed snow; the mud tread 112% in mud, 106% on rock, 93% on snow, 85% on ice. The direction follows tyre tests, the size is ours.
 **Not as in the real one:** 4L engages below 8.6 km/h as in the other trucks; the real one asks for 3 to 5 km/h. The full-time 4WD Auto mode is left out, because the lever has 2H, 4H and 4L.
+
+## The seven vehicles (`src/data/own-trucks.json`)
+None copies one real machine. Wheelbase, tyre size, body and where springs stand come from the drawings; mechanics from what is published for the kind. `tests/seven.test.ts` holds data, drawing and driving together.
+
+**Published for the kind**
+- Monster truck: 1,500 hp and 12,000 lb ([facts of the largest series](https://www.monsterjam.com/wp-content/uploads/2023/12/Monster-Jam-Pounds-and-Power-Facts-ENGLISH.pdf)); tyres 66 x 43 in, 645 lb with the wheel, 23 psi, nitrogen dampers with 30 in of travel ([the same](https://www.monsterjam.com/wp-content/uploads/2023/12/Monster-Jam-Truck-Body-Facts-ENGLISH.pdf)). Ours: 5,443 kg, 20 psi, 30 in.
+- Baja truck: rear-wheel drive, wheelbase 124 in, 6,000 to 6,200 lb, 26 in of travel in front, 31 at the rear ([a builder](https://masonmotorsports.com/?p=10028)); 40-inch tyres, live rear axle, three-speed automatic or sequential gearbox ([overview](https://en.wikipedia.org/wiki/Trophy_truck)). Ours: 3.15 m, 2,840 kg with the driver, 26 and 31 in.
+- Rally car: 289 hp, 430 Nm, five gears, both axles driven ([a maker](https://skoda-motorsport.com/en/skoda-fabia-rs-rally2/powertrain)); 1,230 kg at least, 15-inch wheels on gravel ([class rules](https://www.wikipedia.com/wiki/Rally2)); wheelbase 2.56 m ([a maker](https://motorsport.hyundai.com/customer-programmes/rally2)). Ours: 1,305 kg with the driver.
+- Forward-cab truck: wheelbase 3.85 m, 231 hp, 900 Nm at 1,400 rpm, dry clutch, eight gears, portal axles on coil springs ([data sheet](https://special.mercedes-benz-trucks.com/en/the-extreme-off-road-unimog/technical-data/start.html)); three locks engaged one by one, not felt in a 2D game ([overview](https://www.mercedes-benz-trucks.com/gb/en/trucks/unimog-offroad.html)).
+
+**By the usual build of the kind, not from one source:** crawler (V8, three-speed automatic with a 3.8 to 1 transfer case, both axles locked, 40-inch tyres at 10 psi), dune buggy (air-cooled engine behind the rear axle, 168 hp, four gears, paddles at the back, ribbed tyres in front), farm buggy (belt drive with high and low, 25-inch tyres).
+
+**Estimated:** resistance to pitch and roll, spring and damper rates (set so that each stands and swings as its travel asks for), what the axles take, engine curves between the published points, tyre stiffness, and what each tread is good at.
+**Not as in the real ones:** the buggy and the Baja truck get two snow chains in the snow, or they would not get up; the monster truck does not steer at the back, for there is no sideways in a 2D game.

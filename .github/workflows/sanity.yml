@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       courses: { description: 'Courses: trail desert snow canyon race (empty: all)', default: '' }
-      trucks: { description: 'Trucks: ridge atlas mesa clay clash clashcage (empty: all)', default: '' }
+      trucks: { description: 'Trucks: ridge atlas mesa clay clash clashcage rockspider gravelfox sandhopper ranchhand bigrumble dustchaser irongoat (empty: all)', default: '' }
       styles: { description: 'Players: careful learner rush fiddler (empty: they take turns)', default: '' }
       screens: { description: 'Screens: phone in-app-phone upright tablet laptop desktop (empty: they take turns)', default: '' }
       full: { description: 'Every player drives every truck on every course', type: boolean, default: false }
@@ -44,6 +44,8 @@ jobs:
       - if: steps.asked.outputs.play
         uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
+      - if: steps.asked.outputs.play
+        run: rustup toolchain install
       - if: steps.asked.outputs.play
         run: npm ci
       - if: steps.asked.outputs.play
