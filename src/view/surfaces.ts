@@ -19,12 +19,26 @@ export const DUST: Cloud = { life: 1, grow: 1, lift: 1, fall: -0.10, flat: 1, lo
  * and a tyre that only rolls through a drift slips up to 2.5 m/s, one with the gas on the floor 3 to 4.
  */
 const POWDER: Cloud = { from: { roll: 4.2, spin: 2.5 }, life: 0.32, grow: 0.55, lift: 0.6, fall: 1.5, flat: 0.31, look: 'veil' };
-/** What comes of each surface: how much it gives against the plain ground of its land, and the cloud it gives. */
-const TABLE: Record<Surface, { much: number; cloud: Cloud }> = {
+/** Solid bits that a wheel throws. A surface without an entry has none of its own yet. */
+export interface Throw {
+  look: 'lump' | 'chip';
+  /** How fast the wheel has to spin before it throws any, m/s, and how many a second it throws for each m/s more. */ spin: { from: number; each: number };
+  /** The same for a wheel that only rolls, and for one that rolls on snow chains. */ roll?: { from: number; each: number }; chains?: { from: number; each: number };
+  /** What is deep is ploughed up as well: from which speed, and how many a second for each m/s more; on the way in those of `entry` seconds at once; and how hard it is pushed, against mud, which is 1. */
+  bow?: { from: number; each: number; entry: number; push: number };
+  /** Smallest and largest, m across. */ across: [number, number]; /** Flattest and steepest way out, above the ground, rad. */ up: [number, number];
+}
+/** Issue #37 asks for lumps of 3 to 12 cm and for crumbs above 20 km/h. Every other number of these three is a guess tuned by eye, the sizes of crumbs and chips too. */
+const LUMPS: Throw = { look: 'lump', spin: { from: 0.8, each: 22 }, bow: { from: 1.5, each: 20, entry: 0.9, push: 2.2 }, across: [0.03, 0.12], up: [0.35, 1.0] };
+/** 5.6 m/s is 20 km/h. */
+const CRUMBS: Throw = { look: 'lump', spin: { from: 1.5, each: 14 }, roll: { from: 5.6, each: 7 }, across: [0.02, 0.055], up: [0.12, 0.36] };
+const CHIPS: Throw = { look: 'chip', spin: { from: 1, each: 36 }, chains: { from: 1, each: 8 }, across: [0.02, 0.05], up: [0.1, 0.5] };
+/** What comes of each surface: how much it gives against the plain ground of its land, the cloud it gives, and what flies off it. */
+const TABLE: Record<Surface, { much: number; cloud: Cloud; throws?: Throw }> = {
   dirt: { much: 1, cloud: DUST },
-  'packed snow': { much: 1, cloud: POWDER },
-  'fresh snow': { much: 2.7, cloud: POWDER },
-  ice: { much: 0, cloud: POWDER },
+  'packed snow': { much: 1, cloud: POWDER, throws: CRUMBS },
+  'fresh snow': { much: 2.7, cloud: POWDER, throws: LUMPS },
+  ice: { much: 0, cloud: POWDER, throws: CHIPS },
   wood: { much: 0, cloud: DUST }
 };
 
@@ -40,3 +54,5 @@ export function cloudOn(mix: Mix): { much: number; cloud: Cloud } {
   for (const [name, share] of Object.entries(mix) as [Surface, number][]) { const o = TABLE[name], part = share * o.much; much += part; if (part > most) { most = part; cloud = o.cloud; } }
   return { much, cloud };
 }
+/** What flies off a mix: the surface with the most of it decides. */
+export function throwsOn(mix: Mix): Throw | undefined { const [name] = (Object.entries(mix) as [Surface, number][]).reduce((a, b) => b[1] > a[1] ? b : a); return TABLE[name].throws; }
