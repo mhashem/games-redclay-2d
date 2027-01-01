@@ -147,7 +147,7 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **What a wheel throws depends on the ground**, not on how wet it is: `surfaces.ts` has the numbers, `lumps.ts` works out how many, how fast and how big. Mud and water keep their own way in `scene.ts`; sand, dirt and rock keep their few specks until they get an entry.
 - **Fresh snow:** lumps of 3 to 12 cm. A wheel that drives into a drift faster than 5 km/h pushes up a wave by the same rule as mud, pushed harder so that it shows in front of the bumper; it never flies over the roof. A wheel that spins throws lumps backwards at the speed of its tread. Big ones break into three where they land.
 - **Packed snow:** crumbs above 20 km/h or when the wheel spins. **Ice:** chips in a flat fan, only when the wheel spins or rolls on chains.
-- **Limits:** one wheel throws at most 160 a second of each kind. Measured at 30 km/h through the drifts: up to about 290 of the 520 bits at once.
+- **Limits:** one wheel throws at most 160 a second of each kind. Measured at 30 km/h through the drifts of a new drive: 286 to 348 of the 520 bits at once in 90 drives; the most seen was 477, over drifts already dug up by earlier drives.
 - **Snow does not stick to the truck yet**; that is issue #38. Tuned by eye, not measured.
 
 ## Physics in Rust (31 December)

@@ -334,9 +334,10 @@ test('a player on the frozen pass sees no dust: nothing at a walking pace or on 
   expect((await picture(page, `${info.project.name}-powder`)).colours).toBeGreaterThan(60); expect(errors).toEqual([]);
 });
 
-/** Drives over the frozen pass with the camera on, at a steady speed or with the gas on the floor when `v` is 0, and looks at what flies. Everything in metres. */
+/** A new drive over the frozen pass with the camera on, at a steady speed or with the gas on the floor when `v` is 0, and a look at what flies. Everything in metres.
+ * It starts and runs in one go: ruts of an earlier drive, or steps the game takes by itself in between, would change how much flies. */
 const plough = (page: Page, at: number, v: number, seconds: number) => page.evaluate(([at, v, seconds]) => {
-  const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still as (dt: number) => void, before = s.thrown; s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H'); t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R; s.dust.clear(); for (const b of s.bits) b.on = false;
+  document.getElementById('pagain')!.click(); const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still as (dt: number) => void, before = s.thrown; s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H'); t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R;
   const out = { thrown: 0, most: 0, clouds: 0, ahead: 0, behind: 0, high: 0, widest: 0, crumbs: 0, slip: 0, kinds: [] as string[] }, kinds = new Set<string>();
   for (let k = 0; k < 60 * seconds; k++) { for (let q = 0; q < 2; q++) g.step(v ? { gas: t.v < v ? 0.6 : 0, brake: 0, hand: false } : { gas: 1, brake: 0, hand: false }); draw.call(s, 1 / 60); const on = s.bits.filter(b => b.on && b.sprite.visible), front = t.wheels[1].s, rear = t.wheels[3].s;
     out.most = Math.max(out.most, on.length); out.clouds = Math.max(out.clouds, s.dust.puffs.filter(p => p.on).length); out.slip = Math.max(out.slip, t.slip); for (const b of on) { kinds.add(b.kind); out.high = Math.max(out.high, b.y - g.ground.height(b.s)); out.widest = Math.max(out.widest, b.sprite.width / s.lens.zoom); } out.crumbs = Math.max(out.crumbs, on.filter(b => b.kind === 'lump' && b.sprite.width < 0.028 * s.lens.zoom).length); out.ahead = Math.max(out.ahead, on.filter(b => b.s > front + 0.3).length); out.behind = Math.max(out.behind, on.filter(b => b.s < rear - 0.3).length); }
