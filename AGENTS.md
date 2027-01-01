@@ -8,7 +8,7 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 - Use a separate agent for each issue, another for the review, another for testing after it, and another for issue comments, so each starts with a clean context.
 - CI is a hard gate: nothing merges to `main` with a failing check. Never weaken a check or a target to get through. If a target looks wrong, show the measurement and explain it in the pull request.
 - Every line of `src/sim` and `src/view` runs in a test: `npm run cover` and `npm run cover:ui` hold that, and CI asks for it.
-- **"Run the factory"** means the skill in `.claude/skills/factory/`: it works through the `ready` issues by itself and merges into `next`, never into `main`. `docs/FACTORY.md` explains it. Do not start it unless the owner says so.
+- **"Run the factory"** means the skill in `.claude/skills/factory/`: it works through the `ready` issues by itself and merges into `factory-pipeline`, never into `main`. `docs/FACTORY.md` explains it. Do not start it unless the owner says so.
 - `docs/SANITY.md`: whole games before a release. They run on a pull request into `release` or `release/...`, or by hand, never on ordinary pull requests.
 - `docs/DEPLOY.md`: `main` deploys a free draft, a release branch deploys the live site and costs credits.
 - **Nothing goes to Netlify unless the owner asks for it in so many words.** That means no merge or push to a release branch (the live site, costs credits), and none to `main` either, since that deploys a draft. No pull request into a release branch either: Netlify builds a preview of it. Finish the work on its branch, get every check green, report, then wait. One yes is one deploy.

@@ -1,5 +1,5 @@
 {
-  "branch": "next",
+  "branch": "factory-pipeline",
   "atOnce": 2,
   "repairs": 2,
   "tries": 3,
