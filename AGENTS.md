@@ -48,7 +48,6 @@ Read `docs/SPEC.md` first. It is the specification; `docs/DECISIONS.md` lists wh
 | `src/view/rig.ts`, `painted.ts` | The vehicle: body, wheels, axles and springs that follow the simulation |
 | `src/view/mud.ts` | Mud on the truck: how it is thrown, sticks and washes off |
 | `src/view/dust.ts` | Dust behind the wheels: what raises it, how it spreads, drifts and thins |
-| `src/view/surfaces.ts`, `lumps.ts` | What lies under a tyre and what comes of it; the lumps, crumbs and chips that fly off |
 | `android/`, `docs/ANDROID.md` | The Android app around the game |
 | `src/view/phone.ts` | The only file that talks to the phone |
 | `src/view/feel.ts` | What the hands feel: when the phone shakes, how long, how hard |
