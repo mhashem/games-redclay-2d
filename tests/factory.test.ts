@@ -66,5 +66,5 @@ describe('the factory reads the checks', () => {
   });
 });
 
-test('every skill the builder is told to call lies in the repository, with its licence', () => { const role = readFileSync('.claude/agents/builder.md', 'utf8'); for (const k of ['tdd', 'diagnosing-bugs']) { expect(role).toContain(`\`${k}\``); expect(readFileSync(`.claude/skills/${k}/SKILL.md`, 'utf8')).toContain(`name: ${k}`); expect(readFileSync(`.claude/skills/${k}/LICENSE`, 'utf8')).toContain('Matt Pocock'); } });
+test('every skill the builder starts with lies in the repository, with its licence', () => { const role = readFileSync('.claude/agents/builder.md', 'utf8'); const conductor = readFileSync('.claude/skills/factory/SKILL.md', 'utf8'); for (const k of ['tdd', 'diagnosing-bugs']) { expect(role.split('\n---\n')[0]).toContain(`\n  - ${k}`); expect(conductor).toContain(`.claude/skills/${k}/SKILL.md`); expect(readFileSync(`.claude/skills/${k}/SKILL.md`, 'utf8')).toContain(`name: ${k}`); expect(readFileSync(`.claude/skills/${k}/LICENSE`, 'utf8')).toContain('Matt Pocock'); } });
   test('the workflow refuses to run until the owner says yes, and its name says whether it has a clock', () => { const yml = readFileSync('.github/workflows/factory.yml', 'utf8'); expect(yml).toContain("if: vars.FACTORY_ON == 'yes'"); expect(/^name: Factory \(OFF\)$/m.test(yml)).toBe(!/^\s*schedule:/m.test(yml)); });
