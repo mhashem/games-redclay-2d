@@ -1,48 +1,27 @@
-name: Try phones
+name: The live site
 on: { push: { branches: [try-phone] } }
 permissions: { contents: read }
 jobs:
-  build:
+  live:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { screen: [phone, laptop, phone-upright, small-phone] } }
+    name: Live (${{ matrix.screen }})
     steps:
       - uses: actions/checkout@v7
+        with: { ref: release }
       - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: npm }
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: 21, cache: gradle }
-      - run: rustup toolchain install
-      - run: pip install --quiet --break-system-packages pillow && npm ci && npm run app
-      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - run: ./gradlew assembleDebug
-        working-directory: android
-      - uses: actions/upload-artifact@v7
-        with: { name: apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
-  phone:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { n: a34, img: 'android-34;google_apis', gpu: '-gpu swiftshader_indirect' }
-          - { n: a35novk, img: 'android-35;google_apis', gpu: '-gpu swiftshader_indirect -feature -Vulkan' }
-          - { n: a35lava, img: 'android-35;google_apis', gpu: '-gpu lavapipe' }
-          - { n: a33, img: 'android-33;google_apis', gpu: '-gpu swiftshader_indirect' }
-          - { n: a35c2, img: 'android-35;google_apis', gpu: '-gpu swiftshader_indirect', cores: 2 }
-          - { n: a36, img: 'android-36;google_apis', gpu: '-gpu swiftshader_indirect' }
-    name: ${{ matrix.n }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - uses: actions/download-artifact@v7
-        with: { name: apk }
-      - env: { ANDROID_AVD_HOME: /home/runner/avd, GPU: '${{ matrix.gpu }}', CORES: '${{ matrix.cores }}' }
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npx playwright install --with-deps chromium && pip install --quiet --break-system-packages pillow
+      - run: curl -s https://mgames-redclay.netlify.app/ | grep -oE 'name="version" content="[^"]*"|assets/[^"]*'
+      - run: |
+          sed -i "s#baseURL: [^,]*,#baseURL: 'https://mgames-redclay.netlify.app/',#; /webServer:/d" playwright.config.ts; grep -n baseURL playwright.config.ts
+          npx playwright test --project=${{ matrix.screen }}
+      - if: always() && matrix.screen != 'small-phone'
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools emulator "system-images;${{ matrix.img }};x86_64" > /dev/null
-          mkdir -p "$ANDROID_AVD_HOME"; echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "system-images;${{ matrix.img }};x86_64" -d pixel_6
-          bash tests/app/phone.sh; for i in 1 2; do code=0; node tests/app/drive.mjs app-debug.apk || code=$?; echo "ROUND $i code $code"; tail -3 emulator.log; top -bn1 | head -12 | tail -6; [ $code = 3 ] && bash tests/app/phone.sh; done; exit $code
+          cat > look.mjs <<'J'
+          import { chromium } from '@playwright/test'; const s = '${{ matrix.screen }}', z = s === 'laptop' ? [1366, 768] : s === 'phone' ? [852, 393] : [393, 852];
+          const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+          for (const [n, truck, course] of [['a', 8, 'desert'], ['b', 10, 'canyon'], ['c', 12, 'snow'], ['d', 6, 'trail']]) { const p = await b.newPage({ viewport: { width: z[0], height: z[1] } }); await p.addInitScript(o => localStorage.setItem('red-clay-run-2d', JSON.stringify(o)), { truck, course }); await p.goto('https://mgames-redclay.netlify.app/'); await p.waitForFunction(() => document.getElementById('go').textContent === 'Drive' && !document.getElementById('go').disabled); await p.waitForTimeout(1500); if (n !== 'a') { await p.click('#go'); await p.keyboard.down('ArrowUp'); await p.waitForTimeout(9000); } await p.screenshot({ path: `live-${s}-${n}.png` }); await p.close(); } await b.close();
+          J
+          node look.mjs; for f in live-*.png; do python3 -c "import sys,base64,io; from PIL import Image; i=Image.open(sys.argv[1]).convert('RGB'); i.thumbnail((900,900)); b=io.BytesIO(); i.save(b,'JPEG',quality=70); print('PICTURE',sys.argv[1],base64.b64encode(b.getvalue()).decode())" "$f"; done
