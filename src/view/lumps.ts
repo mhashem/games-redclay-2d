@@ -16,7 +16,6 @@ const MOST = 160;
 export class Lumps {
   private due = 0; private ploughed = 0; private deep = false;
   constructor(private readonly chance: () => number = Math.random) {}
-  /** A new drive. */ clear(): void { this.due = this.ploughed = 0; this.deep = false; }
 
   /** The lumps of the next `dt` seconds on ground that throws `f`, or none of its own. */
   tread(f: Throw | undefined, o: Bite, dt: number): Lump[] {

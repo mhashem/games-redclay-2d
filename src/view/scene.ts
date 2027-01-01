@@ -90,7 +90,7 @@ export class Scene {
     const old = this.rig as Rig | undefined; this.world.removeChildren(); old?.destroy(); this.rig = new Rig(game.sp, paint, this.art, this.look); if (!sameGround || !this.verge.children.length) this.plant();
     this.things.removeChildren(); this.thingSprites.length = 0;
     for (const o of game.loose.things) { const s = new Sprite(this.pieces[o.kind === 'rock' ? `rock${o.shape % 4}` : 'twig']); s.anchor.set(0.5); this.thingSprites.push(s); this.things.addChild(s); }
-    this.world.addChild(this.verge, this.marks, this.waterBack, this.behind, this.rig.body, this.rig.wheels, this.things, this.waterFront, this.terrain.view, this.logs, this.fore, this.air); this.dust.clear(); for (const f of this.clouds) { f.visible = false; f.tint = this.look.dust; } for (const o of this.last) { o.wet = false; o.due = 0; o.air = 0; o.fall = 0; o.lumps.clear(); }
+    this.world.addChild(this.verge, this.marks, this.waterBack, this.behind, this.rig.body, this.rig.wheels, this.things, this.waterFront, this.terrain.view, this.logs, this.fore, this.air); this.dust.clear(); for (const f of this.clouds) { f.visible = false; f.tint = this.look.dust; } for (const o of this.last) { o.wet = false; o.due = 0; o.air = 0; o.fall = 0; }
     this.backdrop.over(game.ground); this.app.stage.addChild(this.backdrop.view, this.world, ...this.look.id === 'snow' ? [this.flakes] : []); for (const b of this.bits) { b.on = false; b.sprite.visible = false; } this.zoom = 0; this.lead = 0;
   }
   /** Plants behind the road and low tufts on its edge, trunks, signs before each obstacle, flags in the race. Placed by a fixed rule, so they never jump. */
