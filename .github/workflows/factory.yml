@@ -32,7 +32,7 @@ jobs:
       - name: What is next?
         id: next
         run: |
-          git ls-remote --exit-code origin refs/heads/factory-pipeline > /dev/null || gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/factory-pipeline -f sha="$GITHUB_SHA"
+          git ls-remote --exit-code origin refs/heads/assembly > /dev/null || gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/assembly -f sha="$GITHUB_SHA"
           step=$(node tools/factory/factory.mjs next); echo "$step"
           case "$(jq -r .do <<< "$step")" in wait|idle|stop) ;; *) echo 'work=yes' >> "$GITHUB_OUTPUT" ;; esac
         env:

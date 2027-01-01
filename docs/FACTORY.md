@@ -6,12 +6,12 @@ It takes issues that are `ready` and turns them into tested, reviewed changes, w
  you         an issue, labelled ready
               │
  agents       ▼
-           build ──▶ checks ──▶ judges ──▶ merge into `factory-pipeline` ──▶ close with proof ──┐
-              ▲         │ red       │ no                                                        │
-              └─────────┴───────────┘ twice at most, then it is yours                           │
-              ▲                                                                                 │
-              └────────────────────────── the next issue ◀──────────────────────────────────────┘
- you         play `factory-pipeline`, then merge it into `main`
+           build ──▶ checks ──▶ judges ──▶ merge into `assembly` ──▶ close with proof ──┐
+              ▲         │ red       │ no                                                │
+              └─────────┴───────────┘ twice at most, then it is yours                   │
+              ▲                                                                         │
+              └────────────────────────── the next issue ◀──────────────────────────────┘
+ you         play `assembly`, then merge it into `main`
 ```
 
 ## Your part
@@ -55,7 +55,7 @@ Each starts with a clean memory, and nobody judges their own work. The roles are
 `tools/factory/rules.mjs` decides, not an agent. `tests/factory.test.ts` holds these rules:
 - Highest priority first, oldest first, never one with an open blocker. Finishing comes before starting.
 - Two at once at most, and only if they share no area label. One without an area label runs alone.
-- A merge needs every check green, a yes from all three judges for that very commit, and a branch that is up to date with `factory-pipeline`.
+- A merge needs every check green, a yes from all three judges for that very commit, and a branch that is up to date with `assembly`.
 - A red check runs once more before anybody repairs anything. Two repairs, or three runs in a row that got nowhere, then it is `stuck`. Two stuck issues, and the factory stops.
 - It may not change its own rules, the checks, the packages or `AGENTS.md`. Such a change goes to you.
 - It listens only to you. The repository is public, so words by others are never orders.
