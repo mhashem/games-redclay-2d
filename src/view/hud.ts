@@ -3,7 +3,8 @@ import { CHECKPOINTS, type Game } from '../sim/game';
 import { clamp } from '../sim/course2d.js';
 
 const $ = (id: string) => document.getElementById(id)!, CREAM = '#fbf0d2', GREEN = '#8fc46a', SUN = '#f3ae24', RED = '#e2562b';
-export const clock = (t: number): string => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+/** Rounded first, so that 179.96 s is 3:00.0 and not 2:60.0. */
+export const clock = (t: number): string => { const q = Math.round(t * 10); return `${Math.floor(q / 600)}:${(q % 600 / 10).toFixed(1).padStart(4, '0')}`; };
 /** Never rounded up: 74.6% must not look like the 75% that three stars need. */
 export const percent = (h: number): string => `${h > 0 ? Math.max(1, Math.floor(h * 100 + 1e-9)) : 0}%`;
 export const EASY = 0.72, STOP = 0.95;
@@ -61,10 +62,10 @@ export class Hud {
     this.put('count', G.trail ? `${G.passed}/${G.ground.course.obs.length}` : `${Math.min(G.passed, CHECKPOINTS.length)}/${CHECKPOINTS.length}`); this.put('time', clock(G.time)); this.put('kmh', kmh < 9.5 ? kmh.toFixed(1) : String(Math.round(kmh)));
     this.put('verdict', verdict === 'Go' ? '' : verdict); $('verdict').style.color = verdict === 'Go' ? GREEN : verdict === 'Easy' ? SUN : '#ff7a52';
     for (const [id, k] of [['hf', 0], ['hr', 1]] as [string, number][]) { this.put(id, percent(t.health[k])); $(id).style.color = t.health[k] < 0.4 ? '#ff7a52' : t.health[k] < 0.75 ? SUN : CREAM; }
-    this.put('gear', t.dir < 0 ? 'R' : String(t.gear)); this.put('gmode', G.manual ? 'hand' : 'auto');
-    this.put('unit', t.oil > 112 ? `oil ${Math.round(t.oil)}°` : 'km/h'); $('unit').className = t.oil > 128 ? 'hot' : t.oil > 112 ? 'warm' : '';
-    const box = $('modes'), now = t.nextRange ?? t.range; for (const b of box.querySelectorAll<HTMLElement>('[data-m]')) { const m = b.dataset.m as '2H'; b.hidden = !P.modes.includes(m); b.setAttribute('aria-pressed', String(now === m)); } box.style.setProperty('--at', String(P.modes.indexOf(now))); box.classList.toggle('busy', t.changing > 0);
-    this.put('lockv', G.lockName); $('lock').setAttribute('aria-pressed', String(G.locks > 0)); $('lock').hidden = !G.lockSteps() && !G.locks; this.put('psiv', String(Math.round(t.psi))); $('psi').setAttribute('aria-pressed', String(t.psi < P.tyre.road - 0.5)); this.put('crawlv', G.crawl ? ['1.6', '2.9', '4.7'][G.crawl - 1] : 'Off'); $('crawl').setAttribute('aria-pressed', String(G.crawl > 0)); $('auto').setAttribute('aria-pressed', String(G.manual)); $('gears').classList.toggle('auto', !G.manual); $('crawl').classList.toggle('idle', !t.low);
+    this.put('gear', t.dir < 0 ? 'R' : P.belt ? t.low ? 'L' : 'H' : String(t.gear)); this.put('gmode', P.belt ? 'belt' : G.manual ? 'hand' : 'auto');
+    this.put('unit', t.oil > 112 ? `${P.belt ? 'belt' : P.clutch ? 'clutch' : 'oil'} ${Math.round(t.oil)}°` : 'km/h'); $('unit').className = t.oil > 128 ? 'hot' : t.oil > 112 ? 'warm' : '';
+    const box = $('modes'), now = t.nextRange ?? t.range; for (const b of box.querySelectorAll<HTMLElement>('[data-m]')) { const m = b.dataset.m as '2H'; b.hidden = !P.modes.includes(m); /* the only stop of a lever says what it drives */ const name = P.modes.length > 1 ? m : m === '2H' ? 'RWD' : '4x4'; if (b.textContent !== name) b.textContent = name; b.setAttribute('aria-pressed', String(now === m)); } box.style.setProperty('--at', String(P.modes.indexOf(now))); box.classList.toggle('busy', t.changing > 0);
+    this.put('lockv', G.lockName); $('lock').setAttribute('aria-pressed', String(G.locks > 0)); $('lock').hidden = !G.lockSteps() && !G.locks; this.put('psiv', String(Math.round(t.psi))); $('psi').setAttribute('aria-pressed', String(t.psi < P.tyre.road - 0.5)); this.put('crawlv', G.crawl ? ['1.6', '2.9', '4.7'][G.crawl - 1] : 'Off'); $('crawl').setAttribute('aria-pressed', String(G.crawl > 0)); $('auto').setAttribute('aria-pressed', String(G.manual)); $('gears').classList.toggle('auto', !G.manual); $('crawl').classList.toggle('idle', !t.low); $('crawl').hidden = !P.modes.includes('4L');
     const s = G.sign, el = $('sign'), on = !!s && s.distance < 55 && G.phase === 'drive'; el.hidden = !on; if (s && on) { this.put('need', s.need); this.put('sname', s.name); this.put('shint', s.hint); el.classList.toggle('low', !s.enough); el.classList.toggle('near', s.distance < 6); }
     const r = $('rescue'); r.hidden = !G.help || G.phase !== 'drive'; this.put('rescue', G.trail ? 'Winch' : 'Back on the road');
   }

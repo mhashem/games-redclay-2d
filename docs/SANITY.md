@@ -1,6 +1,6 @@
 # The sanity check
 
-Forty-five whole games, played in a browser from the title screen to the result card with the same keys, pedals and buttons as anyone. The page's clock is wound faster, so a game of eight minutes takes about one. One picture in 900 is really drawn, or it would take hours: how smoothly it runs is not measured here.
+Ninety-eight whole games, played in a browser from the title screen to the result card with the same keys, pedals and buttons as anyone. The page's clock is wound faster, so a game of eight minutes takes about one. One picture in 900 is really drawn, or it would take hours: how smoothly it runs is not measured here.
 
 **When it runs**
 - When a pull request wants to merge into `release` or a `release/...` branch, such as `main` into `release/1.0`. A direct push to a release branch does not start it, so releases go through a pull request.
@@ -21,9 +21,9 @@ Forty-five whole games, played in a browser from the title screen to the result 
 | Flag | Values |
 | --- | --- |
 | `SANITY_COURSES` | `trail desert snow canyon race` |
-| `SANITY_TRUCKS` | `ridge atlas mesa clay clash clashcage` |
+| `SANITY_TRUCKS` | `ridge atlas mesa clay clash clashcage rockspider gravelfox sandhopper ranchhand bigrumble dustchaser irongoat` |
 | `SANITY_STYLES` | `careful learner rush fiddler` |
 | `SANITY_SCREENS` | `phone in-app-phone upright tablet laptop desktop` |
-| `SANITY_FULL=1` | Every player drives every truck on every course: 120 games |
+| `SANITY_FULL=1` | Every player drives every truck on every course: 260 games |
 
 On your own computer: `SANITY_COURSES=snow SANITY_TRUCKS="ridge clay" npm run sanity`. Pictures land in `test-results/sanity/`.

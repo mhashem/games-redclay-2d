@@ -1,0 +1,8 @@
+{
+  "appId": "com.rxstack.redclayrun",
+  "appName": "Red Clay Run",
+  "webDir": "dist",
+  "backgroundColor": "#12301f",
+  "loggingBehavior": "debug",
+  "plugins": { "SystemBars": { "insetsHandling": "disable" } }
+}

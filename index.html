@@ -5,16 +5,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Red Clay Run">
+<meta name="version" content="3.0">
 <meta name="theme-color" content="#12301f">
 <title>Red Clay Run 2D</title>
 <meta name="claude:search" content="Side-view off-road driving game: six 4x4s, four trails through jungle, desert, snow and canyon, and a timed race. Phone and desktop.">
 <link rel="icon" type="image/png" sizes="64x64" href="./icon-64.png">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+<link rel="manifest" href="./app.webmanifest">
 </head><body>
 <canvas id="view" aria-label="The truck on the trail"></canvas>
 
 <main id="title">
-  <h1>Red Clay Run</h1>
+  <h1 id="head">Red Clay Run</h1>
   <div class="seg" id="events" role="group" aria-label="Course"><button data-c="trail" aria-pressed="true">Jungle</button><button data-c="desert">Desert</button><button data-c="snow">Snow</button><button data-c="canyon">Canyon</button><button data-c="race">Race</button></div>
   <p id="pitch"></p>
   <div id="pick"><button id="prev" aria-label="Previous truck"><svg viewBox="0 0 24 24"><path d="M16 3v18L4 12z"/></svg></button><div aria-live="polite"><b id="tname"></b><span id="tkind"></span></div><button id="next" aria-label="Next truck"><svg viewBox="0 0 24 24"><path d="M8 3v18l12-9z"/></svg></button></div>
@@ -48,6 +50,6 @@
   <div id="touch"><button id="pb" class="pedal"><i></i><span>Brake</span></button><button id="pg" class="pedal"><i></i><span>Gas</span></button></div>
 </section>
 
-<div id="panel" hidden><div id="card" role="dialog" aria-labelledby="phead"><h2 id="phead"></h2><div id="ptime"></div><p id="psub"></p><table id="ptable"></table><div class="row"><button class="cta" id="pgo"></button><button class="flat" id="pagain">Restart</button><button class="flat" id="phome">Trucks</button></div></div></div>
+<div id="panel" hidden><div id="card" role="dialog" aria-labelledby="phead"><h2 id="phead"></h2><div id="ptime"></div><p id="psub"></p><table id="ptable"></table><div class="row"><button class="cta" id="pgo"></button><button class="flat" id="pagain">Restart</button><button class="flat" id="phome">Trucks</button><button class="flat" id="pfeel" hidden></button></div></div></div>
 <script type="module" src="/src/view/start.ts"></script>
 </body></html>

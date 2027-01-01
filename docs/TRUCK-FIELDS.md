@@ -18,7 +18,19 @@
 | `half` | Half width, then nose and tail distance from the balance point, m |
 | `inch` | Size class of the tyre as people call it; `od` is the true diameter |
 | `tread` | Grip of this tread against an ordinary one on dirt, mud, rock, packed snow and ice |
-| `rods` | Coil, damper and arms as they are drawn; see `Rods` in `src/sim/trucks.ts` |
 | `lamps` | Tail lamps, \[forward, up\] in the axes of `hull`. Only where something, such as a spare wheel, sticks out further than they do |
 | `hull` | Points \[forward, up\] in metres, measured from the whole truck’s balance point along the road and from the same zero as `cg` in height. Make two convex shapes: the points below 1 m are the lower body, the rest are the cab, which reaches down to meet it |
 
+
+Only the seven vehicles of 1 January use these:
+
+| Field | Meaning |
+| --- | --- |
+| `rearTyre` | Wheels of the rear axle where they differ: `R`, `axleY`, `tyre` and the numbers of the tyre |
+| `clutch` | Friction clutch: Nm it carries, rpm where it bites, rpm where it holds fully |
+| `belt` | Belt drive: tallest ratio (`gears` has the lowest), rpm with the pedal up and on full gas |
+| `drag`, `park`, `cool` | Drag of the engine, hold of the brakes at rest, heat the gearbox takes; 1 is an ordinary truck |
+| `spool` | Axles that are always locked: `F`, `R` or both |
+| `gas` (in `front`, `rear`) | Column of nitrogen above the piston at rest, m, in place of a steel spring |
+| `bears` | Load the tyre is made for, N |
+| `chains` (in `tyre`) | Snow chains: grip on snow and on ice, against an ordinary tyre |

@@ -2,14 +2,13 @@
 
 | In the game | Source |
 | --- | --- |
-| Clash Monster, with roof and with cage: eight paints, wheels | Our own design, drawn from measurements in `tools/art/clash.js` and `clash-wheels.js` with the tools of the same 3D game. No maker's name, badge, grille, or tyre lettering |
-| The other trucks: bodies in four paints, wheels, axles | Our own 3D models from `games-redclay`, photographed exactly from the right side in three layers (sky light, sun light, direction) by `tools/art/trucks.mjs` and developed by `tools/art/develop.py` |
-| Desert, frozen pass and canyon: mountains, dunes, mesas, skies, sand, snow, rock, boulders | Worked out from noise in `tools/art/lands.py`; spruces, bushes and grass put together from the CC0 plant scans of the jungle |
-| Clay, mud, gravel, moss, leaf litter, bark, sky | CC0 scans from [Poly Haven](https://polyhaven.com), as prepared for `games-redclay` (its `docs/ASSETS.md` names each scan) |
-| Jungle layers and roadside plants | Built by `tools/art/jungle.py` from CC0 plant scans of the same source |
-| Loose rocks, branches, sawn trunks, dust, mud, light shafts, water, gauges, all sound | Drawn or made in code |
-| Logo and icon of the game (`tools/icon/logo.png`; from it `public/icon-*.png` and `store/`) | Supplied by the owner on 31 December 2026, used unchanged; sized by `tools/icon/sizes.py` |
+| Seven vehicles: crawler, rally car, buggy, farm buggy, monster truck, Baja truck, forward-cab truck (`tools/art/vehicles/`) | Drawn for this game to the owner's order and supplied by him on 1 January 2027; Rock Spider, Sand Hopper, Big Rumble and Dust Chaser were then redrawn here, on his wheels and measures |
+| The six first trucks (`tools/art/fleet/`) and the four lands: skies, ridges, trees, earth, road, plants, stones (`tools/art/lands/`) | Drawn for this game to the owner's order, supplied by him on 1 January 2027 |
+| Mud, deep sand and snow, rock, ice and boards of the road; loose stones, twigs, sawn trunks | Drawn by `tools/art/drawn.py` with the strokes and colours of those drawings |
+| Dust, flying mud, water, signs, gauges, all sound | Drawn or made in code |
+| Logo and icon of the game (`tools/icon/logo.png`, `square.png`, Android's one-colour icon; from them `public/icon-*.png`, `store/`, `android/app/src/main/res/mipmap-*`) | Supplied by the owner on 31 December 2026 and 1 January 2027, used unchanged; sized by `tools/icon/sizes.py` |
 | Letters | Saira Condensed and Saira Stencil One, SIL Open Font License 1.1, served from the game itself |
 
-To rebuild: clone `games-redclay` next to this folder, run `npm ci` in it, then
-`node tools/art/trucks.mjs ../games-redclay /tmp/raw` (add names such as `clash clashcage` to photograph only those), `python3 tools/art/develop.py /tmp/raw public/art`, `npm run art` and `python3 tools/art/lands.py ../games-redclay/web/img public/art`.
+No maker's name, badge or body copy is in any of them.
+
+To rebuild (needs `rsvg-convert`, Pillow, numpy and the font DejaVu Sans Bold): `npm run art`. A changed drawing needs nothing else.

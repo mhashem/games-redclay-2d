@@ -63,7 +63,7 @@ const keep = (name: string): void => { expect(tape.length).toBeGreaterThan(1000)
 const busy = (v: number) => (t: { v: number }, i: number): Input => ({ gas: i % 2600 > 2300 ? 0 : t.v < v ? 0.5 : 0, brake: i % 2600 > 2300 ? 0.5 : t.v > v * 1.6 ? 0.4 : 0, hand: i % 1500 < 30, steer: Math.sin(i / 200), locks: Math.floor(i / 700) % 3, manual: i % 3100 > 2800, crawl: i % 1900 > 1500 ? 1 + i % 3 : 0 });
 
 describe('drives for the tests in Rust', () => {
-  test.each([['trail', 'ridge', 3], ['desert', 'atlas', 7], ['snow', 'clashcage', 3], ['canyon', 'clash', 3], ['race', 'clay', 14], ['trail', 'mesa', 4]] as const)('%s with %s, as the game plays it', (name, id, v) => {
+  test.each([['trail', 'ridge', 3], ['desert', 'atlas', 7], ['snow', 'clashcage', 3], ['canyon', 'clash', 3], ['race', 'clay', 14], ['trail', 'mesa', 4], ['trail', 'rockspider', 3], ['race', 'gravelfox', 14], ['desert', 'sandhopper', 7], ['trail', 'ranchhand', 5], ['canyon', 'bigrumble', 5], ['desert', 'dustchaser', 9], ['snow', 'irongoat', 3]] as const)('%s with %s, as the game plays it', (name, id, v) => {
     const g = new sim.Ground(name), P = sim.spec(id); fill(g.handle, Math.ceil((g.course.LEN + 60 + 40) / 0.04)); const o = new sim.Loose(g), t = new sim.Truck(P, g, g.course.START), way = busy(v); t.loose = o; t.planar = true; t.setRange('4L');
     for (let i = 0; i < 120 * 60; i++) {
       if (i === 3000) t.setRange(P.modes.includes('2H') ? '2H' : '4H'); if (i === 4000) t.setRange('4L'); if (i % 900 === 899) t.askGear(i % 1800 === 899 ? 1 : -1); if (i === 100) t.setPressure(18);

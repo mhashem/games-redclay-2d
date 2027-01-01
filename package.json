@@ -1,6 +1,6 @@
 {
   "name": "games-redclay-2d",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Red Clay Run 2D: side-view 4x4 off-road driving in the browser",
   "scripts": {
@@ -8,12 +8,14 @@
     "dev": "npm run core && vite",
     "build": "npm run core && vite build",
     "preview": "vite preview",
+    "app": "npm run build && cap sync android",
+    "test:app": "node tests/app/drive.mjs",
     "check": "npm run core && tsc --noEmit && node tools/check.mjs",
     "test": "npm run core && vitest run",
     "ci": "npm run check && npm test && npm run build",
     "test:core": "npm run core && vitest run tests/tape.test.ts && cd core && cargo test --release --locked",
     "test:ui": "playwright test",
-    "art": "python3 tools/art/jungle.py ../games-redclay/web/img public/art",
+    "art": "python3 -I tools/art/drawn.py && python3 tools/art/painted.py tools/art/vehicles && python3 tools/art/painted.py tools/art/fleet",
     "cover": "npm run core && vitest run --exclude 'tests/finish-*' --exclude '**/node_modules/**' --testTimeout 120000 --coverage.enabled",
     "cover:ui": "node -e \"fs.rmSync('coverage/ui',{recursive:true,force:true})\" && npm run core && vite build --sourcemap && COVER=1 playwright test --project=laptop --project=phone && node tools/lines.mjs",
     "sanity": "npm run build && playwright test -c playwright.sanity.config.ts"
@@ -22,6 +24,7 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
@@ -32,6 +35,8 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "@fontsource/saira-condensed": "^6.0.1",
     "@fontsource/saira-stencil-one": "^6.0.1",
     "pixi.js": "^8.24.0"

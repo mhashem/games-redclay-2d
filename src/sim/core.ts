@@ -54,7 +54,7 @@ export function groundOf(g: Surface): number {
 // ---------- Names ----------
 const camel = (name: string) => name.replace(/_(\w)/g, (_, c: string) => c.toUpperCase());
 const names = (which: number): string[] => { const n = core.names(which); return new TextDecoder().decode(new Uint8Array(core.memory.buffer, desk * 8, n)).trim().split(/\s+/); };
-export const FRAME = names(0), AXLE = names(1), WHEEL = names(2), WHOLE = names(3), END = names(4);
+export const FRAME = names(0), AXLE = names(1), WHEEL = names(2), WHOLE = names(3), END = names(4), TYRE = names(5);
 
 /** Gives a class a property for each number over there. `this.at` says where its first one is. Yes and no are kept as 1 and 0. */
 export function numbers(owner: { prototype: object }, list: string[], yesNo: string[] = []): void {

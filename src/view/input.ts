@@ -5,6 +5,16 @@ import type { Pedals } from '../sim/game';
 export interface Actions { range(r: '2H' | '4H' | '4L'): void; locks(): void; tyres(): void; crawl(): void; gear(way: 1 | -1): void; auto(): void; view(): void; winch(): void; pause(): void; sound(): void; first(): void }
 const $ = (id: string) => document.getElementById(id)!;
 
+/** The finger whose press was answered: the click that follows it, if one does, is not a second press, also not on what now lies under the finger. */
+const answered = { finger: -1, until: 0 };
+addEventListener('click', e => { if ((e as PointerEvent).pointerId === answered.finger && e.timeStamp <= answered.until) { e.stopPropagation(); e.preventDefault(); } }, { capture: true });
+/** A button of a menu. It acts when the finger lifts: a phone that is busy, just after loading for example, sends no click at all. Mouse and keyboard click as ever. */
+export function press(el: HTMLElement, f: () => void): void {
+  let finger = -1; el.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') finger = e.pointerId; }); el.addEventListener('pointercancel', () => { finger = -1; }); // it scrolls
+  el.addEventListener('pointerup', e => { if (e.pointerId !== finger) return; finger = -1; const r = el.getBoundingClientRect(); if ((el as HTMLButtonElement).disabled || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return; answered.finger = e.pointerId; answered.until = e.timeStamp + 1000; f(); });
+  el.addEventListener('click', f);
+}
+
 export class Controls {
   private readonly down = new Set<string>(); private readonly thumb = { gas: 0, brake: 0 };
   /** The latest press, kept until it was read once, so a tap shorter than one picture still counts. */
