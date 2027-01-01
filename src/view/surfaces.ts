@@ -22,10 +22,12 @@ const POWDER: Cloud = { from: { roll: 4.2, spin: 2.5 }, life: 0.32, grow: 0.55, 
 /** Solid bits that a wheel throws. A surface without an entry has none of its own yet. */
 export interface Throw {
   /** How fast the wheel has to spin before it throws any, m/s, and how many a second it throws for each m/s more. */ spin: { from: number; each: number };
+  /** What is deep is ploughed up as well: from which speed, m/s; how many at once on the way in, and how many a second inside, for each m/s more; and how hard it is pushed, against mud, which is 1. */
+  bow?: { from: number; entry: number; each: number; push: number };
   /** Smallest and largest, m across. */ across: [number, number]; /** Flattest and steepest way out, above the ground, rad. */ up: [number, number];
 }
 /** All tuned by eye, but for the sizes, which are agreed. */
-const LUMPS: Throw = { spin: { from: 0.8, each: 11 }, across: [0.03, 0.12], up: [0.35, 1.0] };
+const LUMPS: Throw = { spin: { from: 0.8, each: 22 }, bow: { from: 1.5, entry: 11, each: 14, push: 1.5 }, across: [0.03, 0.12], up: [0.35, 1.0] };
 /** What comes of each surface: how much it gives against the plain ground of its land, the cloud it gives, and what flies off it. */
 const TABLE: Record<Surface, { much: number; cloud: Cloud; throws?: Throw }> = {
   dirt: { much: 1, cloud: DUST },

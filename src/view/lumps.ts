@@ -1,28 +1,35 @@
 // Solid bits that a wheel throws: lumps out of a drift, crumbs off packed snow, chips off ice. How many, how fast and how big follows from
 // what the simulation already knows about the wheel; what kind comes from the ground, see surfaces.ts. Nothing in here touches the page.
 import { clamp, lerp } from '../sim/course2d.js';
+import { thrown } from './mud';
 import type { Throw } from './surfaces';
 
-/** One wheel as its lumps see it. `along`: speed over the ground, m/s. `slip`: tread against ground, m/s. `load`: N on the tyre. */
-export interface Bite { on: boolean; along: number; slip: number; load: number }
-/** One lump on its way: where it leaves, as an angle around the wheel from its foot towards the back (rad), its speed in m/s and its size in m across. */
+/** One wheel as its lumps see it. `along` and `into`: speed along the ground and down into it, m/s. `slope`: rise of the ground ahead. `slip`: tread against ground, m/s. `load`: N on the tyre. */
+export interface Bite { on: boolean; along: number; into: number; slope: number; slip: number; load: number }
+/** One lump on its way: where it leaves, as an angle around the wheel from its foot towards the back (rad; below zero in front of it), its speed in m/s and its size in m across. */
 export interface Lump { at: number; vs: number; vy: number; across: number }
+
+/** The most that one wheel throws of each kind in a second: the picture has 520 bits for everything, and a lump flies for about half a second. */
+const MOST = 160;
 
 /** What one wheel throws. */
 export class Lumps {
-  private due = 0;
+  private due = 0; private ploughed = 0; private deep = false;
+  /** A new drive. */ clear(): void { this.due = this.ploughed = 0; this.deep = false; }
   constructor(private readonly chance: () => number = Math.random) {}
 
   /** The lumps of the next `dt` seconds on ground that throws `f`, or none of its own. */
   tread(f: Throw | undefined, o: Bite, dt: number): Lump[] {
-    const out: Lump[] = []; if (!f || !o.on) return out;
-    this.due += dt * f.spin.each * Math.max(0, Math.abs(o.slip) - f.spin.from) * clamp(o.load / 6000, 0, 1.5); for (; this.due >= 1; this.due--) out.push(this.fling(f, o)); return out;
+    const out: Lump[] = [], was = this.deep; this.deep = o.on && !!f?.bow; if (!f || !o.on) return out;
+    this.due += dt * Math.min(MOST, f.spin.each * Math.max(0, Math.abs(o.slip) - f.spin.from) * clamp(o.load / 6000, 0, 1.5)); for (; this.due >= 1; this.due--) out.push(this.fling(f, o));
+    if (f.bow) { const fast = Math.max(0, Math.abs(o.along) - f.bow.from); this.ploughed += (was ? 0 : Math.min(60, f.bow.entry * fast)) + dt * Math.min(MOST, f.bow.each * fast); for (; this.ploughed >= 1; this.ploughed--) out.push(this.plough(f, o, f.bow.push)); } return out;
   }
+  /** The wheel drives into it and shoves it up in front, by the same rule as mud. */
+  private plough(f: Throw, o: Bite, push: number): Lump { return { at: -Math.sign(o.along) * (0.35 + 0.5 * this.chance()), ...thrown(o.along * push, o.into, o.slope, this.chance), across: this.size(f) }; }
   /** The tread takes a lump along a little way round the wheel and lets go: it leaves the way the tread moves there, at part of its speed. */
   private fling(f: Throw, o: Bite): Lump {
     const R = this.chance, tread = o.along + o.slip, way = Math.sign(tread || o.along || 1), at = lerp(...f.up, R()), fast = Math.abs(tread) * (0.45 + 0.5 * R());
     return { at: way * at, vs: o.along - way * Math.cos(at) * fast, vy: 0.4 + Math.sin(at) * fast, across: this.size(f) };
   }
-  /** Many small ones, few big ones. */
-  private size(f: Throw): number { return lerp(...f.across, this.chance() ** 1.5); }
+  private size(f: Throw): number { return lerp(...f.across, this.chance()); }
 }
