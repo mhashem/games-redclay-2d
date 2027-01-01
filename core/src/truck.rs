@@ -32,7 +32,7 @@ const SLUMP: f64 = 0.6;
 /// Pressure in the side walls of a tyre, psi, and one psi in Pa.
 const WALL_PSI: f64 = 4.0;
 const PSI: f64 = 6895.0;
-/// A tyre or the hull this deep in the water is held back in full, m. Half of it is the 15 cm of the specification.
+/// A tyre or the hull this deep in the water is held back in full, m. Our own estimate: half of it is the 15 cm where the drag used to start, which was our choice too.
 const WADE: f64 = 0.3;
 
 #[derive(Clone, Copy, Debug)]

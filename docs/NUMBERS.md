@@ -10,7 +10,7 @@ Truck numbers live in `src/data/trucks.json` and `src/data/own-trucks.json`; `do
 **Axle housings** (`src/data/housings.json`): estimated, taken from the 3D game's `web/vehicles.js`.
 **Belly contact:** 400,000 N/m, 12,000 Ns/m and friction 0.3 from the specification; friction 0.2 in mud tuned here.
 **Flat ground of the game** (`ALONG` in `src/sim/ground.ts`, steepness limits, stone heights): our own estimates, tuned until `tests/player.ts` finished every course in all four trucks without the winch and rushing still cost axle health.
-**Water** (drag in full from 30 cm deep, `WADE` in `core/src/truck.rs`): our own estimate, set so that the fords take as long as with the 15 cm of the specification.
+**Water** (drag in full from 30 cm deep, `WADE` in `core/src/truck.rs`): our own estimate, set so that the fords take as long as with the 15 cm we used before, where all the drag started. The specification names no depth.
 **Mud** (how much sticks, dries and washes off): our own estimates, for the picture only.
 
 ## Soft ground (numbers in `src/sim/soil.ts`, formulas in `core/src/soil.rs`)
