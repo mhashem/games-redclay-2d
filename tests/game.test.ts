@@ -63,7 +63,7 @@ describe('the race', () => {
   test('a player sees the gap to the best run at a checkpoint, and gets a medal by time', () => {
     const g = new Game('race', spec('ridge'), { time: 200, stars: 0, tows: 0, medal: 1, splits: [40, 80, 120, 160, 200] }); run(g, {}, 3.1); g.time = 42; jump(g, CHECKPOINTS[0] + 0.1);
     const c = g.events.find(e => e.type === 'checkpoint') as { gap: number }; expect(c.gap).toBeCloseTo(2, 1);
-    g.time = 190; g.truck.place(g.ground.course.FINISH + 0.1); run(g, {}, 0.05); expect(g.medal).toBe(2); expect(g.result()).toMatchObject({ medal: 2, tows: 0, stars: 0 }); expect(g.result().splits).toHaveLength(3);
+    g.time = 115; g.truck.place(g.ground.course.FINISH + 0.1); run(g, {}, 0.05); expect(g.medal).toBe(2); expect(g.result()).toMatchObject({ medal: 2, tows: 0, stars: 0 }); expect(g.result().splits).toHaveLength(3);
   });
   test('being put back on the road costs no tow and heals nothing', () => { const g = new Game('race', spec('clay')); run(g, {}, 3.1); g.truck.health = [0.6, 0.9]; const s = g.truck.s; g.truck.place(s + 50); g.help = true; g.rescue(); expect(g.tows).toBe(0); expect(g.truck.health).toEqual([0.6, 0.9]); expect(g.truck.s).toBeCloseTo(s + 46, 6); });
 });

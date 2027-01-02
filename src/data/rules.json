@@ -1,3 +1,18 @@
 {
-  "blow": { "weights": 5, "cost": 8, "apart": 0.5 }
+  "blow": { "weights": 5, "cost": 10, "apart": 0.5 },
+  "medals": {
+    "ridge": [110, 121, 191],
+    "atlas": [107, 118, 219],
+    "mesa": [109, 119, 197],
+    "clay": [118, 129, 198],
+    "clash": [113, 124, 207],
+    "clashcage": [112, 123, 194],
+    "rockspider": [108, 118, 191],
+    "gravelfox": [110, 120, 192],
+    "sandhopper": [115, 126, 201],
+    "ranchhand": [125, 137, 252],
+    "bigrumble": [92, 101, 194],
+    "dustchaser": [87, 95, 188],
+    "irongoat": [138, 151, 221]
+  }
 }
