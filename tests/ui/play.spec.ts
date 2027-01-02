@@ -192,6 +192,14 @@ test('a player who holds the brake at a standstill reads on the pedals what they
   const other = await f.at('#pg', 1, 0.95); await f.down(other); await until(page, g => g.truck.v > 0.5); await f.lift(other); await expect(left).toHaveText('Brake'); await expect(right).toHaveText('Gas'); expect(errors).toEqual([]);
 });
 
+test('a player sees both pedals light up for a moment when their names change, there and back, and not when a new game starts', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'canyon', truck: 0 }); await page.tap('#go');
+  const plates = () => page.evaluate(() => ['pb', 'pg'].map(id => getComputedStyle(document.getElementById(id)!).backgroundImage + getComputedStyle(document.getElementById(id)!).backgroundColor)), steel = await plates();
+  const turns = async (on: boolean) => { await page.waitForFunction(([steel, on]) => ['pb', 'pg'].every((id, i) => { const s = getComputedStyle(document.getElementById(id)!); return (s.backgroundImage + s.backgroundColor !== steel[i]) === on; }), [steel, on] as const, { polling: 'raf', timeout: 20_000 }); };
+  for (const [pedal, way] of [['#pb', -1], ['#pg', 1], ['#pb', -1]] as const) { const thumb = await f.at(pedal, 1, 0.95), lit = turns(true); await f.down(thumb); await lit; if (way < 0) await page.screenshot({ path: `${OUT}/${info.project.name}-reverse-lit.png` }); await turns(false); await page.waitForFunction(way => window.redclay.game.truck.v * way > 1, way); await f.lift(thumb); }
+  await page.tap('#pause'); await page.tap('#pagain'); await expect(page.locator('#pb')).toHaveText('Brake'); expect(await plates()).toEqual(steel);
+});
+
 test('a player pulls the levers: the range lever to 4L, the gear lever up', async ({ page }, info) => {
   test.skip(!['in-app-phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); const mid = async (s: string) => { const b = (await page.locator(s).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
   const [x, y] = await mid('#modes [data-m="4H"]'), [, low] = await mid('#modes [data-m="4L"]'); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, (y + low) / 2); await page.mouse.move(x, low); await page.mouse.up(); await until(page, g => g.truck.range === '4L');
