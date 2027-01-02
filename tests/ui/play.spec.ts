@@ -302,7 +302,7 @@ test('the game tells a player what happened: a snapped axle, a checkpoint with t
 });
 
 test('a player who lands too hard in the race is told what it costs and how to avoid it, and sees it on the card', async ({ page }, info) => {
-  test.skip(!['phone-upright', 'phone', 'small-phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'race', truck: 0 }); await expect(page.locator('#goal')).toHaveText('Gold 1:50.0, silver 2:01.0, bronze 3:11.0');
+  test.skip(!['phone-upright', 'phone', 'small-phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'race', truck: 0 }); await expect(page.locator('#goal')).toHaveText('Gold 1:50.0, silver 2:01.0, bronze 3:20.0');
   const drop = () => page.evaluate(() => { const g = window.redclay.game, t = g.truck; t.place(60); t.y += 3; g.events.length = 0; for (let i = 0; i < 600 && !g.events.some(e => e.type === 'blow'); i++) { g.events.length = 0; g.step({ gas: 0, brake: 0, hand: true }); } }), toast = page.locator('#toast');
   await page.click('#go'); await drawing(page, false); await until(page, g => g.phase === 'drive'); await drop(); await expect(toast).toHaveText('Hard blow: +10 s. Lift before jumps and dips'); await expect(toast).toHaveClass('bad'); expect(await layout(page)).toEqual([]); await picture(page, `${info.project.name}-blow`);
   await drop(); await expect(toast).toHaveText('Hard blow: +10 s'); await autodrive(page); await expect(page.locator('#panel')).toBeVisible(); await expect(page.locator('#psub')).toHaveText('First run on the board. 2 hard blows: +20 s'); expect(await layout(page)).toEqual([]); await page.screenshot({ path: `${OUT}/${info.project.name}-blow-card.png` }); expect(errors).toEqual([]);

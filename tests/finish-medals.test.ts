@@ -24,7 +24,7 @@ beforeAll(async () => {
   for (const P of TRUCKS) {
     const quick: number[] = []; for (const n of NERVES) quick.push((await race(P, g => racer(g, n))).time);
     const full: Game[] = []; for (const late of [0, 0.1, 0.2, 0.3, 0.5]) full.push(await race(P, floored(late)));
-    const best = Math.min(...quick), calm = await race(P, careful); rows.push({ id: P.id, best, full, careful: calm, limits: [best * 1.05, best * 1.15, calm.time * 1.05].map(Math.round) });
+    const best = Math.min(...quick), calm = await race(P, careful); rows.push({ id: P.id, best, full, careful: calm, limits: [best * 1.05, best * 1.15, calm.time * 1.1].map(Math.round) });
   }
   const line = (...cells: (string | number)[]) => cells.map((c, i) => String(c)[i ? 'padStart' : 'padEnd'](i ? 9 : 12)).join(''), told = (g: Game) => `${g.time.toFixed(0)} ${MEDAL[g.medal]}`.padStart(13);
   say([line('vehicle', 'best', 'gold', 'silver', 'bronze') + '     full gas      careful', ...rows.map(r => line(r.id, r.best.toFixed(1), ...r.limits) + told(r.full[0]) + told(r.careful))].join('\n'));
@@ -36,7 +36,7 @@ describe('the medals of the race', () => {
     expect(rows.filter(r => r.full.some(g => g.medal === 3)).map(r => r.id)).toEqual([]); expect(rows.filter(r => r.full.some(g => g.medal >= 2)).length).toBeLessThanOrEqual(3);
   });
   test('a careful player wins at least bronze in every vehicle', () => { expect(rows).toHaveLength(13); for (const r of rows) expect(r.careful.medal, r.id).toBeGreaterThan(0); });
-  test('a quick driver who lifts before the jumps is the one who wins gold: the limits are 5% and 15% above his best of twenty races, and 5% above the careful player', () => {
+  test('a quick driver who lifts before the jumps is the one who wins gold: the limits are 5% and 15% above his best of twenty races, and 10% above the careful player', () => {
     expect(Object.fromEntries(TRUCKS.map(P => [P.id, P.medals2D]))).toEqual(Object.fromEntries(rows.map(r => [r.id, r.limits])));
   });
 });

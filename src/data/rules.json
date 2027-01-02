@@ -1,18 +1,18 @@
 {
   "blow": { "weights": 5, "cost": 10, "apart": 0.5 },
   "medals": {
-    "ridge": [110, 121, 191],
-    "atlas": [107, 118, 219],
-    "mesa": [109, 119, 197],
-    "clay": [118, 129, 198],
-    "clash": [113, 124, 207],
-    "clashcage": [112, 123, 194],
-    "rockspider": [108, 118, 191],
-    "gravelfox": [110, 120, 192],
-    "sandhopper": [115, 126, 201],
-    "ranchhand": [125, 137, 252],
-    "bigrumble": [92, 101, 194],
-    "dustchaser": [87, 95, 188],
-    "irongoat": [138, 151, 221]
+    "ridge": [110, 121, 200],
+    "atlas": [107, 118, 230],
+    "mesa": [109, 119, 206],
+    "clay": [118, 129, 207],
+    "clash": [113, 124, 217],
+    "clashcage": [112, 123, 203],
+    "rockspider": [108, 118, 201],
+    "gravelfox": [110, 120, 201],
+    "sandhopper": [115, 126, 211],
+    "ranchhand": [125, 137, 264],
+    "bigrumble": [92, 101, 203],
+    "dustchaser": [87, 95, 197],
+    "irongoat": [138, 151, 232]
   }
 }
