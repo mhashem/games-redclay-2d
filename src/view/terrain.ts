@@ -108,9 +108,10 @@ export class Terrain {
     const mesh = new Mesh({ geometry: new Geometry({ attributes: { aPlace: at(0, 0), aSoil: at(1, 4), aMade: at(2, 8), aMark: { ...at(3, 12), format: 'float32x2' } }, indexBuffer: QUADS.slice() }), shader: this.shader, state }); this.view.addChild(mesh);
     const rut = new Mesh({ geometry: new Geometry({ attributes: { aPlace: at(0, 0), aMade: at(1, 8) }, indexBuffer: TOPS.slice() }), shader: this.hollow, state }); this.ruts.addChild(rut); return { rut, deep: 0, first, ds, data, buffer, mesh, version: -1 };
   }
+  private readonly heights = new Float64Array(COLS + 1 + 2 * 3);
   private relief(o: Slice, from: number, to: number): void {
-    const g = this.ground, h = (c: number) => g.height((o.first + c) * o.ds, 0), wide = Math.max(1, Math.round(0.15 / o.ds));
-    for (let c = from; c <= to; c++) { const y = h(c), slope = (h(c + wide) - h(c - wide)) / (2 * wide * o.ds), s = (o.first + c) * o.ds, print = g.print(s), { pressed, rubber } = this.tracks.at(s), flat = 1 - smooth(0.01, SHOWS, print); /* where there is a rut, that is the mark */ o.deep = Math.max(o.deep, print); for (let r = 0; r < R; r++) { const k = (c * R + r) * F; o.data[k + 1] = y - DEPTH[r]; o.data[k + 4] = slope; o.data[k + 11] = print; o.data[k + 12] = pressed * flat; o.data[k + 13] = rubber * flat; } }
+    const g = this.ground, wide = Math.max(1, Math.round(0.15 / o.ds)), h = this.heights; for (let c = from - wide; c <= to + wide; c++) h[c + wide] = g.height((o.first + c) * o.ds); // every height once: this runs for each picture
+    for (let c = from; c <= to; c++) { const y = h[c + wide], slope = (h[c + 2 * wide] - h[c]) / (2 * wide * o.ds), s = (o.first + c) * o.ds, print = g.print(s), { pressed, rubber } = this.tracks.at(s), flat = 1 - smooth(0.01, SHOWS, print); /* where there is a rut, that is the mark */ o.deep = Math.max(o.deep, print); for (let r = 0; r < R; r++) { const k = (c * R + r) * F; o.data[k + 1] = y - DEPTH[r]; o.data[k + 4] = slope; o.data[k + 11] = print; o.data[k + 12] = pressed * flat; o.data[k + 13] = rubber * flat; } }
   }
 
   /** Lay out what the camera sees. `fine`: pixels of the screen on one of the page. `dirty`: where tyres pressed since last time. */
