@@ -127,7 +127,7 @@ export class Scene {
   }
 
   private puffAt(kind: Kind, s: number, y: number, vs: number, vy: number, size: number): void {
-    const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length], soft = kind === 'spray'; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, grow: soft ? 1.3 : 0, life: soft ? 0.6 : 1.4, a: soft ? 0.30 : kind === 'drop' ? 0.75 : 1, drag: soft ? 1.5 : 0, g: 9.8 }); b.max = b.life;
+    const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length], soft = kind === 'spray'; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' || kind === 'lump' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, grow: soft ? 1.3 : 0, life: soft ? 0.6 : 1.4, a: soft ? 0.30 : kind === 'drop' ? 0.75 : 1, drag: soft ? 1.5 : 0, g: 9.8 }); b.max = b.life;
     b.sprite.texture = soft ? this.puff : kind === 'lump' ? this.lump! : this.clod; b.sprite.tint = { mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4, lump: 0xffffff, chip: 0xffffff }[kind]; b.sprite.rotation = kind === 'lump' ? Math.random() - 0.5 /* its shaded side stays below */ : Math.random() * 6; b.sprite.visible = false; /* until it has its own place and size */
   }
   /** One wheel throws `n` bits of mud or water: at the angle at which it went in, see `thrown`. */
@@ -156,7 +156,7 @@ export class Scene {
       const lie = water ? 0 : (g.height(o.s + 2 * dir, 0) - g.height(o.s, 0)) / (2 * dir), len = Math.hypot(1, lie), along = (vs + vy * lie) / len, into = Math.max(0, (vs * lie - vy) / len);
       const y = water ? Math.max(foot, g.water(o.s)) : foot; if (wet && !was.wet && Math.hypot(vs, vy) > 0.4) this.throw(Math.round(clamp(8 + 7 * Math.abs(along) + 16 * into, 0, 110)), water, o.s + wheel * 0.35 * dir, y, wheel, along, into, lie);
       const drop = o.on && was.air > 0.1 ? was.fall : 0; was.air = o.on ? 0 : was.air + dt; was.fall = into; /* a jolt over a stone is no landing */ was.wet = wet; const damp = this.dust.carried(i, wet, o.on ? Math.abs(along) * dt : 0);
-      const own = wet ? undefined : throwsOn(under(g, o)); for (const l of was.lumps.tread(own, { on: o.on, along, into, slope: lie, slip: o.slip, load: o.load, rock: o.rock, chains: this.chains[i] }, dt)) { this.thrown++; this.puffAt(l.look, o.s - wheel * Math.sin(l.at), foot + wheel * (1 - Math.cos(l.at)), l.vs, l.vy, l.across / 2); }
+      const own = wet ? undefined : throwsOn(under(g, o)); for (const l of was.lumps.tread(own, { on: o.on, along, into, slope: lie, slip: o.slip, load: o.load, rock: o.rock, chains: this.chains[i] }, dt)) { this.thrown++; this.puffAt(l.look, o.s - wheel * Math.sin(l.at), foot + wheel * (1 - Math.cos(l.at)), l.vs, l.vy, l.across / 2); if (l.look === 'lump') { const [x, h] = this.rig.local(t, o.s, o.y); this.rig.mud.pack(x, h, wheel, l.across, dir, R); } }
       if (!o.on) continue;
       const slip = clamp(o.slip, -4, 8), spin = Math.abs(slip), v = Math.abs(along);
       was.due += dt * (own ? 0 : water ? 26 * clamp(v / 3, 0, 1.6) : wet ? 60 * clamp(v / 3, 0, 1.8) + 14 * clamp(spin - 0.3, 0, 5) : spin > 1.5 ? 9 * clamp((v - 3) / 11, 0, 1) * (0.4 + i * 0.6) + 5 * clamp(spin - 0.8, 0, 5) * (o.rock > 0.5 ? 0.3 : 1) : 0);
@@ -169,11 +169,12 @@ export class Scene {
       }
     }
     for (const b of this.bits) {
-      if (!b.on) continue; b.life -= dt; b.vy -= b.g * dt; const k = Math.exp(-b.drag * dt); b.vs *= k; b.vy *= k; b.s += b.vs * dt; b.y += b.vy * dt; b.size += b.grow * dt; let gone = b.life <= 0;
+      if (!b.on) continue; b.life -= dt; b.vy -= b.g * dt; const k = Math.exp(-b.drag * dt); b.vs *= k; b.vy *= k; b.s += b.vs * dt; b.y += b.vy * dt; b.size += b.grow * dt; let gone = b.life <= 0, stuck = false;
       const floor = Math.max(g.height(b.s, 0), g.water(b.s)); if (b.g > 0 && b.y < floor) gone = true;
-      // Mud sticks where it hits the bodywork; drops of clean water rinse the spot they cross
-      if (!gone && dt > 0 && (b.kind === 'mud' || b.kind === 'drop')) { const [x, y] = this.rig.local(t, b.s, b.y); if (this.rig.mud.hits(x, y)) { if (b.kind === 'drop') this.rig.mud.splat(x, y, 0.05, -0.10); else { b.reach -= Math.hypot(b.vs - t.vs, b.vy - t.vy) * dt; if (b.reach <= 0) { this.rig.mud.splat(x, y, b.size * 2 + 0.02, 0.45 + 0.4 * Math.random()); gone = true; } } } }
-      if (gone) { b.on = false; b.sprite.visible = false; if (b.kind === 'lump' && b.size > 0.025 && b.life > 0) for (let k = 0; k < 3; k++) this.puffAt('lump', b.s, floor + 0.03, b.vs * 0.3 + R() - 0.5, 0.5 + R(), b.size * (0.2 + 0.15 * R())); /* a big one breaks up where it lands */ continue; }
+      // Mud and snow stick where they hit the bodywork; drops of clean water rinse the spot they cross. Where little snow holds, most lumps have to fly on:
+      // `splat` would leave the cab clean by itself, but every lump would vanish in front of it
+      if (!gone && dt > 0 && (b.kind === 'mud' || b.kind === 'lump' || b.kind === 'drop')) { const [x, y] = this.rig.local(t, b.s, b.y); if (this.rig.mud.hits(x, y)) { if (b.kind === 'drop') this.rig.mud.splat(x, y, 0.05, -0.10); else { b.reach -= Math.hypot(b.vs - t.vs, b.vy - t.vy) * dt; if (b.reach <= 0 && b.kind === 'lump' && R() > this.rig.mud.keeps(x, y)) b.reach = Infinity; /* it bounces off */ else if (b.reach <= 0) { this.rig.mud.splat(x, y, b.size * 2 + 0.02, 0.45 + 0.4 * R(), b.kind === 'lump'); gone = stuck = true; } } } }
+      if (gone) { b.on = false; b.sprite.visible = false; if (b.kind === 'lump' && !stuck && b.size > 0.025 && b.life > 0) for (let k = 0; k < 3; k++) this.puffAt('lump', b.s, floor + 0.03, b.vs * 0.3 + R() - 0.5, 0.5 + R(), b.size * (0.2 + 0.15 * R())); /* a big one breaks up where it lands */ continue; }
       const q = b.life / b.max; b.sprite.visible = true; b.sprite.position.set(X(c, b.s), Y(c, b.y)); b.sprite.width = b.sprite.height = b.size * 2 * c.zoom; if (!b.drag && b.kind !== 'lump') { b.sprite.rotation = Math.atan2(-b.vy, b.vs); b.sprite.width *= 1 + Math.min(1.2, Math.hypot(b.vs, b.vy) * 0.16); } /* drawn out along its path */ b.sprite.alpha = b.a * (b.drag ? Math.min(1, q) * Math.min(1, (1 - q) * 8 + 0.2) : 1);
     }
   }
@@ -196,7 +197,7 @@ export class Scene {
     this.time += dt; const t = this.game.truck, c = this.lens, ds = t.vs * rest, dy = t.vy * rest; this.frame(dt, ds, dy); const w = c.w, H = c.H, still = this.calm ? 0 : this.time;
     this.backdrop.draw(c, dt, !this.calm); const g = this.game.ground;
     const front = t.wheels[1], rear = t.wheels[3], reach = 1.2 + Math.abs(t.v) * 0.2; this.terrain.update(c, this.app.renderer.resolution, { front: front.s + ds, rear: rear.s + ds, half: (this.game.sp.half[1] + this.game.sp.half[2]) / 2, low: clamp(1.5 - (t.y - g.height(t.s, 0)) * 0.45, 0, 1), dirty: [Math.min(front.s, rear.s, t.s) - reach, Math.max(front.s, rear.s, t.s) + reach] });
-    const level = g.water(t.s); this.rig.pose(t, c, ds, dy, dt, level); const left = c.s - c.cx / c.zoom - 4, right = c.s + (w - c.cx) / c.zoom + 4;
+    const level = g.water(t.s); this.rig.pose(t, c, ds, dy, dt, level, g); const left = c.s - c.cx / c.zoom - 4, right = c.s + (w - c.cx) / c.zoom + 4;
     for (const box of [this.verge, this.fore, this.marks, this.logs]) for (const o of box.children as Plant[]) { const on = o.at[0] > left && o.at[0] < right; o.visible = on; if (!on) continue; o.position.set(X(c, o.at[0]), Y(c, o.at[1])); if (o instanceof Sprite) { o.scale.set(o.big * c.zoom, Math.abs(o.big) * c.zoom); if (box !== this.logs) o.skew.x = Math.sin(still * 1.1 + o.at[0]) * 0.015; } else (o as Container).scale.set(c.zoom); }
     this.game.loose.things.forEach((o, i) => { const s = this.thingSprites[i]; s.visible = o.s > left && o.s < right; if (!s.visible) return; s.position.set(X(c, o.s), Y(c, o.y)); if (o.kind === 'rock') { s.width = s.height = o.r * 2.25 * c.zoom; s.rotation = o.turn; } else { s.width = Math.max(o.r * 2.4, o.len * 0.45) * c.zoom; s.height = o.r * 3.2 * c.zoom; } });
     this.water(); this.particles(dt); this.haze(dt);

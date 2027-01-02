@@ -150,7 +150,14 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **Fresh snow:** lumps of 3 to 12 cm. A wheel that drives into a drift faster than 5 km/h pushes up a wave by the same rule as mud, pushed harder so that it shows in front of the bumper; it never flies over the roof. A wheel that spins throws lumps backwards at the speed of its tread. Big ones break into three where they land.
 - **Packed snow:** crumbs above 20 km/h or when the wheel spins. **Ice:** chips in a flat fan, only when the wheel spins or rolls on chains.
 - **Limits:** one wheel throws at most 160 a second of each kind. Measured at 30 km/h through the drifts of a new drive: 286 to 348 of the 520 bits at once in 90 drives; the most seen was 477, over drifts already dug up by earlier drives.
-- **Snow does not stick to the truck yet**; that is issue #38. Tuned by eye, not measured.
+- Tuned by eye, not measured.
+
+## Snow on the truck (1 January 2027)
+- **The map of the mud also knows snow:** its blue channel holds how much of what lies on a spot is snow. An amount, not a yes or no, so that the edge of a patch of snow does not turn into mud where the picture blends two spots. Mud alone counts and looks as before.
+- **Tyres:** fresh snow fills the tread within a few turns, packed snow leaves a film. Above 40 km/h it flies out again: a full tread is clear after about 4 seconds at 60 km/h.
+- **Bodywork:** lumps stick where they hit, and each one leaves some powder in the arch of its wheel. Thick round the wheels, thinner up the sides, hardly any on the cab, so the driver stays to be seen. Where the cab is follows from the highest points of the hull.
+- **It comes off** in pieces, sooner on a rough road, slowly on the warm bonnet, and at once where the ford reaches it. Splashes leave it alone: the issue asks for snow above the water to stay. Every engine is taken to be in front, also in the buggies.
+- **Mud on the frozen pass is slate blue** like the banks of its ford. It was white, and nobody could have told it from snow.
 
 ## Physics in Rust (31 December)
 - **Moved, not rewritten.** Truck, drivetrain, tyres, soil, ruts and loose stones do in Rust what they did in TypeScript. The game runs them as WebAssembly, 103 KB inside the script. Courses, rules, screens and drawing stay in TypeScript: they change often and cost little.
