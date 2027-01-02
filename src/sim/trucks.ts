@@ -3,6 +3,7 @@
 import raw from '../data/trucks.json';
 import own from '../data/own-trucks.json';
 import housings from '../data/housings.json';
+import rules from '../data/rules.json';
 
 export type Range = '2H' | '4H' | '4L';
 export interface AxleData { ifs?: boolean; m: number; I: number; base: number; spring: number; bump: number; rebound: number; up: number; down: number; stop: number; sway: number; shaft: number; blow: number;
@@ -36,7 +37,9 @@ export interface TruckData {
   torque: number[][]; gears: number[]; reverse: number; final: number; low: number; shiftTime: number; shiftCut?: number;
   modes: Range[]; lowBelow: number; lowTime: number; centre?: number; lockers: string[]; lockLow: boolean;
   swayOff: boolean; atrac: boolean; gradeHold?: boolean; portal?: number; brakes: number[];
-  half: number[]; paints?: string[]; medals2D?: number[]; hull?: number[][];
+  half: number[]; paints?: string[]; hull?: number[][];
+  /** Gold, silver and bronze of the race, s. Ours are in rules.json and win over those that came with the specification. */
+  medals2D?: number[];
   /** Tail lamps, in the axes of the hull, where they are not at the very end of the picture. */
   lamps?: number[];
 }
@@ -82,7 +85,7 @@ export const stop = (modes: Range[], r: Range): Stop => modes.length > 1 ? r : r
 export function derive(v: TruckData): TruckSpec {
   const f = v.front, r = v.rear, L = v.Lf + v.Lr, back = (f.m * v.Lf - r.m * v.Lr) / v.sprung;
   return {
-    ...v, back, LfS: v.Lf + back, LrS: v.Lr - back,
+    ...v, medals2D: (rules.medals as Record<string, number[]>)[v.id] ?? v.medals2D, back, LfS: v.Lf + back, LrS: v.Lr - back,
     cgS: (v.mass * v.cg - (f.m + r.m) * v.axleY - r.m * ((v.rearTyre?.axleY ?? v.axleY) - v.axleY)) / v.sprung,
     restF: (v.mass * v.Lr / L - f.m) * G / 2 / f.spring,
     restR: (v.mass * v.Lf / L - r.m) * G / 2 / r.spring,

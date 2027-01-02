@@ -208,6 +208,15 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **Nothing counts upside down:** no checkpoint, no finish, no obstacle. Whoever slides over the finish of a trail on the roof is winched back before it.
 - **The roof digs in** with a friction of 0.8, and that force acts on the balance point. At the edge of the roof it threw eight of 13 vehicles back onto their wheels, and they rolled on at up to 30 km/h.
 
+## Medals reward good driving (2 January)
+- **A hard blow costs 10 s in the race.** It is one when the tyres carry more than 5 times the weight of the truck: a hard landing, or the foot of a hill at full speed. The measure is the same for a farm buggy and a truck of eight tonnes.
+- **Why time, and neither less power nor wear.** Both were tried first, at full gas in all 13. Half the power for 2 s, or even a tenth of it for 8 s, made some runs slower and others quicker, since a slower truck rolls over less: with the 2 s Mesa came down from 114 to 88 s. Wear does not touch Rock Spider and Dust Chaser at all, whose axles stay below their limit even after three seconds in the air.
+- **Softer tyres are no way round it.** They take the peak off the same fall, so with a fixed limit Iron Goat at 42 instead of 60 psi had no hard blow at full gas and won gold in 128 s. Now the limit comes down with the pressure, from 5 to 4 times the weight, and the same run takes 158 s. At the pressure the race starts with nothing changes, nor do the medals. The price: at 62 km/h on nearly flat tyres the careful player takes more blows. At road pressure and after one tap on Tyres he wins bronze in all 13, after two taps he misses it by 2 to 3 s in two, and at the lowest pressure he misses it in five.
+- **A full turn that lands on the wheels stays free,** however hard it lands, as decided with the rollover.
+- **Gold is for the one who lifts.** The quick driver of the tests needs 83 to 132 s and takes 0 to 2 hard blows. Full gas from the start needs 140 to 194 s at road pressure and wins no gold in any range and at any tyre pressure, and silver only in Iron Goat, which is too heavy and too slow to jump far.
+- **Bronze follows the careful player,** not the quick one. At 62 km/h he needs 1.6 to 2.2 times as long as the quick driver, so the best time plus 35% would have left him without a medal in all 13.
+- Times that players have stay stored, also those from before this change.
+
 ## The pedals say when they swap (2 January)
 - **In reverse the left pedal reads *Reverse* and the right one *Brake*,** because that is what the physics makes of them. Both plates turn yellow for 0.8 s, our own estimate, whenever the names change. A new game starts with the forward names and without the colour.
 - ***Reverse. Gas brakes now.* comes once a game,** and the physics says when (`backing`): the brake is still held, for 0.4 s since reverse came in and the truck stood, and the truck rolls backwards at 0.6 m/s or more. Slower than that gas drives off forwards at once, so the sentence would be wrong.

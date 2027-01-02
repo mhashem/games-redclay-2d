@@ -39,14 +39,15 @@ test('a player who lies on the roof in the stream is held back by it, though no 
 });
 
 describe('a careful player', () => {
-  /** Seconds from a standstill before the ford of the trail to behind it, and for the whole race, when the water still asked only how deep the ground lies (measured at 9f87fe3). */
+  /** Seconds from a standstill before the ford of the trail to behind it, and for the whole race, when the water still asked only how deep the ground lies (measured at 9f87fe3).
+   *  The seconds that hard blows put on the clock since then are no driving time. */
   const BEFORE: Record<string, [ford: number, race: number]> = {
     ridge: [18.53, 181.97], atlas: [18.43, 189.05], mesa: [18.40, 187.77], clay: [17.99, 188.62], clash: [18.65, 186.89], clashcage: [18.65, 184.30], rockspider: [18.17, 182.41],
     gravelfox: [17.93, 183.15], sandhopper: [14.30, 192.17], ranchhand: [18.21, 190.21], bigrumble: [17.11, 174.50], dustchaser: [13.87, 179.42], irongoat: [18.84, 210.89] };
   const go = (id: string, course: CourseName, from?: number, to = Infinity) => {
     const g = new Game(course, spec(id)), m = { gas: 0, still: 0, back: 0 }; let splashes = 0; if (g.trail) while (g.truck.psi > g.sp.tyre.trail) g.stepTyres();
     if (from) { g.passed = g.ground.course.obs.findIndex(o => o.s > from); g.truck.place(from); }
-    while (g.phase !== 'done' && g.truck.s < to && g.time < 400) { g.step(player(g, m)); splashes += g.events.splice(0).filter(e => e.type === 'splash').length; } return { time: g.time, splashes };
+    while (g.phase !== 'done' && g.truck.s < to && g.time < 400) { g.step(player(g, m)); splashes += g.events.splice(0).filter(e => e.type === 'splash').length; } return { time: g.time - g.fined, splashes };
   };
   test.each(TRUCKS.map(P => P.id))('in %s crosses the ford of the trail and runs the race as fast as before, with one splash in each stream', id => {
     const ford = go(id, 'trail', 775, 815), lap = go(id, 'race'); const [f, r] = BEFORE[id]; say(id, 'ford', ford.time.toFixed(2), 's, before', f, '; race', lap.time.toFixed(2), 's, before', r);
