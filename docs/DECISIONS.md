@@ -99,7 +99,7 @@ Four errors came out and were corrected. They were in the specified formulas too
 
 The first and the last correction work in the game only (`planar`); with the first, the four-wheel truck missed two of the specified targets. The second and third work everywhere, and all specified targets still hold.
 
-A snapped axle leaves the drive to the other one in 4H and 4L.
+A snapped axle leaves the drive to the other one in 4H and 4L. Since 2 January its wheel also rubs (`LIMP` in `core/src/truck.rs`): next to nothing at a crawl, as much as a locked wheel at 36 km/h. So Ridge does 35 to 36 km/h at best, where it did 185. A drag that is the same at every speed, 8% of the load, was tried on paper first: it left Ridge at 123 km/h and took half of its pull at the start in 4H. The wheel leans by 8 to 12 degrees, which from the side would hardly be seen; so the drawing tilts and narrows it more than perspective does, and what has torn hangs out towards the middle of the truck.
 
 **What stays simplified:** the feelers of a tyre read an even slope up to a degree too flat, so trucks climb up to two degrees steeper than the law on slippery ground; this comes from the specified contact and all its targets rest on it. One axle never turns left against right, so there is no binding in bends on dry road in 4H. Engine drag follows one formula for all engines. The size of grip on clay, mud, sand and snow is estimated.
 

@@ -17,7 +17,7 @@ import { GRAIN, Terrain } from './terrain';
 import { hex, picturesOf, themeOf, type Theme } from './themes';
 
 export type View = 'side' | 'close';
-type Kind = 'mud' | 'spray' | 'drop' | 'lump' | 'chip';
+type Kind = 'mud' | 'spray' | 'drop' | 'lump' | 'chip' | 'spark' | 'part';
 
 /** `reach`: how far over the bodywork a clod flies before it hits it; Infinity for one that passes by. */
 interface Bit { on: boolean; kind: Kind; reach: number; s: number; y: number; vs: number; vy: number; size: number; grow: number; life: number; max: number; a: number; drag: number; g: number; sprite: Sprite }
@@ -112,6 +112,11 @@ export class Scene {
 
   hit(strength: number): void { if (!this.calm) this.shake = Math.min(0.12, this.shake + strength); }
 
+  /** An axle snaps: sparks and pieces of steel fly from its wheel. */
+  snap(axle: number): void {
+    const R = Math.random, t = this.game.truck, o = t.wheels[axle * 2 + 1], big = this.feet[axle]; for (let i = 0; i < 24; i++) { const part = i % 4 === 0; this.puffAt(part ? 'part' : 'spark', o.s + (R() - 0.5) * big, o.y + (R() - 0.5) * big, t.vs + (R() - 0.5) * (part ? 5 : 9), 1 + R() * (part ? 3.5 : 5), big * (part ? 0.07 + 0.07 * R() : 0.03 + 0.04 * R())); }
+  }
+
   private frame(dt: number, ds: number, dy: number): void {
     const c = this.lens, t = this.game.truck, { width: w, height: H } = this.app.screen, P = this.game.sp; const resized = c.w !== w || c.H !== H; c.w = w; c.H = H;
     const v = Math.hypot(t.vs, t.vy), [low, high] = this.cover, free = H * (1 - low - high); let across = lerp(9, w > H ? 45 : 24, clamp((v - 1.5) / (27.8 - 1.5), 0, 1)), look = clamp(t.vs, -4, 28) * 0.30, up = 0.35, tall = 4.7;
@@ -127,8 +132,8 @@ export class Scene {
   }
 
   private puffAt(kind: Kind, s: number, y: number, vs: number, vy: number, size: number): void {
-    const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length], soft = kind === 'spray'; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' || kind === 'lump' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, grow: soft ? 1.3 : 0, life: soft ? 0.6 : 1.4, a: soft ? 0.30 : kind === 'drop' ? 0.75 : 1, drag: soft ? 1.5 : 0, g: 9.8 }); b.max = b.life;
-    b.sprite.texture = soft ? this.puff : kind === 'lump' ? this.lump! : this.clod; b.sprite.tint = { mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4, lump: 0xffffff, chip: 0xffffff }[kind]; b.sprite.rotation = kind === 'lump' ? Math.random() - 0.5 /* its shaded side stays below */ : Math.random() * 6; b.sprite.visible = false; /* until it has its own place and size */
+    const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length], soft = kind === 'spray'; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' || kind === 'lump' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, grow: soft ? 1.3 : 0, life: soft ? 0.6 : kind === 'spark' ? 0.5 : 1.4, a: soft ? 0.30 : kind === 'drop' ? 0.75 : 1, drag: soft ? 1.5 : 0, g: 9.8 }); b.max = b.life;
+    b.sprite.texture = soft ? this.puff : kind === 'lump' ? this.lump! : this.clod; b.sprite.tint = { mud: this.look.clod, spray: 0xd4dad0, drop: 0xc4cdc4, lump: 0xffffff, chip: 0xffffff, spark: 0xffc24a, part: 0x8c8b93 }[kind]; b.sprite.rotation = kind === 'lump' ? Math.random() - 0.5 /* its shaded side stays below */ : Math.random() * 6; b.sprite.visible = false; /* until it has its own place and size */
   }
   /** One wheel throws `n` bits of mud or water: at the angle at which it went in, see `thrown`. */
   private throw(n: number, water: boolean, s: number, y: number, wheel: number, along: number, into: number, slope: number): void {
@@ -175,7 +180,7 @@ export class Scene {
       // `splat` would leave the cab clean by itself, but every lump would vanish in front of it
       if (!gone && dt > 0 && (b.kind === 'mud' || b.kind === 'lump' || b.kind === 'drop')) { const [x, y] = this.rig.local(t, b.s, b.y); if (this.rig.mud.hits(x, y)) { if (b.kind === 'drop') this.rig.mud.splat(x, y, 0.05, -0.10); else { b.reach -= Math.hypot(b.vs - t.vs, b.vy - t.vy) * dt; if (b.reach <= 0 && b.kind === 'lump' && R() > this.rig.mud.keeps(x, y)) b.reach = Infinity; /* it bounces off */ else if (b.reach <= 0) { this.rig.mud.splat(x, y, b.size * 2 + 0.02, 0.45 + 0.4 * R(), b.kind === 'lump'); gone = stuck = true; } } } }
       if (gone) { b.on = false; b.sprite.visible = false; if (b.kind === 'lump' && !stuck && b.size > 0.025 && b.life > 0) for (let k = 0; k < 3; k++) this.puffAt('lump', b.s, floor + 0.03, b.vs * 0.3 + R() - 0.5, 0.5 + R(), b.size * (0.2 + 0.15 * R())); /* a big one breaks up where it lands */ continue; }
-      const q = b.life / b.max; b.sprite.visible = true; b.sprite.position.set(X(c, b.s), Y(c, b.y)); b.sprite.width = b.sprite.height = b.size * 2 * c.zoom; if (!b.drag && b.kind !== 'lump') { b.sprite.rotation = Math.atan2(-b.vy, b.vs); b.sprite.width *= 1 + Math.min(1.2, Math.hypot(b.vs, b.vy) * 0.16); } /* drawn out along its path */ b.sprite.alpha = b.a * (b.drag ? Math.min(1, q) * Math.min(1, (1 - q) * 8 + 0.2) : 1);
+      const q = b.life / b.max; b.sprite.visible = true; b.sprite.position.set(X(c, b.s), Y(c, b.y)); b.sprite.width = b.sprite.height = b.size * 2 * c.zoom; if (!b.drag && b.kind !== 'lump' && b.kind !== 'part') { b.sprite.rotation = Math.atan2(-b.vy, b.vs); b.sprite.width *= 1 + Math.min(1.2, Math.hypot(b.vs, b.vy) * 0.16); } /* drawn out along its path */ b.sprite.alpha = b.a * (b.drag ? Math.min(1, q) * Math.min(1, (1 - q) * 8 + 0.2) : 1);
     }
   }
 

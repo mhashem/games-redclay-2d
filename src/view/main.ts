@@ -14,7 +14,7 @@ import { Sound } from './sound';
 import { bestOf, keep, read, write } from './store';
 
 const $ = (id: string) => document.getElementById(id)!, VIEWS: View[] = ['side', 'close'];
-let game: Game, scene: Scene, hud: Hud, course: CourseName = read<CourseName>('course', 'trail'), pick = read('truck', 0), screen: 'title' | 'play' | 'pause' | 'done' = 'title', ready = false, broken = false, owed = 0, last = 0, doneIn = 0, loading = 0;
+let game: Game, scene: Scene, hud: Hud, course: CourseName = read<CourseName>('course', 'trail'), pick = read('truck', 0), screen: 'title' | 'play' | 'pause' | 'done' = 'title', ready = false, broken = false, owed = 0, last = 0, doneIn = 0, loading = 0, /** Seconds that the picture still stands still, and how long it does when an axle snaps. */ halt = 0; const HALT = 0.1;
 if (!TRUCKS[pick]) pick = 0; // a damaged save
 const saved = read<unknown>('paints', []), paints = TRUCKS.map((P, i) => { const c: unknown = Array.isArray(saved) ? saved[i] : 0; return P.paints?.[c as number] ? c as number : 0; }), sound = new Sound(), grounds: Partial<Record<CourseName, Ground>> = {}; if (!read('sound', true)) { sound.toggle(); $('mute').setAttribute('aria-pressed', 'false'); $('waves').style.display = 'none'; }
 
@@ -82,7 +82,7 @@ function hear(e: GameEvent): void {
     case 'say': hud.toast(e.text, e.bad); break; case 'count': hud.big(String(e.left), 1); sound.count(false); break; case 'go': hud.big('Go', 0.6); sound.count(true); break;
     case 'up': case 'down': sound.gear(); feel.gear(); break; case 'refuse': sound.refuse(); feel.refuse(); hud.toast('Too fast for that gear', true); break; case 'range': sound.clunk(); feel.clunk(); break;
     case 'splash': sound.splash(); break; case 'hit': sound.hit(e.v); feel.hit(e.v); scene.hit(e.v * 0.012); break; case 'land': sound.land(); feel.land(); scene.hit(0.05); break;
-    case 'break': sound.snap(); feel.snap(); scene.hit(0.1); hud.toast(`The ${e.axle ? 'rear' : 'front'} axle snapped: ${e.why === 'blow' ? 'too hard a hit' : 'too much gas'}`, true); break;
+    case 'break': halt = HALT; sound.snap(); feel.snap(); scene.hit(0.1); scene.snap(e.axle); hud.toast(`The ${e.axle ? 'rear' : 'front'} axle snapped: ${e.why === 'blow' ? 'too hard a hit' : 'too much gas'}`, true); break;
     case 'cleared': sound.passed(); feel.passed(); hud.toast(e.cost > 0.005 ? `${e.name} cleared, it cost ${Math.ceil(e.cost * 100)}% of an axle` : `${e.name} cleared`, e.cost > 0.005); break;
     case 'checkpoint': sound.passed(); feel.passed(); hud.toast(e.gap === null ? `Checkpoint ${game.passed}: ${clock(game.time)}` : `${e.gap < 0 ? '−' : '+'}${Math.abs(e.gap).toFixed(1)} s`, e.gap !== null && e.gap > 0); break;
     case 'towed': sound.clunk(); feel.settle(); hud.toast(game.trail ? `Winched back. ${e.tip}` : 'Back on the road', false, 3.4); break; case 'done': sound.finish(); doneIn = 1.4; break;
@@ -96,10 +96,10 @@ function tick(seconds: number): void { owed = Math.min(owed + seconds, 0.12); le
   for (const e of game.events.splice(0)) hear(e); }
 
 function frame(now: number): void {
-  requestAnimationFrame(frame); if (!game || !ready) return; const gap = last ? now - last : 0, dt = Math.min(gap / 1000, 0.1); last = now; 
+  requestAnimationFrame(frame); if (!game || !ready) return; const gap = last ? now - last : 0, dt = Math.min(gap / 1000, 0.1), stands = Math.min(halt, dt), moves = dt - stands; last = now; halt -= stands;
   if (screen === 'play' && pace.frame(gap)) { write('sharp', pace.level); sharpen(); }
-  if (screen === 'play' || screen === 'done') { tick(dt); feel.update(game.truck, screen === 'play' && game.phase === 'drive', dt); hud.update(game, dt); if (doneIn && (doneIn -= dt) <= 0) { doneIn = 0; finished(); } } const b = performance.now();
-  sound.update(game.truck, screen === 'play' || screen === 'done', dt); scene.draw(screen === 'pause' ? 0 : dt, screen === 'play' ? owed : 0); const c = performance.now(); cost.draw += (c - b - cost.draw) * 0.05; cost.frames++;
+  if (screen === 'play' || screen === 'done') { tick(moves); feel.update(game.truck, screen === 'play' && game.phase === 'drive', dt); hud.update(game, dt, halt > 0 /* the word comes with the picture */); if (doneIn && (doneIn -= dt) <= 0) { doneIn = 0; finished(); } } const b = performance.now();
+  sound.update(game.truck, screen === 'play' || screen === 'done', dt); scene.draw(screen === 'pause' ? 0 : moves, screen === 'play' ? owed : 0); const c = performance.now(); cost.draw += (c - b - cost.draw) * 0.05; cost.frames++;
 }
 
 function failed(e: unknown): void { broken = true; ready = false; console.warn(e); dispatchEvent(new Event('trouble')); /* see start.ts */ }
