@@ -20,16 +20,18 @@ export interface Theme {
   tall: string[]; low: string[]; edge: string[]; many: [tall: number, low: number, edge: number]; /** Size of the tall ones. */ grown: number;
 }
 export const hex = (c: string): number => parseInt(c.slice(1), 16);
+/** A colour as the graphics card takes it, 0 to 1 each, with a fourth number that travels along. */
+export const rgb = (c: string, a = 0): [number, number, number, number] => { const v = hex(c); return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255, a]; };
 /** Earth shows the blocks of the tread in the darker colour that lies below its surface. Packed snow is pressed to a bright band. */
-const pressed = (d: { colours: { body: string } }): Theme['mark'] => { const c = hex(d.colours.body); return [(c >> 16) / 255, (c >> 8 & 255) / 255, (c & 255) / 255, 0.2]; };
+const earthy = (d: { colours: { body: string } }): Theme['mark'] => rgb(d.colours.body, 0.2);
 const jungle: Theme = {
   id: 'jungle', drawn: drawn.jungle as unknown as Drawn, layers: [['clouds', 0.012, 0], ['far', 0.03, 0], ['trees', 0.10, 0.12], ['wood', 0.24, 0.35], ['front', 0.45, 0.62]],
-  mark: pressed(drawn.jungle), dust: 0xf0c39a, dry: 0.8, clod: 0x5a3024, water: [0x5fa595, 0xe4f3df, 0x2b6660],
+  mark: earthy(drawn.jungle), dust: 0xf0c39a, dry: 0.8, clod: 0x5a3024, water: [0x5fa595, 0xe4f3df, 0x2b6660],
   tall: ['tuft0', 'tuft1', 'tuft2', 'tuft3', 'tuft4', 'tuft5'], low: ['stone0', 'stone1', 'stone2'], edge: ['tuft1', 'tuft3', 'tuft5'], many: [0.62, 0.26, 0.40], grown: 1.25
 };
 const desert: Theme = {
   id: 'desert', drawn: drawn.desert as unknown as Drawn, layers: [['clouds', 0.012, 0], ['far', 0.025, 0], ['dunes', 0.06, 0], ['middle', 0.15, 0.15], ['front', 0.34, 0.40]],
-  mark: pressed(drawn.desert), dust: 0xffe6b4, dry: 1, clod: 0xd39a55, water: [0x6fae9c, 0xf6f0cf, 0x3d7a70],
+  mark: earthy(drawn.desert), dust: 0xffe6b4, dry: 1, clod: 0xd39a55, water: [0x6fae9c, 0xf6f0cf, 0x3d7a70],
   tall: ['tuft0', 'tuft1', 'tuft2', 'tuft3', 'tuft4', 'tuft5'], low: ['stone0', 'stone1', 'stone2'], edge: ['stone1', 'stone2'], many: [0.34, 0.24, 0.14], grown: 1.1
 };
 const snow: Theme = {
@@ -39,7 +41,7 @@ const snow: Theme = {
 };
 const canyon: Theme = {
   id: 'canyon', drawn: drawn.canyon as unknown as Drawn, layers: [['clouds', 0.012, 0], ['far', 0.03, 0], ['mesas', 0.10, 0], ['front', 0.32, 0.45]],
-  mark: pressed(drawn.canyon), dust: 0xf7b48c, dry: 0.9, clod: 0x9c4a31, water: [0x6aa79f, 0xf4e6cf, 0x2f6f72],
+  mark: earthy(drawn.canyon), dust: 0xf7b48c, dry: 0.9, clod: 0x9c4a31, water: [0x6aa79f, 0xf4e6cf, 0x2f6f72],
   tall: ['tuft0', 'tuft1', 'tuft2', 'tuft3', 'tuft4', 'tuft5'], low: ['stone0', 'stone1', 'stone2'], edge: ['stone1', 'stone2'], many: [0.16, 0.34, 0.16], grown: 1.55
 };
 const LOOKS: Record<LandLook, Theme> = { jungle, desert, snow, canyon };

@@ -44,7 +44,7 @@ const DEEP: Cling = { fast: 1.5, most: 1, upTo: Infinity }, FILM: Cling = { fast
 export interface Track { roll: number; spin: number }
 /** From which wheelspin a mark gets clearer, and how much more makes it as clear as it gets, m/s. A tyre that only rolls slips up to 0.5. Guesses too. */
 const SCUFF = { from: 0.7, full: 3 };
-/** Wetter than this the ground runs together again behind the tyre, 0 to 1. */
+/** Wetter than this the ground runs together again behind the tyre, 0 to 1. A guess. */
 const RUNS = 0.35;
 /** What comes of each surface: how much it gives against the plain ground of its land, the cloud it gives, what flies off it, what clings to a tyre, and the mark that stays. */
 const TABLE: Record<Surface, { much: number; cloud: Cloud; throws?: Throw; clings?: Cling; track?: Track }> = {

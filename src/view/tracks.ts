@@ -9,9 +9,9 @@ export interface Foot { s: number; on: boolean; slip: number; rock: number; wet:
 /** How clear the tread is to be seen, and how much rubber lies there, 0 to 1. */
 export interface Mark { pressed: number; rubber: number }
 
-/** Half of the tyre's length on the ground, m. */
+/** Half of the tyre's length on the ground, m. A guess, the same for every tyre. */
 const PATCH = 0.1;
-/** Further than this no wheel gets from one picture to the next: it has been put somewhere else, m. */
+/** Further than this no wheel gets from one picture to the next: it has been put somewhere else, m. A guess: a truck would have to do 300 m/s at 60 pictures a second. */
 const JUMP = 5;
 
 export class Tracks {
