@@ -341,17 +341,20 @@ test('a player who races into the stream sees a white sheet and drops go up, and
   for (const o of [flat, steep, fast]) { expect(o.drops).toBeGreaterThan(50); expect(o.sheets).toBeGreaterThan(1); expect(o.longest).toBeLessThanOrEqual(1.2); expect(o.vanished, 'drops that are gone before they have fallen').toBe(0); }
   expect(errors).toEqual([]);
 });
-/** The colours that the splash adds to the picture, above the water: each dot that looks different without it. `solid`: share of them that are white or the light colour of the water, `grey`: share that is a mix although all dots around it belong to the splash too, so that it is no edge. */
-const splashed = async (page: Page, file: string) => {
-  const show = (on: boolean) => page.evaluate(on => { const s = window.redclay.scene as unknown as { air: { visible: boolean }; sheets?: { visible: boolean }; app: { render: () => void } }; s.air.visible = on; if (s.sheets) s.sheets.visible = on; s.app.render(); }, on), shots: string[] = [];
-  for (const on of [false, true]) { await show(on); const shot = await page.screenshot({ style: 'body *:not(canvas, :has(canvas)) { visibility: hidden !important }' /* the signs come and go by themselves */, ...on && { path: `${OUT}/${file}.png` } }); shots.push(`data:image/png;base64,${shot.toString('base64')}`); }
-  return page.evaluate(async shots => {
+/** What the splash, or only one `part` of it, adds to the picture: each dot that looks different without it. `solid`: share of them that are white or the light colour of the water, `grey`: share that is a mix although all dots around it belong to the splash too, so that it is no edge. `high`: how far up it reaches, m above the water. `dry`: dots over the land beside the water. */
+const splashed = async (page: Page, file: string, part: 'all' | 'sheets' | 'rings' = 'all') => {
+  const show = (on: boolean) => page.evaluate(([on, part]) => {
+    const s = window.redclay.scene as unknown as { air: { visible: boolean }; splash: Splash; still: (dt: number) => void; shake: number; hidden?: { on: boolean }[] }; s.shake = 0; /* the camera holds still */ if (part === 'all') s.air.visible = on;
+    if (on) for (const o of s.hidden ?? []) o.on = true; else for (const o of s.hidden = [...part === 'rings' ? [] : s.splash.sheets, ...part === 'sheets' ? [] : s.splash.rings].filter(o => o.on)) o.on = false; s.still(0);
+  }, [on, part] as const), shots: string[] = [];
+  for (const on of [false, true]) { await show(on); const shot = await page.screenshot({ style: 'body *:not(#view, :has(#view)) { visibility: hidden !important }' /* the signs come and go by themselves */, ...on && { path: `${OUT}/${file}.png` } }); shots.push(`data:image/png;base64,${shot.toString('base64')}`); }
+  return page.evaluate(async ([shots, part]) => {
     const [a, b] = await Promise.all(shots.map(async url => { const i = new Image(); i.src = url; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d')!; g.drawImage(i, 0, 0); return g.getImageData(0, 0, c.width, c.height); }));
-    const w = a.width, f = window.redclay.game.ground.course.fords[0], c = window.redclay.scene.lens, to = Math.floor(c.cy - (f.level + 0.12 - c.h) * c.zoom), other = (k: number) => Math.abs(a.data[k] - b.data[k]) + Math.abs(a.data[k + 1] - b.data[k + 1]) + Math.abs(a.data[k + 2] - b.data[k + 2]) > 12;
-    const clear = (k: number) => [[255, 255, 255], [0xe4, 0xf3, 0xdf]].some(q => q.every((v, i) => Math.abs(v - b.data[k + i]) < 6)); let dots = 0, solid = 0, grey = 0;
-    for (let y = 2; y < to; y++) for (let x = 2; x < w - 2; x++) { const k = (y * w + x) * 4; if (!other(k)) continue; dots++; if (clear(k)) solid++; else { let inside = true; for (let j = -1; j < 2 && inside; j++) for (let i = -1; i < 2; i++) if (!other(k + (j * w + i) * 4) || clear(k + (j * w + i) * 4)) { inside = false; break; } if (inside) grey++; } }
-    return { dots, solid: solid / dots, grey: grey / dots };
-  }, shots);
+    const w = a.width, ground = window.redclay.game.ground, f = ground.course.fords[0], c = window.redclay.scene.lens, line = (up: number) => Math.floor(c.cy - (f.level + up - c.h) * c.zoom), to = Math.min(a.height - 2, line(part === 'rings' ? -0.3 : 0.12)), other = (k: number) => Math.abs(a.data[k] - b.data[k]) + Math.abs(a.data[k + 1] - b.data[k + 1]) + Math.abs(a.data[k + 2] - b.data[k + 2]) > 12;
+    const clear = (k: number) => [[255, 255, 255], [0xe4, 0xf3, 0xdf]].some(q => q.every((v, i) => Math.abs(v - b.data[k + i]) < 6)), land = Array.from({ length: w }, (_, x) => ground.height(c.s + (x - c.cx) / c.zoom) > f.level); let dots = 0, solid = 0, grey = 0, dry = 0, top = line(0);
+    for (let y = 2; y < to; y++) for (let x = 2; x < w - 2; x++) { const k = (y * w + x) * 4; if (!other(k)) continue; dots++; top = Math.min(top, y); if (land[x - 1] && land[x + 1]) dry++; if (clear(k)) solid++; else { let inside = true; for (let j = -1; j < 2 && inside; j++) for (let i = -1; i < 2; i++) if (!other(k + (j * w + i) * 4) || clear(k + (j * w + i) * 4)) { inside = false; break; } if (inside) grey++; } }
+    return { dots, solid: solid / dots, grey: grey / dots, dry, high: (line(0) - top) / c.zoom };
+  }, [shots, part] as const);
 };
 test('a player who lands in the stream sees water in flat, clear colours and no grey smoke', async ({ page }, info) => {
   test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'race', truck: 0 }); await page.click('#go');
@@ -382,6 +385,14 @@ test('a player who changes the truck cannot start the old one by accident', asyn
 
 test('a land that fails to load after the player chose another one does not disturb the drive', async ({ page }, info) => {
   test.skip(info.project.name !== 'in-app-phone'); await page.route('**/art/desert-road.webp', async r => { await new Promise(f => setTimeout(f, 1500)); await r.abort(); }); await open(page, { course: 'trail', truck: 0 }); await page.click('[data-c=desert]'); await page.click('[data-c=trail]'); await expect(page.locator('#go')).toBeEnabled(); await page.click('#go'); await page.waitForTimeout(2200); const a = (await state(page)).time; await expect.poll(async () => (await state(page)).time).toBeGreaterThan(a + 0.5); expect((await state(page)).course).toBe('trail');
+});
+
+test('a player who holds full gas through the stream sees the white sheets stand on the water, never on the dry bank', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'race', truck: 0 }); await page.click('#go');
+  await page.evaluate(() => { const g = window.redclay.game, s = window.redclay.scene, paint = s.app.render, step = (g as unknown as { real: Game['step'] }).real = g.step.bind(g), gas = { gas: 1, brake: 0, hand: false }; g.step = () => { }; s.app.render = () => { }; while (g.phase !== 'drive' || g.truck.s < g.ground.course.fords[0].s - 130) step(gas); /* the camera needs some seconds to settle */ while (!g.truck.wheels[1].water) { step(gas); step(gas); (s.still as (dt: number) => void).call(s, 1 / 60); } s.app.render = paint; });
+  const v = (await state(page)).v, seen: { high: number; dots: number; dry: number }[] = [];
+  for (let i = 1; i <= 10; i++) { await page.evaluate(() => { const g = window.redclay.game, s = window.redclay.scene, paint = s.app.render, step = (g as unknown as { real: Game['step'] }).real; s.app.render = () => { }; for (let k = 0; k < 6; k++) { for (let q = 0; q < 2; q++) step({ gas: 1, brake: 0, hand: false }); (s.still as (dt: number) => void).call(s, 1 / 60); } s.app.render = paint; }); seen.push(await splashed(page, `${info.project.name}-full-gas-${i}`, 'sheets')); }
+  console.log(info.project.name, `at ${(v * 3.6).toFixed(0)} km/h, every 0.1 s:`, seen.map(o => `${o.high.toFixed(2)} m high, ${o.dots} dots, ${o.dry} on land`).join('; ')); expect(v).toBeGreaterThan(40); expect(Math.max(...seen.map(o => o.dots)), 'dots of the sheets').toBeGreaterThan(200); expect(Math.max(...seen.map(o => o.dry)), 'dots of them over dry land').toBe(0); expect(errors).toEqual([]);
 });
 
 test('the game tells a player what happened: a snapped axle, a checkpoint with the gap to the best run, sound off and on', async ({ page }, info) => {

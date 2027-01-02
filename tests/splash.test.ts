@@ -1,6 +1,7 @@
 // "Water goes up as a white sheet with a ragged edge, breaks into drops and falls back."
 import { describe, expect, test } from 'vitest';
 import { rng } from '../src/sim/course2d.js';
+import { Ground } from '../src/sim/ground';
 import { outline, ring, rise, Splash, strength } from '../src/view/splash';
 import { say } from './kit';
 
@@ -12,6 +13,17 @@ describe('a sheet of water', () => {
     for (const [along, into] of [[3, 0.3], [18, 1], [18, 6], [45, 8], [-8, 1]]) for (let seed = 1; seed < 20; seed++) { const o = enter(along, into, seed); if (seed === 1) say('sheet at', along, 'm/s along and', into, 'down:', o.high.toFixed(2), 'm high,', o.wide.toFixed(1), 'm wide, down after', o.down.toFixed(2), 's'); expect(o.high).toBeGreaterThan(0.1); expect(o.down).toBeGreaterThan(0.2); expect(o.down).toBeLessThanOrEqual(1.2); }
   });
   test('goes higher from a wheel that comes down hard than from one that rolls in flat at the same speed', () => { const mean = (into: number) => Array.from({ length: 40 }, (_, k) => enter(8, into, k).high).reduce((a, b) => a + b, 0) / 40; expect(mean(5)).toBeGreaterThan(1.2 * mean(0.5)); });
+  test('goes higher at the full speed of the race than at 65 km/h', () => { const mean = (along: number) => Array.from({ length: 40 }, (_, k) => enter(along, 1, k).high).reduce((a, b) => a + b, 0) / 40, slow = mean(18), fast = mean(43); say('sheet at 65 km/h', slow.toFixed(2), 'm high, at 155', fast.toFixed(2)); expect(fast).toBeGreaterThan(1.2 * slow); });
+  test('stays over the stream that it came from: no part of it stands on the bank, wherever the wheel was', () => {
+    const g = new Ground('race'); for (const f of g.course.fords) {
+      const shore = g.shores(f), [a, b] = shore; expect(b - a).toBeGreaterThan(5); expect(g.fresh(a)).toBeLessThan(f.level); expect(g.fresh(b)).toBeLessThan(f.level); expect(g.fresh(a - 0.1)).toBeGreaterThanOrEqual(f.level); expect(g.fresh(b + 0.1)).toBeGreaterThanOrEqual(f.level);
+      for (const at of [a - 0.2, a + 0.1, f.s, b - 1, b - 0.1, b + 0.2]) for (const along of [6, 18, 43, -18]) for (let seed = 1; seed < 9; seed++) {
+        const w = new Splash(rng(seed)); w.enter(at, f.level, along, 1, 1, shore); w.roll(0, at, f.level, along, 1, 0.3, shore); let high = 0, first = f.s, last = f.s; expect(w.sheets.filter(p => p.on)).toHaveLength(2);
+        for (let k = 0; k < 70; k++) { for (const p of w.sheets) if (p.on) for (const [x, y] of outline(p)) { high = Math.max(high, y); first = Math.min(first, p.s + x); last = Math.max(last, p.s + x); } w.step(1 / 60); }
+        const where = `at ${along} m/s, ${(b - at).toFixed(1)} m before the far bank`; expect(first, where).toBeGreaterThanOrEqual(a - 1e-9); expect(last, where).toBeLessThanOrEqual(b + 1e-9); expect(high).toBeGreaterThan(0.1);
+      }
+    }
+  });
   test('has a ragged edge, stands on the water and never covers more than six metres of the road', () => {
     const w = new Splash(rng(4)); w.enter(5, 0, 30, 2, 1); let widest = 0, points = 0; for (let k = 0; k < 60; k++) { w.step(1 / 60); for (const p of w.sheets) if (p.on) { const o = outline(p), ys = o.map(q => q[1]); expect(ys[0]).toBe(0); expect(ys[ys.length - 1]).toBe(0); expect(Math.min(...ys)).toBeGreaterThanOrEqual(0); widest = Math.max(widest, o[o.length - 1][0] - o[0][0], Math.max(...o.map(q => q[0])) - Math.min(...o.map(q => q[0]))); if (k === 15) points = ys.filter((y, i) => i && i < ys.length - 1 && y > ys[i - 1] && y > ys[i + 1]).length; } }
     expect(points).toBeGreaterThan(5); expect(widest).toBeLessThan(6);
