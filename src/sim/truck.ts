@@ -9,6 +9,8 @@ import { wheelsOf, type AxleData, type Range, type TruckSpec, type WheelSpec } f
 /** One step of the game, and the slices the physics cuts it into. */
 export const STEP = 1 / 120, SLICES = 2;
 export const LINE_MAX = 1.2;
+/** The speed at which water begins to splash, m/s. */
+export const SPLASHES = core.splashes();
 export const CRAWL = [0.45, 0.8, 1.3];
 
 export interface Input {

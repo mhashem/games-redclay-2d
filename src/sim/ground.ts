@@ -133,6 +133,8 @@ export class Ground implements Surface {
 
   ford(s: number): Ford | undefined { return this.course.fords.find(f => Math.abs(s - f.s) < 13); }
   water(s: number): number { return this.ford(s)?.level ?? -Infinity; }
+  /** Where the water of a ford ends on both sides, on the road as nobody has driven on it yet, to 10 cm. */
+  shores(f: Ford): [from: number, to: number] { let a = f.s, b = f.s; while (a > f.s - 13 && this.fresh(a - 0.1) < f.level) a -= 0.1; while (b < f.s + 13 && this.fresh(b + 0.1) < f.level) b += 0.1; return [a, b]; }
 
   /** Depth pressed in at this place, m. The ruts are kept with the physics, see core/src/ground.rs. */
   print(s: number): number { return core.strip_print(this.handle, s); }

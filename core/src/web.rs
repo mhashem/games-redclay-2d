@@ -8,7 +8,7 @@ use crate::loose::{Loose, THING, Thing};
 use crate::soil::{self, Bed, Print, Soil};
 use crate::spec::{End, Spec, Tyre, Whole};
 use crate::state::{Axle, Frame, State, Wheel};
-use crate::truck::{Input, Truck};
+use crate::truck::{Input, SPLASHES, Truck};
 
 /// A surface that lives in JavaScript: the pads and slopes of the tests, and the wide courses of the specification.
 pub struct Host(u32);
@@ -275,6 +275,11 @@ pub extern "C" fn truck_state(t: *mut Truck) -> *mut State {
 pub extern "C" fn truck_place(t: *mut Truck, g: *mut Ground, s: f64, line: f64) {
     let t = unsafe { &mut *t };
     on!(g, g => t.place(g, s, line));
+}
+/// The speed at which water begins to splash, m/s. It never changes, so it has no place in the state.
+#[unsafe(no_mangle)]
+pub extern "C" fn splashes() -> f64 {
+    SPLASHES
 }
 /// `line` is NaN when `steer` counts. `loose` may be null.
 #[allow(clippy::too_many_arguments)]

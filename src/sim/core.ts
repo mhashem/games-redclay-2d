@@ -11,7 +11,7 @@ interface Core {
   loose_new(n: number, flat: number): number; loose_free(o: number): void; loose_things(o: number): number; loose_reset(o: number, g: number): void; loose_wake(o: number, s: number): void; loose_step(o: number, g: number): void;
   truck_new(n: number, g: number, s: number, range: number, psi: number): number; truck_free(t: number): void; truck_state(t: number): number; truck_place(t: number, g: number, s: number, line: number): void;
   truck_step(t: number, g: number, loose: number, gas: number, brake: number, hand: number, line: number, steer: number, locks: number, manual: number, crawl: number): void;
-  truck_mu(t: number, g: number, s: number, l: number): number;
+  truck_mu(t: number, g: number, s: number, l: number): number; splashes(): number;
   soil_rigid(b: number, d: number, n: number): number; soil_sink(b: number, r: number, p: number, n: number, slip: number, depth: number): void; soil_drag(b: number, from: number, to: number): number; soil_push(b: number, r: number, p: number, n: number, length: number, carried: number, j: number): number;
 }
 

@@ -42,6 +42,8 @@ const WALL_PSI: f64 = 4.0;
 const PSI: f64 = 6895.0;
 /// A tyre or the hull this deep in the water is held back in full, m. Our own estimate: half of it is the 15 cm where the drag used to start, which was our choice too.
 const WADE: f64 = 0.3;
+/// Slower than this, m/s, nothing splashes. The picture asks for it, see `splashes` in web.rs. Our own estimate.
+pub const SPLASHES: f64 = 3.0;
 
 /// Rolling back faster than this, m/s, gas brakes first. Slower than that it drives off forwards at once.
 const ROLLS_BACK: f64 = 0.6;
@@ -289,7 +291,7 @@ impl Truck {
         let was = self.hold;
         self.hold = held(hull).max(self.dip.iter().map(|&d| held(d)).sum::<f64>() / 4.0);
         self.st.f.wading = hull;
-        if self.hold > 0.0 && was == 0.0 && hypot(f.vs, f.vy) > 3.0 {
+        if self.hold > 0.0 && was == 0.0 && hypot(f.vs, f.vy) > SPLASHES {
             self.st.tell(Event::Splash, into.max(0.0), 0.0);
         }
     }

@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { Ground, type Surface } from '../src/sim/ground';
 import { Game, type CourseName } from '../src/sim/game';
+import { strength } from '../src/view/splash';
 import { player } from './player';
 import { run, say, spec, Truck, TRUCKS } from './kit';
 
@@ -52,4 +53,12 @@ describe('a careful player', () => {
     const ford = go(id, 'trail', 775, 815), lap = go(id, 'race'); const [f, r] = BEFORE[id]; say(id, 'ford', ford.time.toFixed(2), 's, before', f, '; race', lap.time.toFixed(2), 's, before', r);
     expect(Math.abs(ford.time / f - 1)).toBeLessThan(0.05); expect(Math.abs(lap.time - r)).toBeLessThan(2); expect(lap.splashes).toBe(2); expect(ford.splashes).toBeLessThanOrEqual(1);
   });
+});
+
+test('a player hears a splash from the same speed on at which a wheel begins to throw water up', () => {
+  const heard: number[] = [], silent: number[] = []; for (let v = 2; v < 5; v += 0.1) {
+    const t = flying('ridge', race, 0.02, v, 0, stream.s); while (!t.wheels.some(w => w.water) && t.wading === 0) t.step({ gas: 0, brake: 0 });
+    const speed = Math.hypot(t.vs, t.vy), splash = t.events.some(e => e.type === 'splash'); (splash ? heard : silent).push(speed); expect(strength(speed) > 0, `seen at ${speed.toFixed(2)} m/s`).toBe(splash);
+  }
+  say('splash heard from', Math.min(...heard).toFixed(2), 'm/s, silent up to', Math.max(...silent).toFixed(2)); expect(heard.length).toBeGreaterThan(5); expect(silent.length).toBeGreaterThan(5);
 });
