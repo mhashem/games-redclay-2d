@@ -27,7 +27,7 @@ const MOMENTUM = new Set(['climb', 'bog', 'dune', 'sand', 'drift', 'slab', 'drop
 export const BARREN = 12;
 export const STUCK_AFTER = 2.2, STUCK_BELOW = 0.12, PULL_BACK = 9;
 /** A rollover in the race: seconds until the run is stopped, and seconds it costs. */
-export const ROLL_STOP = 1, ROLL_COST = 5;
+const ROLL_STOP = 1, ROLL_COST = 5;
 /** A hard blow in the race: the tyres carry this many times the weight of the truck. It costs this many seconds, and what follows within `apart` seconds belongs to it. */
 const { weights: BLOW, cost: BLOW_COST, apart: BLOW_APART } = rules.blow;
 /** Seconds on all four wheels after which a truck stood well there. On a bumpy race nobody stays down for longer at full speed: with half a
