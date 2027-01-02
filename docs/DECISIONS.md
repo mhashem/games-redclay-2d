@@ -207,3 +207,8 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **On a trail** it counts as a winch at once, also when the truck comes back onto its wheels by itself. The winch that then fetches it is the same one, not a second. An accident is over once the truck has been the right way up for a second.
 - **Nothing counts upside down:** no checkpoint, no finish, no obstacle. Whoever slides over the finish of a trail on the roof is winched back before it.
 - **The roof digs in** with a friction of 0.8, and that force acts on the balance point. At the edge of the roof it threw eight of 13 vehicles back onto their wheels, and they rolled on at up to 30 km/h.
+
+## The pedals say when they swap (2 January)
+- **In reverse the left pedal reads *Reverse* and the right one *Brake*,** because that is what the physics makes of them. Both plates turn yellow for 0.8 s, our own estimate, whenever the names change. A new game starts with the forward names and without the colour.
+- ***Reverse. Gas brakes now.* comes once a game,** when the truck rolls backwards faster than 0.6 m/s. Below that gas still drives off forwards, so the sentence would be wrong.
+- **The 0.4 s before reverse count from 0.5 m/s,** not from the standstill: with the brake held hard it comes about 0.35 s after the truck stands. Waiting for 0.6 m/s also keeps the message away from most players who let go in that gap.

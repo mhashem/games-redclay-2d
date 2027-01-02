@@ -48,8 +48,8 @@ const STRAIN = (name: string): Face => ({ max: 1.3, step: 9, small: 0.13, label:
 export class Hud {
   private readonly dials = [new Dial('frontdial'), new Dial('reardial')]; private readonly faces = [STRAIN('FRONT'), STRAIN('REAR')]; private readonly revs = new Dial('revs'); private readonly strip = new Pane($('strip') as HTMLCanvasElement); private turns: Face | null = null; private turnsOf = '';
   private profile: number[] = []; private profileOf: unknown = null; private toastLeft = 0; private bigLeft = 0; private slow = 0;
-  /** The game on the screen, whether its truck is in reverse, and seconds the pedals stay lit after their names changed. */
-  private of: Game | null = null; private back = false; private lit = 0;
+  /** The game on the screen, whether its truck is in reverse, seconds the pedals stay lit after their names changed, and whether this game has said what reverse does. */
+  private of: Game | null = null; private back = false; private lit = 0; private told = false;
 
   resize(): void { for (const p of [...this.dials, this.revs, this.strip]) p.size(); }
   toast(text: string, bad = false, seconds = bad ? 2.6 : 1.8): void { const t = $('toast'); t.textContent = text; t.classList.toggle('bad', bad); t.hidden = false; this.toastLeft = seconds; }
@@ -67,7 +67,8 @@ export class Hud {
     this.put('count', G.trail ? `${G.passed}/${G.ground.course.obs.length}` : `${Math.min(G.passed, CHECKPOINTS.length)}/${CHECKPOINTS.length}`); this.put('time', clock(G.time)); this.put('kmh', kmh < 9.5 ? kmh.toFixed(1) : String(Math.round(kmh)));
     this.put('verdict', verdict === 'Go' ? '' : verdict); $('verdict').style.color = verdict === 'Go' ? GREEN : verdict === 'Easy' ? SUN : '#ff7a52';
     for (const [id, k] of [['hf', 0], ['hr', 1]] as [string, number][]) { this.put(id, percent(t.health[k])); $(id).style.color = t.health[k] < 0.4 ? '#ff7a52' : t.health[k] < 0.75 ? SUN : CREAM; }
-    const back = t.dir < 0; if (this.of !== G) { this.of = G; this.back = back; this.lit = 0; } else if (this.back !== back) { this.back = back; this.lit = LIT; }
+    const back = t.dir < 0; if (this.of !== G) { this.of = G; this.back = back; this.lit = 0; this.told = false; } else if (this.back !== back) { this.back = back; this.lit = LIT; }
+    if (back && t.v < -0.6 && !this.told) { this.told = true; this.toast('Reverse. Gas brakes now.'); } // slower than that, gas still drives off forwards: see `dir` in truck.rs
     $('touch').classList.toggle('lit', this.lit > 0); this.put('left', back ? 'Reverse' : 'Brake'); this.put('right', back ? 'Brake' : 'Gas'); // backwards the physics swaps the two
     this.put('gear', back ? 'R' : P.belt ? t.low ? 'L' : 'H' : String(t.gear)); this.put('gmode', P.belt ? 'belt' : G.manual ? 'hand' : 'auto');
     this.put('unit', t.oil > 112 ? `${P.belt ? 'belt' : P.clutch ? 'clutch' : 'oil'} ${Math.round(t.oil)}°` : 'km/h'); $('unit').className = t.oil > 128 ? 'hot' : t.oil > 112 ? 'warm' : '';
