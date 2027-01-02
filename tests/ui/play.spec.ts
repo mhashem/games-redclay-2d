@@ -8,7 +8,7 @@ import { player } from '../player';
 import { COVER, note, start, stop } from './lines';
 
 interface Clouds { children: { visible: boolean; alpha: number; x: number; width: number; height: number }[] }
-interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; sprite: { visible: boolean; width: number } }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: Lens }
+interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; sprite: { visible: boolean; width: number } }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; verge: { visible: boolean }; backdrop: { view: { visible: boolean } }; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: Lens }
 declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
 
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
@@ -581,17 +581,18 @@ test('a player with snow on the truck loses it sooner on the log road than on a 
   for (const o of [cab, arch]) expect(o.hits, 'all of them fly in front of bodywork').toBe(200); expect(cab.flying).toBeGreaterThan(150); expect(arch.flying, 'they stay, and do not break up as on the ground').toBe(0); expect(arch.lies).toBeGreaterThan(0.5); expect(cab.lies).toBeLessThan(0.15); expect(errors).toEqual([]);
 });
 
-/** A new drive with the camera on and close by, in legs: at `v` m/s (below zero in reverse, 0 is the gas on the floor) to the place `to` or for `seconds`. Afterwards the tyres are wiped and the air is clear, so that only the road is left to look at. */
+/** A new drive with the camera on and close by, in legs: at `v` m/s (below zero in reverse, 0 is the gas on the floor) to the place `to` or for `seconds`. Afterwards the tyres are wiped, the air is clear and time stands still, so that only the road is left to look at. */
 interface Leg { v: number; to?: number; seconds?: number }
 const leave = (page: Page, at: number, legs: Leg[]) => page.evaluate(([at, legs]) => {
   document.getElementById('pagain')!.click(); const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still as (dt: number) => void, speed = Math.max(0, legs[0].v); s.app.render = () => { }; s.view = 'close'; g.phase = 'drive'; t.place(at); t.setRange('4H'); t.v = t.vs = speed; for (const w of t.wheels) w.om = speed / t.sp.R;
   for (const { v, to, seconds = 40 } of legs) for (let k = 0; k < 60 * seconds && (to === undefined || (v < 0 ? t.s > to : t.s < to)); k++) { for (let q = 0; q < 2; q++) g.step(v < 0 ? { gas: 0, brake: t.v > v ? 0.8 : 0, hand: false } : v ? { gas: t.v < v ? 0.6 : 0, brake: t.v > v + 0.5 ? 0.3 : 0, hand: false } : { gas: 1, brake: 0, hand: false }); draw.call(s, 1 / 60); }
-  for (const m of s.rig.mud.tread) { m.mud.fill(0); m.snow.fill(0); } s.dust.clear(); for (const b of s.bits) { b.on = false; b.sprite.visible = false; } s.app.render = paint;
+  for (const m of s.rig.mud.tread) { m.mud.fill(0); m.snow.fill(0); } s.dust.clear(); for (const b of s.bits) { b.on = false; b.sprite.visible = false; } s.app.render = paint; g.step = () => { }; // it stands still while it is looked at
   return { s: t.s, wheels: [1, 3].map(i => { const o = t.wheels[i]; return { s: o.s, y: o.y, R: t.sp.R, /** How far the tread stands below the road as it was before. */ sunk: g.ground.fresh(o.s) - (o.y - t.sp.R + o.pen) }; }) };
 }, [at, legs] as const);
-/** Takes a picture and reads it along upright lines at these places of the road: brightness from `up` metres above the untouched road downwards, a value every centimetre. */
-const columns = async (page: Page, file: string, places: number[], up: number, down: number) => {
-  const dots = await page.evaluate(([places, up, down]) => { const s = window.redclay.scene, g = window.redclay.game.ground, c = s.lens; document.getElementById('hud')!.style.visibility = 'hidden'; (s.still as (dt: number) => void).call(s, 0); return places.map(p => Array.from({ length: Math.round((up + down) * 100) }, (_, i) => [c.cx + (p - c.s) * c.zoom, c.cy - (g.fresh(p) + up - i / 100 - c.h) * c.zoom])); }, [places, up, down] as const), shot = await page.screenshot({ path: `${OUT}/${file}.png` });
+/** Takes a picture and reads it along upright lines at these places of the road: brightness from `up` metres above the untouched road downwards, a value every centimetre. `bare`: with an empty, lighter sky behind the road, so that no hill counts as a rut. */
+const columns = async (page: Page, file: string, places: number[], up: number, down: number, bare = false) => {
+  const hills = (on: boolean) => page.evaluate(on => { const s = window.redclay.scene; s.backdrop.view.visible = s.verge.visible = on; s.app.render(); }, on); if (bare) { await page.evaluate(() => { document.getElementById('hud')!.style.visibility = 'hidden'; const s = window.redclay.scene; (s.still as (dt: number) => void).call(s, 0); }); await page.screenshot({ path: `${OUT}/${file}.png` }); await hills(false); }
+  const dots = await page.evaluate(([places, up, down]) => { const s = window.redclay.scene, g = window.redclay.game.ground, c = s.lens; document.getElementById('hud')!.style.visibility = 'hidden'; (s.still as (dt: number) => void).call(s, 0); return places.map(p => Array.from({ length: Math.round((up + down) * 100) }, (_, i) => [c.cx + (p - c.s) * c.zoom, c.cy - (g.fresh(p) + up - i / 100 - c.h) * c.zoom])); }, [places, up, down] as const), shot = await page.screenshot(bare ? {} : { path: `${OUT}/${file}.png` }); if (bare) await hills(true);
   return page.evaluate(async ([url, dots]) => { document.getElementById('hud')!.style.visibility = ''; const i = new Image(); i.src = url; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d')!; g.drawImage(i, 0, 0); return dots.map(l => l.map(([x, y]) => { const [r, gr, b] = g.getImageData(Math.round(x), Math.round(y), 1, 1).data; return Math.round((r + gr + b) / 3); })); }, [`data:image/png;base64,${shot.toString('base64')}`, dots] as const);
 };
 test('a player whose truck has sunk into a drift sees the lower part of the tyres hidden by snow, as deep as they stand in it; on the packed road before it they stand on top', async ({ page }, info) => {
@@ -601,6 +602,22 @@ test('a player whose truck has sunk into a drift sees the lower part of the tyre
     // Down from the side of the tyre, which is dark: where the white of the snow begins, its dark edge left out
     const hidden = lines.map((l, i) => { expect(l.slice(0, 20).sort((a, b) => a - b)[10], 'the tyre is dark').toBeLessThan(130); const from = l.findIndex((_, k) => k > 12 && l.slice(k, k + 4).every(v => v > 165)); return { sunk: t.wheels[i].sunk, white: 0.3 - from / 100 }; }); console.log(what, name, hidden);
     for (const { sunk, white } of hidden) { if (deep) expect(sunk).toBeGreaterThan(0.12); else expect(sunk).toBeLessThan(0.03); expect(white, 'the snow begins at the height of the untouched road').toBeLessThan(0.02); expect(white, 'less the line along its edge and the shadow of the truck').toBeGreaterThan(-0.14); }
+  }
+  expect(errors).toEqual([]);
+});
+/** Where the tyres pressed the road deepest and where they left it alone, as the physics says it, out of the way of the wheels. */
+const ruts = (page: Page, from: number, to: number) => page.evaluate(([from, to]) => {
+  const g = window.redclay.game.ground, feet = [1, 3].map(i => window.redclay.game.truck.wheels[i].s), c = window.redclay.scene.lens, all: { s: number; print: number }[] = [];
+  for (let s = Math.max(from, c.s - c.cx / c.zoom + 0.3); s < Math.min(to, c.s + (c.w - c.cx) / c.zoom - 0.3); s += 0.1) if (feet.every(f => Math.abs(f - s) > 1)) all.push({ s, print: g.print(s) }); return all.sort((a, b) => b.print - a.print);
+}, [from, to] as const);
+/** How much of a column is the dark inside of a rut, m: what is darker than `than` from the line of the untouched road down to the depth `to`. */
+const dark = (l: number[], than: number, to: number) => l.slice(3, Math.round(to * 100)).filter(v => v < than).length / 100;
+test('a player who spins for a while in soft sand leaves a hole that shows, and backing up sees the track the truck has made', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'desert', truck: 0 }); await page.click('#go'); const what = info.project.name;
+  for (const [name, legs] of [['hole', [{ v: 0, seconds: 1.8 }]], ['track', [{ v: 0, seconds: 1.8 }, { v: -2, to: 437 }]]] as [string, Leg[]][]) {
+    await leave(page, 436, legs); const all = await ruts(page, 428, 448), deep = all.slice(0, 5), calm = (await ruts(page, 440, 456)).filter(o => o.print < 0.003).slice(0, 5), lines = await columns(page, `${what}-sand-${name}`, [...deep, ...calm].map(o => o.s), 0, 0.4, true);
+    const seen = deep.map((o, i) => ({ ...o, dark: dark(lines[i], 145, o.print) })); console.log(what, name, seen, calm.map((_, i) => dark(lines[5 + i], 145, 0.2)));
+    for (const o of seen) { expect(o.print).toBeGreaterThan(0.1); expect(o.dark, 'more than half of its depth is to be seen').toBeGreaterThan(0.5 * o.print); } if (name === 'hole') expect(calm.length).toBe(5); for (let i = 5; i < lines.length; i++) expect(dark(lines[i], 145, 0.2), 'of the road that no tyre touched only the line along its edge').toBeLessThan(0.08);
   }
   expect(errors).toEqual([]);
 });
