@@ -34,6 +34,9 @@ const WALL_PSI: f64 = 4.0;
 const PSI: f64 = 6895.0;
 /// A tyre or the hull this deep in the water is held back in full, m. Our own estimate: half of it is the 15 cm where the drag used to start, which was our choice too.
 const WADE: f64 = 0.3;
+/// A wheel on a broken shaft stands askew and rubs, and the bent parts scrape along the ground. At a crawl that is nothing, at this speed (m/s) it
+/// holds back like a locked wheel, above it up to twice as much. Our own estimate: the truck gets home, but slowly.
+const LIMP: f64 = 9.95;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Input {
@@ -789,6 +792,9 @@ impl Truck {
                             let natural = ground.natural(o.s, o.l);
                             drag += share * (soil::drag(earth, tread.b, ahead, u.rest) / n - ((g1 - natural) * way).max(0.0)).max(0.0);
                         }
+                    }
+                    if broken[a] {
+                        drag += srf.mu * pow(vt.abs() / LIMP, 16.0).min(2.0);
                     }
                     let ft = fx - (srf.roll + drag) * n * clamp(2.0 * vt, -1.0, 1.0);
                     // Friction across the road answers the ground's push, as far as the grip goes

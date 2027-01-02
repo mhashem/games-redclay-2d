@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { G } from '../src/sim/trucks';
 import type { Range } from '../src/sim/trucks';
 import type { Surface } from '../src/sim/ground';
-import { DEG, input, pad, say, spec, Truck } from './kit';
+import { DEG, input, pad, say, spec, Truck, TRUCKS } from './kit';
 
 const IDS = ['ridge', 'atlas', 'mesa', 'clay', 'clash', 'clashcage'], REAR = ['ridge', 'mesa', 'clash', 'clashcage'];
 const stand = (id: string, r: Range, floor: Surface): Truck => { const t = new Truck(spec(id), floor, 10); t.planar = true; t.setRange(r); for (let i = 0; i < 200; i++) t.step(input({ hand: true })); expect(t.range).toBe(r); return t; };
@@ -74,4 +74,11 @@ describe('low range', () => {
 
 describe('a snapped axle', () => {
   test.each(['ridge', 'mesa', 'clay'].flatMap(id => (['4H', '4L'] as const).map(r => [id, r] as const)))('%s in %s drives home on the axle that is left', (id, r) => { const far = (snapped: number) => { const t = stand(id, r, pad()); if (snapped >= 0) t.broken[snapped] = true; const from = t.s; for (let i = 0; i < 720; i++) { t.step(input({ gas: 0.5 })); if (snapped >= 0) expect(t.wheels[snapped * 2].drive).toBe(0); } return t.s - from; }; const whole = far(-1); for (const a of [0, 1]) expect(far(a)).toBeGreaterThan(0.9 * whole); });
+  // The issue (#42) asks for about 30 km/h. Less than 35 cannot be had while the story above holds: Ridge in 4L would do 46 km/h in those six seconds
+  test.each(['2H', '4H', '4L'] as const)('a player who breaks an axle of Ridge at 90 km/h and stays on the gas in %s is slowed to a limp, and the truck keeps its wheels on the road', r => {
+    for (const a of r === '2H' ? [0] : [0, 1]) { const t = stand('ridge', r, pad()); roll(t, 25); t.broken[a] = true; let nose = 0, top = 0; for (let i = 0; i < 120 * 25; i++) { t.step(input({ gas: 1 })); nose = Math.max(nose, Math.abs(t.pitch)); if (i > 120 * 5) top = Math.max(top, t.v * 3.6); } say('ridge', r, a ? 'rear' : 'front', 'axle broken: top speed', top.toFixed(1), 'km/h, nose', (nose * DEG).toFixed(1), 'degrees'); expect(top).toBeLessThan(36.5); expect(top).toBeGreaterThan(20); expect(nose * DEG).toBeLessThan(6); }
+  });
+  test('a player who backs up on a broken axle limps as well, and so does everyone in any other vehicle', () => {
+    for (const P of TRUCKS) for (const r of P.modes) for (const a of r === '2H' ? [0] : [0, 1]) for (const way of ['gas', 'brake'] as const) { const t = stand(P.id, r, pad()); t.broken[a] = true; for (let i = 0; i < 120 * 15; i++) t.step(input({ [way]: 1 })); const v = t.v * 3.6 * (way === 'gas' ? 1 : -1); /* the front wheels of the buggy carry next to nothing under full gas, so they cannot hold much back */ expect(v, `${P.id} ${r} ${a} ${way}`).toBeLessThan(P.id === 'sandhopper' ? 75 : 37); expect(v).toBeGreaterThan(2); }
+  });
 });
