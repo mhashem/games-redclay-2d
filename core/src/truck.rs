@@ -31,8 +31,10 @@ const BODY_RUB_WET: f64 = 0.2;
 /// Both are our own estimates: a roof that comes down at 70 km/h is to stop within some 25 m.
 const BELT: f64 = 0.25;
 const ROOF_RUB: f64 = 0.8;
-/// The truck has rolled over once its roof has carried it this long, s. A glance of the roof on the way round is none.
+/// The truck has rolled over once its roof has carried it this long, s. A glance of the roof on the way round is none. Our own estimate.
 const ROLLED: f64 = 0.3;
+/// It lies on its roof within 60 degrees of flat on its back, as the ground lies: this is the cosine. Beyond that it stands on nose or tail. Our own estimate.
+const ON_ITS_BACK: f64 = -0.5;
 /// The walls of a hole in mud, sand or snow slide in until they stand at about 30 degrees.
 const SLUMP: f64 = 0.6;
 /// Pressure in the side walls of a tyre, psi, and one psi in Pa.
@@ -1134,7 +1136,7 @@ impl Truck {
                     let dig = -ROOF_RUB * n * slides * roof;
                     out.f += dig * (ny * cp - nx * sp);
                     out.up -= dig * (ny * sp + nx * cp);
-                    out.roof |= cp * ny - sp * nx < -0.5; // within 60 degrees of flat on its back, as the ground lies
+                    out.roof |= cp * ny - sp * nx < ON_ITS_BACK;
                 }
                 fast = fast.max(-vn);
                 f.scrape = f.scrape.max(clamp(vt.abs() / 3.0, 0.0, 1.0));

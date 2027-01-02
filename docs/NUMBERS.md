@@ -9,6 +9,7 @@ Truck numbers live in `src/data/trucks.json` and `src/data/own-trucks.json`; `do
 
 **Axle housings** (`src/data/housings.json`): estimated, taken from the 3D game's `web/vehicles.js`.
 **Belly contact:** 400,000 N/m, 12,000 Ns/m and friction 0.3 from the specification; friction 0.2 in mud tuned here. **Roof on the ground,** from 25 cm above the balance point up: friction 0.8, estimated, so that a slide from 70 km/h ends after 24 m (63 m before).
+**What counts as a rollover** (`ROLLED`, `ON_ITS_BACK` in `core/src/truck.rs`; `STOOD`, `RECOVERED` in `src/sim/game.ts`): 0.3 s on the roof, within 60 degrees of flat on its back; the truck stood well after 0.1 s on all wheels, and the accident is over after 1 s the right way up. All four are our own estimates. The 0.1 s was set by trying: with 0.5 s a truck at full gas went back by up to 1.4 km.
 **Flat ground of the game** (`ALONG` in `src/sim/ground.ts`, steepness limits, stone heights): our own estimates, tuned until `tests/player.ts` finished every course in all four trucks without the winch and rushing still cost axle health.
 **Water** (drag in full from 30 cm deep, `WADE` in `core/src/truck.rs`): our own estimate, set so that the fords take as long as with the 15 cm we used before, where all the drag started. The specification names no depth.
 **Mud and snow on the truck** (how much sticks, dries, falls and washes off): our own estimates, for the picture only.

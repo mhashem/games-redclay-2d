@@ -28,9 +28,9 @@ export const STUCK_AFTER = 2.2, STUCK_BELOW = 0.12, PULL_BACK = 9;
 /** A rollover in the race: seconds until the run is stopped, and seconds it costs. */
 export const ROLL_STOP = 1, ROLL_COST = 5;
 /** Seconds on all four wheels after which a truck stood well there. On a bumpy race nobody stays down for longer at full speed: with half a
- *  second the truck was put back by up to 1.4 km. */
+ *  second the truck was put back by up to 1.4 km. Our own estimate. */
 const STOOD = 0.1;
-/** Seconds the right way up, hops included, after which a rollover is behind it. */
+/** Seconds the right way up, hops included, after which a rollover is behind it. Our own estimate. */
 const RECOVERED = 1;
 /** What the sign says to a vehicle that has not got the range it asks for. */
 const WITHOUT: Record<string, string> = { drop: 'Brake gently all the way down', slab: 'First gear, steady gas' };
