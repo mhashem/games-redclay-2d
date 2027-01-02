@@ -24,6 +24,8 @@ interface Bit { on: boolean; kind: Kind; reach: number; s: number; y: number; vs
 
 type Plant = Sprite & { at: [number, number]; big: number }; // `big`: metres on one pixel of its picture, below zero when it looks the other way
 const paint = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): Texture => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!); return Texture.from(c); };
+/** A wheel that comes up out of its rut is free once it hangs this high over the floor, m, so that the near edge sinks away and does not jump. A guess tuned by eye. */
+const FREE = 0.03;
 
 export class Scene {
   readonly lens: Lens = { s: 0, h: 0, zoom: 100, w: 1, H: 1, cx: 0, cy: 0 };
@@ -90,7 +92,7 @@ export class Scene {
     const old = this.rig as Rig | undefined; this.world.removeChildren(); old?.destroy(); this.rig = new Rig(game.sp, paint, this.art, this.look); if (!sameGround || !this.verge.children.length) this.plant(); if (!sameBoards) this.board();
     this.things.removeChildren(); this.thingSprites.length = 0;
     for (const o of game.loose.things) { const s = new Sprite(this.pieces[o.kind === 'rock' ? `rock${o.shape % 4}` : 'twig']); s.anchor.set(0.5); this.thingSprites.push(s); this.things.addChild(s); }
-    this.world.addChild(this.verge, this.marks, this.boards, this.waterBack, this.behind, this.rig.body, this.rig.wheels, this.things, this.waterFront, this.terrain.view, this.logs, this.fore, this.air); this.dust.clear(); for (const f of this.clouds) { f.visible = false; f.tint = this.look.dust; } for (const o of this.last) { o.wet = false; o.due = 0; o.air = 0; o.fall = 0; }
+    this.world.addChild(this.verge, this.marks, this.boards, this.waterBack, this.behind, this.terrain.ruts, this.rig.body, this.rig.wheels, this.things, this.waterFront, this.terrain.view, this.logs, this.fore, this.air); this.dust.clear(); for (const f of this.clouds) { f.visible = false; f.tint = this.look.dust; } for (const o of this.last) { o.wet = false; o.due = 0; o.air = 0; o.fall = 0; }
     this.backdrop.over(game.ground); this.app.stage.addChild(this.backdrop.view, this.world, ...this.look.id === 'snow' ? [this.flakes] : []); for (const b of this.bits) { b.on = false; b.sprite.visible = false; } this.zoom = 0; this.lead = 0;
   }
   /** Plants behind the road and low tufts on its edge, trunks, flags in the race. Placed by a fixed rule, so they never jump. */
@@ -203,7 +205,9 @@ export class Scene {
   draw(dt: number, rest = 0): void {
     this.time += dt; const t = this.game.truck, c = this.lens, ds = t.vs * rest, dy = t.vy * rest; this.frame(dt, ds, dy); const w = c.w, H = c.H, still = this.calm ? 0 : this.time;
     this.backdrop.draw(c, dt, !this.calm); const g = this.game.ground;
-    const front = t.wheels[1], rear = t.wheels[3], reach = 1.2 + Math.abs(t.v) * 0.2; this.terrain.update(c, this.app.renderer.resolution, { front: front.s + ds, rear: rear.s + ds, half: (this.game.sp.half[1] + this.game.sp.half[2]) / 2, low: clamp(1.5 - (t.y - g.height(t.s, 0)) * 0.45, 0, 1), dirty: [Math.min(front.s, rear.s, t.s) - reach, Math.max(front.s, rear.s, t.s) + reach] });
+    const front = t.wheels[1], rear = t.wheels[3], reach = 1.2 + Math.abs(t.v) * 0.2; if (dt > 0) for (const i of [0, 1]) { const o = t.wheels[i * 2 + 1]; this.terrain.tracks.tread(i, under(g, o), o); }
+    const sunk = (i: 0 | 1) => { const o = t.wheels[i * 2 + 1], R = this.feet[i]; return R * clamp((g.fresh(o.s) - o.y + R) / FREE, 0, 1); }; /* a wheel that hangs over its rut hides nothing */
+    this.terrain.update(c, this.app.renderer.resolution, { front: front.s + ds, rear: rear.s + ds, half: (this.game.sp.half[1] + this.game.sp.half[2]) / 2, sunk: [sunk(0), sunk(1)], low: clamp(1.5 - (t.y - g.height(t.s, 0)) * 0.45, 0, 1), dirty: [Math.min(front.s, rear.s, t.s) - reach, Math.max(front.s, rear.s, t.s) + reach] });
     const level = g.water(t.s); this.rig.pose(t, c, ds, dy, dt, level, g); const left = c.s - c.cx / c.zoom - 4, right = c.s + (w - c.cx) / c.zoom + 4;
     for (const box of [this.verge, this.fore, this.marks, this.boards, this.logs]) for (const o of box.children as Plant[]) { const on = o.at[0] > left && o.at[0] < right; o.visible = on; if (!on) continue; o.position.set(X(c, o.at[0]), Y(c, o.at[1])); if (o instanceof Sprite) { o.scale.set(o.big * c.zoom, Math.abs(o.big) * c.zoom); if (box !== this.logs) o.skew.x = Math.sin(still * 1.1 + o.at[0]) * 0.015; } else (o as Container).scale.set(c.zoom); }
     this.game.loose.things.forEach((o, i) => { const s = this.thingSprites[i]; s.visible = o.s > left && o.s < right; if (!s.visible) return; s.position.set(X(c, o.s), Y(c, o.y)); if (o.kind === 'rock') { s.width = s.height = o.r * 2.25 * c.zoom; s.rotation = o.turn; } else { s.width = Math.max(o.r * 2.4, o.len * 0.45) * c.zoom; s.height = o.r * 3.2 * c.zoom; } });
