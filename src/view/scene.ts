@@ -2,7 +2,7 @@
 // then dust and mud in the air. It only reads the simulation; it never changes it.
 import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import type { CourseName, Game } from '../sim/game';
-import { wheelsOf } from '../sim/trucks';
+import { G, wheelsOf } from '../sim/trucks';
 import { CHECKPOINTS } from '../sim/game';
 import { clamp, lerp, noise, rng } from '../sim/course2d.js';
 import { Backdrop } from './backdrop';
@@ -21,10 +21,14 @@ export type View = 'side' | 'close';
 type Kind = 'mud' | 'drop' | 'lump' | 'chip';
 
 /** `reach`: how far over the bodywork a clod flies before it hits it; Infinity for one that passes by. */
-interface Bit { on: boolean; kind: Kind; reach: number; s: number; y: number; vs: number; vy: number; size: number; life: number; max: number; g: number; sprite: Sprite }
+interface Bit { on: boolean; kind: Kind; reach: number; s: number; y: number; vs: number; vy: number; size: number; life: number; max: number; sprite: Sprite }
 
 /** Half the size of a drop, m. Tuned by eye. */
 const bead = (chance: () => number): number => 0.018 + 0.032 * chance() ** 2;
+/** How high above the surface a drop or a clod starts, m, or it would be down at once. By eye. */
+const CLEAR = 0.03;
+/** A ring on the water seen almost from the side: its height against its width, and how far below the surface its line starts, m, so that it lies on the water. By eye. */
+const FLAT = 0.06, BELOW = 0.03;
 
 type Plant = Sprite & { at: [number, number]; big: number }; // `big`: metres on one pixel of its picture, below zero when it looks the other way
 const paint = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): Texture => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!); return Texture.from(c); };
@@ -62,7 +66,7 @@ export class Scene {
     const veil = [0, 1, 2].map(k => paint(128, 128, g => { const R = rng(k + 91), streaks = Array.from({ length: 12 }, (_, i) => { const up = i / 11; return [64 + (R() - 0.5) * 60 * up, 108 - 84 * up + R() * 8, (60 - 34 * up) * (0.8 + 0.2 * R()), 17 - 6 * up]; }); for (const [c, lift] of [['#dbe5ee', 0], ['#ffffff', 5]] as const) for (const [x, y, long, thick] of streaks) { g.fillStyle = c; g.beginPath(); g.moveTo(x - long, y - lift); g.quadraticCurveTo(x - long * 0.2, y - lift - thick * 2, x + long, y - lift); g.quadraticCurveTo(x + long * 0.2, y - lift + thick, x - long, y - lift); g.fill(); } }));
     this.looks = { billow, veil };
     for (let i = 0; i < 90; i++) { const f = new Sprite(this.clod); f.anchor.set(0.5); f.alpha = 0.75; this.flakes.addChild(f); }
-    for (let i = 0; i < 520; i++) { const sprite = new Sprite(this.clod); sprite.anchor.set(0.5); sprite.visible = false; this.air.addChild(sprite); this.bits.push({ on: false, kind: 'mud', reach: Infinity, s: 0, y: 0, vs: 0, vy: 0, size: 0, life: 0, max: 1, g: 0, sprite }); }
+    for (let i = 0; i < 520; i++) { const sprite = new Sprite(this.clod); sprite.anchor.set(0.5); sprite.visible = false; this.air.addChild(sprite); this.bits.push({ on: false, kind: 'mud', reach: Infinity, s: 0, y: 0, vs: 0, vy: 0, size: 0, life: 0, max: 1, sprite }); }
   }
 
   /** Pictures of one land; loaded when its trail is chosen. */
@@ -137,7 +141,7 @@ export class Scene {
   }
 
   private puffAt(kind: Kind, s: number, y: number, vs: number, vy: number, size: number): void {
-    const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length]; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' || kind === 'lump' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, life: 1.4, g: 9.8 }); b.max = b.life;
+    const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length]; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' || kind === 'lump' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, life: 1.4 }); b.max = b.life;
     b.sprite.texture = kind === 'lump' ? this.lump! : this.clod; b.sprite.tint = { mud: this.look.clod, drop: Math.random() < 0.5 ? 0xffffff : this.look.water[1], lump: 0xffffff, chip: 0xffffff }[kind]; b.sprite.rotation = kind === 'lump' ? Math.random() - 0.5 /* its shaded side stays below */ : Math.random() * 6; b.sprite.visible = false; /* until it has its own place and size */
   }
   /** One wheel throws `n` bits of mud or water: at the angle at which it went in, see `thrown`. */
@@ -145,7 +149,7 @@ export class Scene {
     const R = Math.random, t = this.game.truck; this.thrown += n; for (let i = 0; i < n; i++) {
       const { vs, vy } = thrown(along, into, slope, R);
       if (!water) { const q = (vs - t.vs) / Math.max(1, vy), far = (0.15 + R() ** 1.7 * 1.3) / Math.hypot(1, q), [x, h] = this.rig.local(t, s + q * far + (R() - 0.5) * 0.3, y + wheel * 0.6 + far * (0.35 + 0.65 * R())); this.rig.mud.splat(x, h, 0.05 + R() * 0.18, 0.07 + 0.16 * R()); } /* the mist that flies with the clods */
-      const up = Math.max(0.3, vy); this.puffAt(water ? 'drop' : 'mud', s + (R() - 0.5) * 0.35, y + 0.03, vs, water ? rise(up, 0.03, R) : up, water ? bead(R) : 0.014 + R() ** 2.5 * 0.075);
+      const up = Math.max(0.3, vy); this.puffAt(water ? 'drop' : 'mud', s + (R() - 0.5) * 0.35, y + CLEAR, vs, water ? rise(up, CLEAR, R) : up, water ? bead(R) : 0.014 + R() ** 2.5 * 0.075);
     }
   }
 
@@ -180,8 +184,8 @@ export class Scene {
       }
     }
     this.splash.step(dt); for (const b of this.bits) {
-      if (!b.on) continue; b.life -= dt; b.vy -= b.g * dt; b.s += b.vs * dt; b.y += b.vy * dt; let gone = b.life <= 0, stuck = false;
-      const floor = Math.max(g.height(b.s, 0), g.water(b.s)); if (b.g > 0 && b.y < floor) gone = true;
+      if (!b.on) continue; b.life -= dt; b.vy -= G * dt; b.s += b.vs * dt; b.y += b.vy * dt; let gone = b.life <= 0, stuck = false;
+      const floor = Math.max(g.height(b.s, 0), g.water(b.s)); if (b.y < floor) gone = true;
       // Mud and snow stick where they hit the bodywork; drops of clean water rinse the spot they cross. Where little snow holds, most lumps have to fly on:
       // `splat` would leave the cab clean by itself, but every lump would vanish in front of it
       if (!gone && dt > 0 && (b.kind === 'mud' || b.kind === 'lump' || b.kind === 'drop')) { const [x, y] = this.rig.local(t, b.s, b.y); if (this.rig.mud.hits(x, y)) { if (b.kind === 'drop') this.rig.mud.splat(x, y, 0.05, -0.10); else { b.reach -= Math.hypot(b.vs - t.vs, b.vy - t.vy) * dt; if (b.reach <= 0 && b.kind === 'lump' && R() > this.rig.mud.keeps(x, y)) b.reach = Infinity; /* it bounces off */ else if (b.reach <= 0) { this.rig.mud.splat(x, y, b.size * 2 + 0.02, 0.45 + 0.4 * R(), b.kind === 'lump'); gone = stuck = true; } } } }
@@ -201,7 +205,7 @@ export class Scene {
       F.poly([...top, ...top.reduceRight<number[]>((l, v, i) => i % 2 ? l : [...l, v, top[i + 1] + (0.030 + 0.014 * Math.sin(v / c.zoom * 3.1 + i)) * c.zoom], [])]).fill({ color: far, alpha: 0.95 });
       for (let i = 0; i < 18; i++) { const s = a + ((i * 0.618 + this.time * 0.01 * (1 + i % 3)) % 1) * (b - a), d = 0.10 + (i * 0.37 % 1) * 0.36, w = (0.30 + 0.24 * Math.sin(i + this.time * 1.3)) * c.zoom * (1 - d); if (w > 2) F.moveTo(X(c, s) - w / 2, at(d)).lineTo(X(c, s) + w / 2, at(d)).stroke({ width: Math.max(1.5, 0.026 * c.zoom), color: far, alpha: 0.55, cap: 'round' }); }
       for (const i of [0, 1]) { const o = t.wheels[i * 2 + 1]; const foam = strength(Math.abs(t.v)); if (o.water && foam) for (let k = 0; k < 7; k++) { const s = o.s + Math.sign(t.v) * (0.25 + 0.09 * k) - 0.2, r = (0.035 + 0.03 * ((k * 0.7 + this.time * 3) % 1)) * foam; F.circle(X(c, s), Y(c, f.level + wave(s)), r * c.zoom).fill(far); } }
-      for (const r of this.splash.rings) if (r.on && r.s > a && r.s < b) { const [half, thick] = ring(r); F.ellipse(X(c, r.s), at(0.03 + half * 0.06), half * c.zoom, half * 0.06 * c.zoom).stroke({ width: thick * c.zoom, color: far }); }
+      for (const r of this.splash.rings) if (r.on && r.s > a && r.s < b) { const [half, thick] = ring(r); F.ellipse(X(c, r.s), at(BELOW + half * FLAT), half * c.zoom, half * FLAT * c.zoom).stroke({ width: thick * c.zoom, color: far }); }
     }
   }
 

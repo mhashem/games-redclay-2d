@@ -332,7 +332,7 @@ const wade = (page: Page, before: number, v: number, seconds: number, gas: numbe
 test('a player who crosses the ford at the walking pace its board asks for sees ripples and no splash', async ({ page }, info) => {
   test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 0 }); await page.click('#go');
   const walk = await wade(page, 16, 2.3, 7, 0); console.log(info.project.name, 'walking through the ford', walk); expect(walk.fast).toBeGreaterThan(2); expect(walk.fast).toBeLessThan(2.9); expect(walk.wet).toBeGreaterThan(100); expect(walk).toMatchObject({ thrown: 0, drops: 0, sheets: 0 }); expect(walk.ripples).toBeGreaterThan(1);
-  await page.screenshot({ path: `${OUT}/${info.project.name}-ford-walk.png` }); expect(errors).toEqual([]);
+  const rings = await splashed(page, `${info.project.name}-ford-walk`, 'rings'); console.log(info.project.name, 'the ripples in the picture', rings.dots); expect(rings.dots, 'dots of the ripples').toBeGreaterThan(50); expect(errors).toEqual([]);
 });
 
 test('a player who races into the stream sees a white sheet and drops go up, and everything is down again within 1.2 s', async ({ page }, info) => {
@@ -358,7 +358,8 @@ const splashed = async (page: Page, file: string, part: 'all' | 'sheets' | 'ring
 };
 test('a player who lands in the stream sees water in flat, clear colours and no grey smoke', async ({ page }, info) => {
   test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'race', truck: 0 }); await page.click('#go');
-  for (const [when, seconds] of [['early', 0.25], ['full', 0.5]] as const) { await wade(page, 6, 18, seconds, 1); const o = await splashed(page, `${info.project.name}-splash-${when}`); console.log(info.project.name, when, o); expect(o.dots).toBeGreaterThan(300); expect(o.solid).toBeGreaterThan(0.5); expect(o.grey).toBeLessThan(0.02); }
+  for (const [when, seconds] of [['early', 0.25], ['full', 0.5]] as const) { await wade(page, 6, 18, seconds, 1); const o = await splashed(page, `${info.project.name}-splash-${when}`); console.log(info.project.name, when, o); expect(o.dots).toBeGreaterThan(300); expect(o.solid).toBeGreaterThan(0.5); expect(o.grey).toBeLessThan(0.02);
+    const sheets = await splashed(page, `${info.project.name}-sheet-${when}`, 'sheets'), foam = await splashed(page, `${info.project.name}-foam-${when}`, 'rings'); console.log(info.project.name, when, 'sheets', sheets.dots, 'foam', foam.dots); expect(sheets.dots, 'dots of the sheets').toBeGreaterThan(300); expect(foam.dots, 'dots of the foam').toBeGreaterThan(50); }
   expect(await page.evaluate(() => window.redclay.scene.bits.filter(b => b.on && b.sprite.alpha < 1).length)).toBe(0); expect(errors).toEqual([]);
 });
 test('a player hears the water in the ford also in a truck whose hull stays above it', async ({ page }, info) => {

@@ -1,11 +1,10 @@
 // Water that a wheel throws up. At walking pace it only sends ripples over the surface. Faster, it throws up drops and a sheet with a ragged
 // edge, and all of it falls back. Nothing in here touches the page, so tests can run it.
 import { clamp, lerp } from '../sim/course2d.js';
+import { SPLASHES } from '../sim/truck';
 import { G } from '../sim/trucks';
 import { thrown } from './mud';
 
-/** The speed at which a wheel begins to splash, m/s: the same as for the sound, see `wade` in core/src/truck.rs. */
-const SPLASHES = 3;
 /** The speed from which it throws all it can, m/s. Tuned by eye. */
 const IN_FULL = 6;
 /** How much a wheel throws that moves at `v` m/s through water, 0 to 1. */
