@@ -341,6 +341,23 @@ test('a player who races into the stream sees a white sheet and drops go up, and
   for (const o of [flat, steep, fast]) { expect(o.drops).toBeGreaterThan(50); expect(o.sheets).toBeGreaterThan(1); expect(o.longest).toBeLessThanOrEqual(1.2); expect(o.vanished, 'drops that are gone before they have fallen').toBe(0); }
   expect(errors).toEqual([]);
 });
+/** The colours that the splash adds to the picture, above the water: each dot that looks different without it. `solid`: share of them that are white or the light colour of the water, `grey`: share that is a mix although all dots around it belong to the splash too, so that it is no edge. */
+const splashed = async (page: Page, file: string) => {
+  const show = (on: boolean) => page.evaluate(on => { const s = window.redclay.scene as unknown as { air: { visible: boolean }; sheets?: { visible: boolean }; app: { render: () => void } }; s.air.visible = on; if (s.sheets) s.sheets.visible = on; s.app.render(); }, on), shots: string[] = [];
+  for (const on of [false, true]) { await show(on); const shot = await page.screenshot({ style: 'body *:not(canvas, :has(canvas)) { visibility: hidden !important }' /* the signs come and go by themselves */, ...on && { path: `${OUT}/${file}.png` } }); shots.push(`data:image/png;base64,${shot.toString('base64')}`); }
+  return page.evaluate(async shots => {
+    const [a, b] = await Promise.all(shots.map(async url => { const i = new Image(); i.src = url; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d')!; g.drawImage(i, 0, 0); return g.getImageData(0, 0, c.width, c.height); }));
+    const w = a.width, f = window.redclay.game.ground.course.fords[0], c = window.redclay.scene.lens, to = Math.floor(c.cy - (f.level + 0.12 - c.h) * c.zoom), other = (k: number) => Math.abs(a.data[k] - b.data[k]) + Math.abs(a.data[k + 1] - b.data[k + 1]) + Math.abs(a.data[k + 2] - b.data[k + 2]) > 12;
+    const clear = (k: number) => [[255, 255, 255], [0xe4, 0xf3, 0xdf]].some(q => q.every((v, i) => Math.abs(v - b.data[k + i]) < 6)); let dots = 0, solid = 0, grey = 0;
+    for (let y = 2; y < to; y++) for (let x = 2; x < w - 2; x++) { const k = (y * w + x) * 4; if (!other(k)) continue; dots++; if (clear(k)) solid++; else { let inside = true; for (let j = -1; j < 2 && inside; j++) for (let i = -1; i < 2; i++) if (!other(k + (j * w + i) * 4) || clear(k + (j * w + i) * 4)) { inside = false; break; } if (inside) grey++; } }
+    return { dots, solid: solid / dots, grey: grey / dots };
+  }, shots);
+};
+test('a player who lands in the stream sees water in flat, clear colours and no grey smoke', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'race', truck: 0 }); await page.click('#go');
+  for (const [when, seconds] of [['early', 0.25], ['full', 0.5]] as const) { await wade(page, 6, 18, seconds, 1); const o = await splashed(page, `${info.project.name}-splash-${when}`); console.log(info.project.name, when, o); expect(o.dots).toBeGreaterThan(300); expect(o.solid).toBeGreaterThan(0.5); expect(o.grey).toBeLessThan(0.02); }
+  expect(await page.evaluate(() => window.redclay.scene.bits.filter(b => b.on && b.sprite.alpha < 1).length)).toBe(0); expect(errors).toEqual([]);
+});
 test('a player hears the water in the ford also in a truck whose hull stays above it', async ({ page }, info) => {
   test.skip(!['phone', 'laptop'].includes(info.project.name)); await page.addInitScript(() => { const real = AudioContext.prototype.createBiquadFilter; AudioContext.prototype.createBiquadFilter = function () { const f = real.call(this); ((window as unknown as { filters: BiquadFilterNode[] }).filters ??= []).push(f); return f; }; });
   await open(page, { course: 'trail', truck: 10 }); await page.click('#go'); await until(page, g => g.phase === 'drive'); expect((await state(page)).id).toBe('bigrumble');

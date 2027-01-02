@@ -138,7 +138,7 @@ export class Scene {
 
   private puffAt(kind: Kind, s: number, y: number, vs: number, vy: number, size: number): void {
     const b = this.bits[this.nextBit = (this.nextBit + 1) % this.bits.length]; Object.assign(b, { on: true, kind, s, y, vs, vy, size, reach: kind === 'mud' || kind === 'lump' ? Math.random() < 0.55 ? 0.03 + Math.random() ** 1.6 * 0.9 : Infinity : 0, life: 1.4, g: 9.8 }); b.max = b.life;
-    b.sprite.texture = kind === 'lump' ? this.lump! : this.clod; b.sprite.tint = { mud: this.look.clod, drop: 0xc4cdc4, lump: 0xffffff, chip: 0xffffff }[kind]; b.sprite.rotation = kind === 'lump' ? Math.random() - 0.5 /* its shaded side stays below */ : Math.random() * 6; b.sprite.visible = false; /* until it has its own place and size */
+    b.sprite.texture = kind === 'lump' ? this.lump! : this.clod; b.sprite.tint = { mud: this.look.clod, drop: Math.random() < 0.5 ? 0xffffff : this.look.water[1], lump: 0xffffff, chip: 0xffffff }[kind]; b.sprite.rotation = kind === 'lump' ? Math.random() - 0.5 /* its shaded side stays below */ : Math.random() * 6; b.sprite.visible = false; /* until it has its own place and size */
   }
   /** One wheel throws `n` bits of mud or water: at the angle at which it went in, see `thrown`. */
   private throw(n: number, water: boolean, s: number, y: number, wheel: number, along: number, into: number, slope: number): void {
@@ -186,7 +186,7 @@ export class Scene {
       // `splat` would leave the cab clean by itself, but every lump would vanish in front of it
       if (!gone && dt > 0 && (b.kind === 'mud' || b.kind === 'lump' || b.kind === 'drop')) { const [x, y] = this.rig.local(t, b.s, b.y); if (this.rig.mud.hits(x, y)) { if (b.kind === 'drop') this.rig.mud.splat(x, y, 0.05, -0.10); else { b.reach -= Math.hypot(b.vs - t.vs, b.vy - t.vy) * dt; if (b.reach <= 0 && b.kind === 'lump' && R() > this.rig.mud.keeps(x, y)) b.reach = Infinity; /* it bounces off */ else if (b.reach <= 0) { this.rig.mud.splat(x, y, b.size * 2 + 0.02, 0.45 + 0.4 * R(), b.kind === 'lump'); gone = stuck = true; } } } }
       if (gone) { b.on = false; b.sprite.visible = false; if (b.kind === 'lump' && !stuck && b.size > 0.025 && b.life > 0) for (let k = 0; k < 3; k++) this.puffAt('lump', b.s, floor + 0.03, b.vs * 0.3 + R() - 0.5, 0.5 + R(), b.size * (0.2 + 0.15 * R())); /* a big one breaks up where it lands */ continue; }
-      b.sprite.visible = true; b.sprite.position.set(X(c, b.s), Y(c, b.y)); b.sprite.width = b.sprite.height = b.size * 2 * c.zoom; if (b.kind !== 'lump') { b.sprite.rotation = Math.atan2(-b.vy, b.vs); b.sprite.width *= 1 + Math.min(1.2, Math.hypot(b.vs, b.vy) * 0.16); } /* drawn out along its path */ b.sprite.alpha = b.kind === 'drop' ? 0.75 : 1;
+      b.sprite.visible = true; b.sprite.position.set(X(c, b.s), Y(c, b.y)); b.sprite.width = b.sprite.height = b.size * 2 * c.zoom; if (b.kind !== 'lump') { b.sprite.rotation = Math.atan2(-b.vy, b.vs); b.sprite.width *= 1 + Math.min(1.2, Math.hypot(b.vs, b.vy) * 0.16); } /* drawn out along its path */
     }
   }
 
@@ -200,8 +200,8 @@ export class Scene {
       sheet(B, 0, deep, 1); sheet(B, 0, near, 0.55); sheet(F, 0, near, 0.46); sheet(F, 0.22, deep, 0.42); sheet(F, 0.52, deep, 0.45);
       F.poly([...top, ...top.reduceRight<number[]>((l, v, i) => i % 2 ? l : [...l, v, top[i + 1] + (0.030 + 0.014 * Math.sin(v / c.zoom * 3.1 + i)) * c.zoom], [])]).fill({ color: far, alpha: 0.95 });
       for (let i = 0; i < 18; i++) { const s = a + ((i * 0.618 + this.time * 0.01 * (1 + i % 3)) % 1) * (b - a), d = 0.10 + (i * 0.37 % 1) * 0.36, w = (0.30 + 0.24 * Math.sin(i + this.time * 1.3)) * c.zoom * (1 - d); if (w > 2) F.moveTo(X(c, s) - w / 2, at(d)).lineTo(X(c, s) + w / 2, at(d)).stroke({ width: Math.max(1.5, 0.026 * c.zoom), color: far, alpha: 0.55, cap: 'round' }); }
-      for (const i of [0, 1]) { const o = t.wheels[i * 2 + 1]; if (o.water && stir > 0.08) for (let k = 0; k < 7; k++) { const s = o.s + Math.sign(t.v) * (0.25 + 0.09 * k) - 0.2, r = (0.035 + 0.03 * ((k * 0.7 + this.time * 3) % 1)) * stir; F.circle(X(c, s), Y(c, f.level + wave(s)), r * c.zoom).fill({ color: 0xf2efe0, alpha: 0.55 * stir }); } }
-      for (const r of this.splash.rings) if (r.on && r.s > a && r.s < b) { const [half, thick] = ring(r); F.ellipse(X(c, r.s), at(0.06 + half * 0.10), half * c.zoom, half * 0.10 * c.zoom).stroke({ width: thick * c.zoom, color: far }); }
+      for (const i of [0, 1]) { const o = t.wheels[i * 2 + 1]; const foam = strength(Math.abs(t.v)); if (o.water && foam) for (let k = 0; k < 7; k++) { const s = o.s + Math.sign(t.v) * (0.25 + 0.09 * k) - 0.2, r = (0.035 + 0.03 * ((k * 0.7 + this.time * 3) % 1)) * foam; F.circle(X(c, s), Y(c, f.level + wave(s)), r * c.zoom).fill(far); } }
+      for (const r of this.splash.rings) if (r.on && r.s > a && r.s < b) { const [half, thick] = ring(r); F.ellipse(X(c, r.s), at(0.03 + half * 0.06), half * c.zoom, half * 0.06 * c.zoom).stroke({ width: thick * c.zoom, color: far }); }
     }
   }
 
