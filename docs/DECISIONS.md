@@ -206,8 +206,8 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 
 ## Medals reward good driving (2 January)
 - **A hard blow costs 10 s in the race.** It is one when the tyres carry more than 5 times the weight of the truck: a hard landing, or the foot of a hill at full speed. The measure is the same for a farm buggy and a truck of eight tonnes.
-- **Why time, and neither less power nor wear.** Both were tried first, at full gas in all 13. Half the power for 2 s, or even a tenth of it for 8 s, moved most runs by a few seconds either way, often for the better: a slower truck rolls over less. Wear does not touch Rock Spider and Dust Chaser at all, whose axles stay below their limit even after three seconds in the air.
+- **Why time, and neither less power nor wear.** Both were tried first, at full gas in all 13. Half the power for 2 s, or even a tenth of it for 8 s, made some runs slower and others quicker, since a slower truck rolls over less: with the 2 s Mesa came down from 114 to 88 s. Wear does not touch Rock Spider and Dust Chaser at all, whose axles stay below their limit even after three seconds in the air.
 - **A full turn that lands on the wheels stays free,** however hard it lands, as decided with the rollover.
 - **Gold is for the one who lifts.** The quick driver of the tests needs 83 to 132 s and takes 0 to 2 hard blows. Full gas needs 140 to 194 s and wins no gold, and silver only in Iron Goat, which is too heavy and too slow to jump far.
-- **Bronze follows the careful player,** not the quick one. At 62 km/h he needs 1.5 to 2.2 times as long as the quick driver, so the best time plus 35% would have left him without a medal in all 13.
+- **Bronze follows the careful player,** not the quick one. At 62 km/h he needs 1.6 to 2.2 times as long as the quick driver, so the best time plus 35% would have left him without a medal in all 13.
 - Times that players have stay stored, also those from before this change.
