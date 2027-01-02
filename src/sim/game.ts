@@ -1,15 +1,16 @@
 // The rules: what counts, what it costs, who helps when you are stuck. No page and no drawing in here.
+import rules from '../data/rules.json';
 import { clamp } from './course2d.js';
 import { Ground, type CourseName } from './ground';
 import { Loose } from './loose';
-import { fit, type Range, type TruckSpec } from './trucks';
+import { fit, G, type Range, type TruckSpec } from './trucks';
 import { CRAWL, STEP, Truck, type TruckEvent } from './truck';
 
 export type { CourseName };
 export type Phase = 'count' | 'drive' | 'done';
 export interface Pedals { gas: number; brake: number; hand: boolean }
 export interface Best { time: number; stars: number; tows: number; medal: number; splits: number[] }
-export type GameEvent = TruckEvent | { type: 'count'; left: number } | { type: 'go' } | { type: 'cleared'; name: string; cost: number } | { type: 'checkpoint'; gap: number | null } | { type: 'done' } | { type: 'towed'; tip: string } | { type: 'righted'; cost: number } | { type: 'say'; text: string; bad?: boolean };
+export type GameEvent = TruckEvent | { type: 'count'; left: number } | { type: 'go' } | { type: 'cleared'; name: string; cost: number } | { type: 'checkpoint'; gap: number | null } | { type: 'done' } | { type: 'towed'; tip: string } | { type: 'righted' | 'blow'; cost: number } | { type: 'say'; text: string; bad?: boolean };
 
 export const NAMES: Record<string, [string, string]> = {
   climb: ['Loose climb', 'Steady gas, do not let the tyres dig'], ruts: ['Deep ruts', 'Crawl through, one axle at a time'], logs: ['Fallen trunks', 'One axle at a time'],
@@ -27,6 +28,8 @@ export const BARREN = 12;
 export const STUCK_AFTER = 2.2, STUCK_BELOW = 0.12, PULL_BACK = 9;
 /** A rollover in the race: seconds until the run is stopped, and seconds it costs. */
 export const ROLL_STOP = 1, ROLL_COST = 5;
+/** A hard blow in the race: the tyres carry this many times the weight of the truck. It costs this many seconds, and what follows within `apart` seconds belongs to it. */
+const { weights: BLOW, cost: BLOW_COST, apart: BLOW_APART } = rules.blow;
 /** Seconds on all four wheels after which a truck stood well there. On a bumpy race nobody stays down for longer at full speed: with half a
  *  second the truck was put back by up to 1.4 km. Our own estimate. */
 const STOOD = 0.1;
@@ -44,8 +47,8 @@ export class Game {
   /** Obstacles or checkpoints behind the player, and what each obstacle cost the weaker axle. */
   passed = 0; costs: number[] = []; splits: number[] = [];
   stars = 0; medal = 0;
-  /** How often the truck ended up on its roof. */
-  rolls = 0;
+  /** How often the truck ended up on its roof, how many hard blows it took in the race, and the seconds that both have put on the clock. */
+  rolls = 0; blows = 0; fined = 0;
   // The driver's switches
   locks = 0; crawl = 0; manual = false;
   events: GameEvent[] = [];
@@ -54,6 +57,8 @@ export class Game {
   private furthest = -99; private barren = 0; private spinning = 0;
   /** A rollover that is not over yet, seconds left until the race is stopped for it, how long the truck has been the right way up and how long on its wheels, and where it last stood well. */
   private fell = false; private over = 0; private upright = 0; private stood = 0; private stand: number;
+  /** Seconds until another blow is a new one, and whether the truck has been upside down since it last stood well. */
+  private sore = 0; private turned = false;
   /** Which obstacle the last winch was for, the advice given there already, and what snapped the axle last. */
   private towedAt = -1; private told: string[] = []; private snap: '' | 'blow' | 'twist' = '';
 
@@ -143,7 +148,8 @@ export class Game {
     }
     if (this.phase === 'done') { this.move({ gas: 0, brake: Math.abs(t.v) > 0.3 && t.dir > 0 ? 0.5 : 0, hand: true }); return; }
     this.time += dt; if (p.brake > 0.05) this.crawl = 0; this.move(p);
-    if (this.over > 0) { if ((this.over -= dt) <= 0) { this.over = 0; this.time += ROLL_COST; this.putBack(this.stand); this.events.push({ type: 'righted', cost: ROLL_COST }); } return; }
+    if (this.over > 0) { if ((this.over -= dt) <= 0) { this.over = 0; this.fine(ROLL_COST); this.putBack(this.stand); this.events.push({ type: 'righted', cost: ROLL_COST }); } return; }
+    if (!this.trail) this.feel(dt);
 
     const tipped = Math.cos(t.pitch) < 0.41, still = Math.abs(t.v) < 1, snapped = t.broken[0] || t.broken[1];
     const pressing = p.gas > 0.05 || p.brake > 0.05 || this.crawl > 0;
@@ -173,6 +179,14 @@ export class Game {
     this.truck.step({ gas: p.gas, brake: p.brake, hand: p.hand, locks: this.locks, manual: this.manual, crawl: this.crawl });
     this.loose.step();
     for (const e of this.truck.events.splice(0)) { if (e.type === 'rolled' && !this.roll()) continue; this.events.push(e); if (e.type === 'break') this.snap = e.why; }
+  }
+  private fine(seconds: number): void { this.time += seconds; this.fined += seconds; }
+  /** Whoever comes down too hard, or runs into a slope too fast, pays for it in the race. A trail has its axles for that. A full turn
+   *  that ends on the wheels stays free: it is fun, and to land it is skill. */
+  private feel(dt: number): void {
+    const hard = this.truck.wheels.reduce((sum, w) => sum + w.load, 0) > BLOW * this.sp.mass * G;
+    if (hard && this.sore <= 0 && !this.turned) { this.blows++; this.fine(BLOW_COST); this.events.push({ type: 'blow', cost: BLOW_COST }); }
+    this.sore = hard ? BLOW_APART : this.sore - dt; if (Math.cos(this.truck.pitch) < 0) this.turned = true; else if (this.stood > STOOD) this.turned = false;
   }
   /** The truck lies on its roof: the race is stopped soon, a trail costs a winch. Until it has stood well again it is the same accident. */
   private roll(): boolean {
