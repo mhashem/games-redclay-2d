@@ -4,12 +4,13 @@ import type { Game, Pedals } from '../../src/sim/game';
 import type { Dust } from '../../src/view/dust';
 import type { Lens } from '../../src/view/lens';
 import type { Mud } from '../../src/view/mud';
+import { rng } from '../../src/sim/course2d.js';
 import { player } from '../player';
 import { COVER, note, start, stop } from './lines';
 
 interface Clouds { children: { visible: boolean; alpha: number; x: number; width: number; height: number }[] }
 interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; sprite: { visible: boolean; width: number } }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: Lens }
-declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
+declare global { interface Window { sameChance: () => void; redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
 
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
 const state = (p: Page) => p.evaluate(() => { const g = window.redclay.game, t = g.truck; return { id: g.sp.id, course: g.course, screen: window.redclay.screen, phase: g.phase, s: t.s, v: t.v, roll: t.roll, range: t.range, low: t.low, locks: g.locks, psi: t.psi, crawl: g.crawl, manual: g.manual, gear: t.gear, time: g.time, stars: g.stars, medal: g.medal, tows: g.tows, passed: g.passed }; });
@@ -34,6 +35,9 @@ const autodrive = async (p: Page) => { await p.evaluate(`(() => { const g = wind
   while (g.phase !== 'done' && n++ < 120 * 900) { g.step(player(g, m)); g.events.splice(0, g.events.length, ...g.events.filter(e => e.type === 'done')); } })()`); };
 
 if (COVER) { test.beforeEach(({ page }) => start(page)); test.afterEach(({ page }) => stop(page)); }
+/** Chance in the page is a fixed row of numbers, so no test passes or fails by luck. Players have real chance.
+ * Each drive below begins the row anew with `sameChance`: how many numbers the page used up before it depends on how fast the computer is. */
+test.beforeEach(({ context }) => context.addInitScript(`{ const rng = ${rng.toString()}; let row = rng(1); Math.random = () => row(); window.sameChance = () => { row = rng(1); }; }`));
 let errors: string[] = [];
 test.beforeEach(async ({ page }) => { errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); });
 const open = async (page: Page, save?: object) => { if (save) await page.addInitScript(o => { if (!localStorage.getItem('red-clay-run-2d')) localStorage.setItem('red-clay-run-2d', JSON.stringify(o)); }, save); await page.goto('/'); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await drawing(page, false); };
@@ -245,7 +249,7 @@ test('a real 2D truck: two wheels, no sideways lean, and the bodywork turns with
 test('a player drives through the bog and gets a muddy truck; the ford washes only what the water reaches', async ({ page }, info) => {
   test.skip(!['in-app-phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 1, paints: [0, 0, 0, 0] }); await page.click('#go');
   const r = await page.evaluate(() => {
-    const g = window.redclay.game, s = window.redclay.scene, t = g.truck, paint = s.app.render, still = s.still as (dt: number) => void; g.step = g.step.bind(g); const go = (n: number, gas: number) => { for (let i = 0; i < n; i++) { for (let k = 0; k < 4; k++) g.step({ gas, brake: 0, hand: false }); still.call(s, 1 / 30); } }; s.app.render = () => { };
+    window.sameChance(); const g = window.redclay.game, s = window.redclay.scene, t = g.truck, paint = s.app.render, still = s.still as (dt: number) => void; g.step = g.step.bind(g); const go = (n: number, gas: number) => { for (let i = 0; i < n; i++) { for (let k = 0; k < 4; k++) g.step({ gas, brake: 0, hand: false }); still.call(s, 1 / 30); } }; s.app.render = () => { };
     const sum = () => ({ body: s.rig.mud.amount(-9, 9), low: s.rig.mud.amount(-9, 9, -9, under), high: s.rig.mud.amount(-9, 9, under + 0.15, 9), tyres: Math.max(...s.rig.mud.tread.map(q => Math.max(...q.mud))) }); let under = -0.35;
     const bog = g.ground.course.obs.find(o => o.kind === 'bog')!, ford = g.ground.course.fords[0]; t.place(bog.s - bog.half - 4); go(10, 0); const clean = sum(), before = s.thrown; let air = 0; for (let i = 0; i < 40; i++) { go(5, 0.7); air = Math.max(air, s.bits.filter(b => b.on && b.kind === 'mud').length); } const muddy = sum(), clods = s.thrown - before; s.view = 'close'; still.call(s, 0.5); s.app.render = paint; still.call(s, 0.01); s.app.render = () => { };
     t.place(ford.s - 6); t.setRange('4L'); go(150, 0); let drops = 0; for (let i = 0; i < 52; i++) { go(5, 0.35); drops = Math.max(drops, s.bits.filter(b => b.on && b.kind === 'drop').length); } const washed = sum(); return { clods, air, drops, clean, muddy, washed, at: t.s, ford: ford.s };
@@ -258,7 +262,7 @@ test('a player who jumps the stream sees no drop fly until a tyre touches the wa
   await open(page, { course: 'race', truck: 0 }); await page.click('#go'); await until(page, g => g.phase === 'drive');
   await page.evaluate(() => { const g = window.redclay.game; (g as unknown as { real: unknown }).real = g.step.bind(g); g.step = () => { }; });
   const fly = (until: 'over' | 'wet') => page.evaluate(until => {
-    const g = window.redclay.game, step = (g as unknown as { real: Game['step'] }).real, t = g.truck, s = window.redclay.scene, draw = s.still ?? s.draw, f = g.ground.course.fords[0]; s.still = draw; s.draw = () => { }; const look = () => (draw as (dt: number) => void).call(s, 1 / 60);
+    window.sameChance(); const g = window.redclay.game, step = (g as unknown as { real: Game['step'] }).real, t = g.truck, s = window.redclay.scene, draw = s.still ?? s.draw, f = g.ground.course.fords[0]; s.still = draw; s.draw = () => { }; const look = () => (draw as (dt: number) => void).call(s, 1 / 60);
     t.place(g.ground.course.START); step({ gas: 0, brake: 0, hand: false }); const lift = f.level + 0.5 - (t.wheels[0].y - g.sp.R); t.s = f.s - 6; t.y += lift; t.v = t.vs = 20; t.vy = 0.5; for (const w of t.wheels) { w.y += lift; w.om = 20 / g.sp.R; }
     look(); for (const b of s.bits) b.on = false; const from = s.thrown; let air = 0, frames = 0; const wet = () => t.wheels.some(w => w.water);
     while (until === 'over' ? t.s < f.s - 1 : !wet()) { air = Math.max(air, s.thrown - from, s.bits.filter(b => b.on).length); for (let k = 0; k < 2; k++) step({ gas: 0, brake: 0, hand: false }); look(); frames++; }
@@ -436,7 +440,7 @@ test('a player who taps while the game loads and then leaves hears nothing', asy
 
 /** Drives with the camera on, at a steady speed or as the careful player does, and looks at the clouds. `drawn`: how often all of them together cover the screen, at most; `most`: how many hung in the air at once. */
 const cruise = (page: Page, at: number, v: number, seconds: number) => page.evaluate(`(([at, v, seconds]) => {
-  const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still, m = { gas: 0, still: 0, back: 0 }, player = ${player.toString()}; s.app.render = () => { }; s.dust.clear(); g.phase = 'drive'; t.place(at); if (v) { t.range = '4H'; t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R; } let drawn = 0, front = 0, most = 0;
+  window.sameChance(); const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still, m = { gas: 0, still: 0, back: 0 }, player = ${player.toString()}; s.app.render = () => { }; s.dust.clear(); g.phase = 'drive'; t.place(at); if (v) { t.range = '4H'; t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R; } let drawn = 0, front = 0, most = 0;
   const lie = c => { const l = Math.max(0, c.x - c.width / 2), r = Math.min(innerWidth, c.x + c.width / 2); return c.visible ? Math.max(0, r - l) * c.height / innerWidth / innerHeight : 0; }, clouds = () => [...s.behind.children, ...s.air.children.filter(c => c.width > 30 && s.dust.puffs.length && s.clouds.includes(c))];
   for (let k = 0; k < 60 * seconds; k++) { for (let q = 0; q < 2; q++) g.step(v ? { gas: t.v < v ? 0.6 : 0, brake: 0, hand: false } : player(g, m)); draw.call(s, 1 / 60); drawn = Math.max(drawn, clouds().reduce((a, c) => a + lie(c), 0)); most = Math.max(most, s.dust.puffs.filter(p => p.on).length); front += s.air.children.some(c => c.visible && s.clouds.includes(c)); } s.app.render = paint;
   const on = s.dust.puffs.filter(p => p.on); return { clouds: on.length, behind: on.filter(p => p.s < t.s).length, ink: clouds().reduce((a, c) => a + (c.visible ? c.alpha * c.width ** 2 : 0), 0) / s.lens.zoom ** 2, drawn, front, most };
@@ -449,7 +453,7 @@ test('a player sees dust hang behind the truck: more at speed, none out of the f
   // Another drive starts with clean air
   await page.click('#go'); await page.click('#pause'); await page.click('#phome'); await page.click('[data-c=race]'); await page.waitForFunction(() => window.redclay.game.course === 'race' && document.getElementById('go')!.textContent === 'Drive'); expect(await page.evaluate(() => window.redclay.scene.dust.puffs.filter(p => p.on).length)).toBe(0);
   const race = await drive(130, 22, 3); console.log(info.project.name, 'race', race); expect(race.ink).toBeGreaterThan(slow.ink * 2); /* most of the plume is already off the screen; tests/dust.test.ts compares the whole of it */ expect(race.drawn).toBeLessThan(3);
-  const wet = await page.evaluate(() => { const g = window.redclay.game, t = g.truck, s = window.redclay.scene, f = g.ground.course.fords[0], paint = s.app.render, draw = s.still as (dt: number) => void; s.app.render = () => { }; t.place(f.s); s.dust.clear(); t.range = '4H'; t.v = t.vs = 3; for (const w of t.wheels) w.om = 3 / t.sp.R; let k = 0, wade = 0; for (; k < 900 && (k < 40 || t.wheels[3].water); k++) { g.step({ gas: 0.5, brake: 0, hand: false }); wade += Number(t.wheels[3].water); if (k % 2) draw.call(s, 1 / 60); } s.app.render = paint; return { waded: wade > 60, out: !t.wheels[3].water, clouds: s.dust.puffs.filter(p => p.on && p.s > f.s - 2).length }; });
+  const wet = await page.evaluate(() => { window.sameChance(); const g = window.redclay.game, t = g.truck, s = window.redclay.scene, f = g.ground.course.fords[0], paint = s.app.render, draw = s.still as (dt: number) => void; s.app.render = () => { }; t.place(f.s); s.dust.clear(); t.range = '4H'; t.v = t.vs = 3; for (const w of t.wheels) w.om = 3 / t.sp.R; let k = 0, wade = 0; for (; k < 900 && (k < 40 || t.wheels[3].water); k++) { g.step({ gas: 0.5, brake: 0, hand: false }); wade += Number(t.wheels[3].water); if (k % 2) draw.call(s, 1 / 60); } s.app.render = paint; return { waded: wade > 60, out: !t.wheels[3].water, clouds: s.dust.puffs.filter(p => p.on && p.s > f.s - 2).length }; });
   expect(wet).toEqual({ waded: true, out: true, clouds: 0 }); expect(errors).toEqual([]);
 });
 
@@ -463,7 +467,7 @@ test('a player on the frozen pass sees no dust: nothing at a walking pace or on 
 /** A new drive over the frozen pass with the camera on, at a steady speed or with the gas on the floor when `v` is 0, and a look at what flies. Everything in metres.
  * It starts and runs in one go: ruts of an earlier drive, or steps the game takes by itself in between, would change how much flies. */
 const plough = (page: Page, at: number, v: number, seconds: number) => page.evaluate(([at, v, seconds]) => {
-  document.getElementById('pagain')!.click(); const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still as (dt: number) => void, before = s.thrown; s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H'); t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R;
+  window.sameChance(); document.getElementById('pagain')!.click(); const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still as (dt: number) => void, before = s.thrown; s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H'); t.v = t.vs = v; for (const w of t.wheels) w.om = v / t.sp.R;
   const out = { thrown: 0, most: 0, clouds: 0, ahead: 0, behind: 0, high: 0, widest: 0, crumbs: 0, slip: 0, kinds: [] as string[] }, kinds = new Set<string>();
   for (let k = 0; k < 60 * seconds; k++) { for (let q = 0; q < 2; q++) g.step(v ? { gas: t.v < v ? 0.6 : 0, brake: 0, hand: false } : { gas: 1, brake: 0, hand: false }); draw.call(s, 1 / 60); const on = s.bits.filter(b => b.on && b.sprite.visible), front = t.wheels[1].s, rear = t.wheels[3].s;
     out.most = Math.max(out.most, on.length); out.clouds = Math.max(out.clouds, s.dust.puffs.filter(p => p.on).length); out.slip = Math.max(out.slip, t.slip); for (const b of on) { kinds.add(b.kind); out.high = Math.max(out.high, b.y - g.ground.height(b.s)); out.widest = Math.max(out.widest, b.sprite.width / s.lens.zoom); } out.crumbs = Math.max(out.crumbs, on.filter(b => b.kind === 'lump' && b.sprite.width < 0.028 * s.lens.zoom).length); out.ahead = Math.max(out.ahead, on.filter(b => b.s > front + 0.3).length); out.behind = Math.max(out.behind, on.filter(b => b.s < rear - 0.3).length); }
@@ -471,7 +475,7 @@ const plough = (page: Page, at: number, v: number, seconds: number) => page.eval
 }, [at, v, seconds] as const);
 test('a player on the frozen pass sees snow fly: a wave in front of a truck that drives into a drift, lumps behind wheels that dig in one and break up as they land, chips and no cloud on the ice', async ({ page }, info) => {
   test.skip(!['phone-upright', 'phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'snow', truck: 0 }); await page.click('#go'); const what = info.project.name;
-  const wave = await plough(page, 92, 5.6, 1.7); console.log(what, 'into the drift at 20 km/h', wave); expect(wave.ahead).toBeGreaterThan(20); expect(wave.high).toBeGreaterThan(0.5); expect(wave.widest).toBeGreaterThan(0.08);
+  const wave = await plough(page, 92, 5.6, 1.7); expect((await plough(page, 92, 5.6, 1.7)).high, 'the same drive throws the highest lump to the same height: chance repeats').toBe(wave.high); console.log(what, 'into the drift at 20 km/h', wave); expect(wave.ahead).toBeGreaterThan(20); expect(wave.high).toBeGreaterThan(0.5); expect(wave.widest).toBeGreaterThan(0.08);
   const dig = await plough(page, 108, 0, 1.5); console.log(what, 'digging in a drift', dig); expect(dig.thrown).toBeGreaterThan(30); expect(dig.behind).toBeGreaterThan(20); expect(dig.crumbs, 'pieces of lumps that have landed').toBeGreaterThan(3);
   const ice = await plough(page, 202, 0, 1.2); console.log(what, 'spinning on the ice', ice); expect(ice.slip).toBeGreaterThan(2.5); expect(ice.kinds).toEqual(['chip']); expect(ice.thrown).toBeGreaterThan(20); expect(ice.behind).toBeGreaterThan(3); expect(ice.clouds).toBe(0); expect(ice.high).toBeLessThan(0.6);
   const run = await plough(page, 85, 8.3, 7); console.log(what, 'through the drifts', run); expect(run.thrown).toBeGreaterThan(100); expect(run.most).toBeLessThan(400); expect(run.widest, 'none is drawn in the size and place of an older one').toBeLessThan(0.13); expect(errors).toEqual([]);
@@ -486,7 +490,7 @@ const colours = async (page: Page, file: string, at: [number, number][]) => {
 };
 /** Drives on through the snow at `v` m/s from `at` to `to`, seen from close by, and tells what the truck carries. Nothing is put in order between two drives: the snow stays on. */
 const carry = (page: Page, at: number, to: number, v: number) => page.evaluate(([at, to, v]) => {
-  const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still as (dt: number) => void, P = g.sp, hub = P.axleY - P.cgS, roof = Math.max(...P.hull!.map(p => p[1])) - P.cgS; s.view = 'close'; s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H'); t.v = t.vs = v; for (const w of t.wheels) w.om = v / P.R;
+  window.sameChance(); const g = window.redclay.game, t = g.truck, s = window.redclay.scene, paint = s.app.render, draw = s.still as (dt: number) => void, P = g.sp, hub = P.axleY - P.cgS, roof = Math.max(...P.hull!.map(p => p[1])) - P.cgS; s.view = 'close'; s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H'); t.v = t.vs = v; for (const w of t.wheels) w.om = v / P.R;
   for (let k = 0; k < 60 * 20 && t.s < to; k++) { for (let q = 0; q < 2; q++) g.step({ gas: t.v < v ? 0.6 : 0, brake: t.v > v + 1 ? 0.3 : 0, hand: false }); draw.call(s, 1 / 60); } s.app.render = paint;
   const m = s.rig.mud, arch = (x: number) => m.amount(x - P.R * 1.5, x + P.R * 1.5, hub, hub + P.R * 1.6, 'snow'); return { at: t.s, body: m.amount(-9, 9), snow: m.amount(-9, 9, -9, 9, 'snow'), arches: [arch(P.LfS), arch(-P.LrS)], sides: m.amount(-P.LrS + P.R * 1.7, P.LfS - P.R * 1.7, hub + P.R * 1.2, hub + 0.55 * (roof - hub), 'snow'), cab: m.amount(-9, P.LfS - P.R, hub + 0.68 * (roof - hub), 9), low: m.amount(-9, 9, -9, hub + 0.1, 'snow'), high: m.amount(-9, 9, hub + P.R * 1.1, 9, 'snow'), tread: m.tread.map(q => Math.min(...q.snow)) };
 }, [at, to, v] as const);
@@ -503,14 +507,14 @@ test('a player who drives through the first drift sees white tyres and snow in t
 });
 /** A truck that is white all over is driven five times over the same stretch, at 15 km/h, too slow to throw new snow: how much of the snow is gone after that. */
 const shaken = (page: Page, at: number) => page.evaluate(at => {
-  const g = window.redclay.game, t = g.truck, s = window.redclay.scene, m = s.rig.mud, paint = s.app.render, draw = s.still as (dt: number) => void, v = 4.2, thrown = s.thrown, all = () => m.amount(-9, 9, -9, 9, 'snow'); s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H');
+  window.sameChance(); const g = window.redclay.game, t = g.truck, s = window.redclay.scene, m = s.rig.mud, paint = s.app.render, draw = s.still as (dt: number) => void, v = 4.2, thrown = s.thrown, all = () => m.amount(-9, 9, -9, 9, 'snow'); s.app.render = () => { }; g.phase = 'drive'; t.place(at); t.setRange('4H');
   m.data.fill(0); for (let k = 0; k < 20; k++) for (let x = -3; x < 3; x += 0.15) for (let y = -1.5; y < 1.6; y += 0.15) m.splat(x, y, 0.2, 0.3, true); const was = all();
   for (let n = 0; n < 5; n++) { t.place(at); t.v = t.vs = v; for (const w of t.wheels) w.om = v / g.sp.R; for (let k = 0; k < 60 * 4; k++) { for (let q = 0; q < 2; q++) g.step({ gas: t.v < v ? 0.5 : 0, brake: t.v > v + 0.5 ? 0.3 : 0, hand: false }); draw.call(s, 1 / 60); } }
   s.app.render = paint; return { gone: 1 - all() / was, to: t.s, thrown: s.thrown - thrown };
 }, at);
 /** 200 lumps of snow fly at a clean truck that stands still, in front of its bodywork round the place `x`, `y`: how many are still in the air a tenth of a second later, and how much lies there. */
 const pelted = (page: Page, x: number, y: number) => page.evaluate(([x, y]) => {
-  const g = window.redclay.game, t = g.truck, s = window.redclay.scene, m = s.rig.mud, paint = s.app.render, draw = s.still as (dt: number) => void, cos = Math.cos(t.pitch), sin = Math.sin(t.pitch); s.app.render = () => { }; g.phase = 'drive'; t.place(60); m.data.fill(0); let hits = 0;
+  window.sameChance(); const g = window.redclay.game, t = g.truck, s = window.redclay.scene, m = s.rig.mud, paint = s.app.render, draw = s.still as (dt: number) => void, cos = Math.cos(t.pitch), sin = Math.sin(t.pitch); s.app.render = () => { }; g.phase = 'drive'; t.place(60); m.data.fill(0); let hits = 0;
   s.bits.forEach((b, i) => { b.on = i < 200; if (!b.on) return; const a = x - 0.2 + 0.2 * i / 200; if (m.hits(a, y) && m.hits(a + 0.15, y - 0.03)) hits++; Object.assign(b, { kind: 'lump', s: t.s + a * cos - y * sin, y: t.y + a * sin + y * cos, vs: 2, vy: 0, reach: 0.1, size: 0.03, grow: 0, life: 1.4, max: 1.4, a: 1, drag: 0, g: 9.8 }); });
   for (let k = 0; k < 6; k++) draw.call(s, 1 / 60); s.app.render = paint; return { hits, flying: s.bits.filter(b => b.on).length, lies: m.amount(x - 0.1, x + 0.1, y - 0.1, y + 0.1, 'snow') };
 }, [x, y] as const);
