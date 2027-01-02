@@ -4,11 +4,12 @@ import type { Game, Pedals } from '../../src/sim/game';
 import type { Dust } from '../../src/view/dust';
 import type { Lens } from '../../src/view/lens';
 import type { Mud } from '../../src/view/mud';
+import type { Terrain } from '../../src/view/terrain';
 import { player } from '../player';
 import { COVER, note, start, stop } from './lines';
 
 interface Clouds { children: { visible: boolean; alpha: number; x: number; width: number; height: number }[] }
-interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; sprite: { visible: boolean; width: number } }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; verge: { visible: boolean }; backdrop: { view: { visible: boolean } }; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: Lens }
+interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; sprite: { visible: boolean; width: number } }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; verge: { visible: boolean }; terrain: Terrain; backdrop: { view: { visible: boolean } }; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: Lens }
 declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
 
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
@@ -618,6 +619,17 @@ test('a player who spins for a while in soft sand leaves a hole that shows, and 
     await leave(page, 436, legs); const all = await ruts(page, 428, 448), deep = all.slice(0, 5), calm = (await ruts(page, 440, 456)).filter(o => o.print < 0.003).slice(0, 5), lines = await columns(page, `${what}-sand-${name}`, [...deep, ...calm].map(o => o.s), 0, 0.4, true);
     const seen = deep.map((o, i) => ({ ...o, dark: dark(lines[i], 145, o.print) })); console.log(what, name, seen, calm.map((_, i) => dark(lines[5 + i], 145, 0.2)));
     for (const o of seen) { expect(o.print).toBeGreaterThan(0.1); expect(o.dark, 'more than half of its depth is to be seen').toBeGreaterThan(0.5 * o.print); } if (name === 'hole') expect(calm.length).toBe(5); for (let i = 5; i < lines.length; i++) expect(dark(lines[i], 145, 0.2), 'of the road that no tyre touched only the line along its edge').toBeLessThan(0.08);
+  }
+  expect(errors).toEqual([]);
+});
+test('a player who backs up over hard ground sees where the truck has been, on packed snow, on dirt and where tyres have spun on rock; a restart clears it', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); const what = info.project.name;
+  for (const [course, at, legs] of [['snow', 50, [{ v: 4, to: 60 }, { v: -2, to: 54 }]], ['desert', 60, [{ v: 4, to: 70 }, { v: -2, to: 64 }]], ['canyon', 314, [{ v: 0, seconds: 1.5 }]]] as [string, number, Leg[]][]) {
+    if (course === 'snow') { await open(page, { course, truck: 0 }); await page.click('#go'); } else { await page.click('#pause'); await page.click('#phome'); await page.click(`[data-c=${course}]`); await page.waitForFunction(c => window.redclay.game.course === c && document.getElementById('go')!.textContent === 'Drive', course); await page.click('#go'); }
+    const t = await leave(page, at, legs), places = course === 'canyon' ? [0.6, 0.7, 0.8, 0.9, 1].map(d => t.wheels[1].s + d) : Array.from({ length: 20 }, (_, i) => t.wheels[0].s + 1.2 + i * 0.07);
+    const marked = await columns(page, `${what}-marks-${course}`, places, 0, 0.14); await page.evaluate(() => window.redclay.scene.terrain.reset()); /* the same road with every rut, but without marks */ const plain = await columns(page, `${what}-no-marks-${course}`, places, 0, 0.14);
+    const change = marked.map((l, i) => Math.max(...l.map((v, k) => Math.abs(v - plain[i][k])))), mean = change.reduce((a, v) => a + v, 0) / change.length; console.log(what, course, 'the mark differs from the road by', mean.toFixed(0), 'of 255'); expect(mean).toBeGreaterThan(20);
+    await leave(page, at, [{ v: 4, seconds: 0.02 }]); expect(await page.evaluate(s => window.redclay.scene.terrain.tracks.at(s), places[0]), 'a new drive, a clean road').toEqual({ pressed: 0, rubber: 0 });
   }
   expect(errors).toEqual([]);
 });

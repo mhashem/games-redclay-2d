@@ -6,6 +6,7 @@ import { clamp, smooth } from '../sim/course2d.js';
 import { SOILS } from '../sim/soil';
 import type { Lens } from './lens';
 import { hex, type Theme } from './themes';
+import { Tracks } from './tracks';
 
 const DEPTH = [0, 0.04, 0.10, 0.2, 0.4, 0.8, 1.6, 4, 60], R = DEPTH.length, COLS = 40, F = 12;
 /** Pixels of the drawing on one metre of ground. */
@@ -23,7 +24,7 @@ const TREAD = 0.10;
 // The near edge of a rut: where a tyre stands in it the edge is as high as the road was before, and hides what has sunk; away from it, it is low
 const VERT = `#version 300 es
 in vec4 aPlace; in vec4 aSoil; in vec4 aMade; uniform vec4 uLens; uniform vec4 uView; uniform vec4 uFeet; out vec4 vPlace; out vec4 vSoil; out vec4 vMade;
-float beside(vec2 foot) { return 1. - smoothstep(1., 1.7, abs(aPlace.x - foot.x) / max(foot.y, .001)); }
+float beside(vec2 foot) { return 1. - smoothstep(1., 2., abs(aPlace.x - foot.x) / max(foot.y, .001)); }
 void main() { vPlace = aPlace; vPlace.y += aMade.w * mix(${EDGE.toFixed(2)}, 1., max(beside(uFeet.xy), beside(uFeet.zw))); vSoil = aSoil; vMade = aMade; float x = (aPlace.x - uLens.x) * uLens.z + uView.x, y = uView.y - (vPlace.y - uLens.y) * uLens.z; gl_Position = vec4(x / uView.z * 2. - 1., 1. - y / uView.w * 2., 0., 1.); }`;
 
 // Nothing is lit here: every colour comes from the drawing, and every edge is a clear one.
@@ -76,9 +77,11 @@ const TOPS = new Uint16Array(Array.from({ length: COLS }, (_, c) => [c * R, c * 
 const rgb = (c: string, a = 0): number[] => { const v = hex(c); return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255, a]; };
 
 export class Terrain {
+  /** What tyres leave where the ground is too hard for a rut. */ readonly tracks: Tracks;
   readonly view = new Container(); /** The inside of the ruts. It belongs behind the truck. */ readonly ruts = new Container(); private readonly slices = new Map<string, Slice>(); private readonly shader: Shader; private readonly hollow: Shader; private readonly lens: UniformGroup; private readonly way: Float64Array;
 
   constructor(readonly ground: Ground, art: Record<string, Texture>, look: Theme) {
+    this.tracks = new Tracks(ground.course.LEN);
     const { colours: K, earth, road } = look.drawn, light = rgb(K.light), vec = (v: number[]) => ({ value: new Float32Array(v), type: 'vec4<f32>' as const, size: v.length / 4 }), one = (v: number[]) => ({ value: new Float32Array(v), type: 'vec4<f32>' as const });
     // The light edge of the plain road travels in the fourth numbers of the other colours
     this.lens = new UniformGroup({ uLens: one([0, 0, 0, 0]), uView: one([0, 0, 0, 0]), uCar: one([0, 0, 0, 0]), uFeet: one([0, 0, 0, 0]), uInk: one(rgb(K.ink)), uTop: one(rgb(earth[0])), uDeep: one(rgb(earth[1])), uSoft: one(rgb(K.soft[2], light[0])), uMud: vec([...rgb(K.mud[0], light[1]), ...rgb(K.mud[3], light[2])]), uRock: vec(K.rock.flatMap(c => rgb(c))), uRow: vec(ROWS.flatMap((n, i) => [road.rows[n][0] / road.size[1], road.rows[n][1] / road.size[1], THICK[i], 0])) });
@@ -119,6 +122,6 @@ export class Terrain {
     for (const [id, o] of this.slices) if (!seen.has(id)) { if (this.slices.size > 48) this.drop(id, o); else { o.version = -1; o.mesh.visible = o.rut.visible = false; } }
   }
   private drop(id: string, o: Slice): void { for (const m of [o.mesh, o.rut]) { const g = m.geometry; m.destroy(); g.indexBuffer.destroy(); g.destroy(); } o.buffer.destroy(); this.slices.delete(id); }
-  /** After a restart every rut is gone, so everything is drawn afresh. */
-  reset(): void { for (const [id, o] of [...this.slices]) this.drop(id, o); }
+  /** After a restart every rut and every mark is gone, so everything is drawn afresh. */
+  reset(): void { this.tracks.clear(); for (const [id, o] of [...this.slices]) this.drop(id, o); }
 }

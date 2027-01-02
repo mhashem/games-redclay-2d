@@ -1,5 +1,6 @@
 // What lies under a tyre, and what comes of it. One place decides, and the rest of the view asks here. It only reads the simulation.
 import type { Ground } from '../sim/ground';
+import { clamp } from '../sim/course2d.js';
 import { SOILS } from '../sim/soil';
 
 /** What this table knows so far. Sand, rock, mud and water still count as dirt. */
@@ -39,12 +40,18 @@ export const HOLDS = 11.1;
 export interface Cling { fast: number; most: number; upTo: number }
 /** Guesses tuned by eye, but for `HOLDS`. In a drift there is always more of it. */
 const DEEP: Cling = { fast: 1.5, most: 1, upTo: Infinity }, FILM: Cling = { fast: 0.3, most: 0.45, upTo: HOLDS };
-/** What comes of each surface: how much it gives against the plain ground of its land, the cloud it gives, what flies off it, and what clings to a tyre. */
-const TABLE: Record<Surface, { much: number; cloud: Cloud; throws?: Throw; clings?: Cling }> = {
-  dirt: { much: 1, cloud: DUST },
-  'packed snow': { much: 1, cloud: POWDER, throws: CRUMBS, clings: FILM },
+/** The mark a tyre leaves where it sinks in too little for a rut: how clear it is, 0 to 1, where the tyre only rolls and where it spins. Guesses tuned by eye. */
+export interface Track { roll: number; spin: number }
+/** From which wheelspin a mark gets clearer, and how much more makes it as clear as it gets, m/s. A tyre that only rolls slips up to 0.5. Guesses too. */
+const SCUFF = { from: 0.7, full: 3 };
+/** Wetter than this the ground runs together again behind the tyre, 0 to 1. */
+const RUNS = 0.35;
+/** What comes of each surface: how much it gives against the plain ground of its land, the cloud it gives, what flies off it, what clings to a tyre, and the mark that stays. */
+const TABLE: Record<Surface, { much: number; cloud: Cloud; throws?: Throw; clings?: Cling; track?: Track }> = {
+  dirt: { much: 1, cloud: DUST, track: { roll: 0.45, spin: 1 } },
+  'packed snow': { much: 1, cloud: POWDER, throws: CRUMBS, clings: FILM, track: { roll: 0.7, spin: 1 } },
   'fresh snow': { much: 2.7, cloud: POWDER, throws: LUMPS, clings: DEEP },
-  ice: { much: 0, cloud: POWDER, throws: CHIPS },
+  ice: { much: 0, cloud: POWDER, throws: CHIPS, track: { roll: 0, spin: 0.6 } },
   wood: { much: 0, cloud: DUST }
 };
 
@@ -64,3 +71,10 @@ const mostOf = (mix: Mix): Surface => (Object.entries(mix) as [Surface, number][
 /** What flies off a mix, and what of it clings to a tyre: the surface with the most of it decides. */
 export const throwsOn = (mix: Mix): Throw | undefined => TABLE[mostOf(mix)].throws;
 export const clingsOn = (mix: Mix): Cling | undefined => TABLE[mostOf(mix)].clings;
+/** The mark a wheel leaves on a mix: every surface adds its part. Bare rock takes none but the rubber of a tyre that spins. */
+export function trackOn(mix: Mix, o: { slip: number; rock: number; wet: number; water: boolean }): { pressed: number; rubber: number } {
+  if (o.water || o.wet > RUNS) return { pressed: 0, rubber: 0 };
+  const scuff = clamp((Math.abs(o.slip) - SCUFF.from) / SCUFF.full, 0, 1); let pressed = 0;
+  for (const [name, share] of Object.entries(mix) as [Surface, number][]) { const k = TABLE[name].track; if (k) pressed += share * (k.roll + (k.spin - k.roll) * scuff); }
+  return { pressed: pressed * (1 - o.rock), rubber: scuff * o.rock };
+}
