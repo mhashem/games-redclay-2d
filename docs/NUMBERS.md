@@ -12,6 +12,7 @@ Truck numbers live in `src/data/trucks.json` and `src/data/own-trucks.json`; `do
 **What counts as a rollover** (`ROLLED`, `ON_ITS_BACK` in `core/src/truck.rs`; `STOOD`, `RECOVERED` in `src/sim/game.ts`): 0.3 s on the roof, within 60 degrees of flat on its back; the truck stood well after 0.1 s on all wheels, and the accident is over after 1 s the right way up. All four are our own estimates. The 0.1 s was set by trying: with 0.5 s a truck at full gas went back by up to 1.4 km.
 **Flat ground of the game** (`ALONG` in `src/sim/ground.ts`, steepness limits, stone heights): our own estimates, tuned until `tests/player.ts` finished every course in all four trucks without the winch and rushing still cost axle health.
 **Water** (drag in full from 30 cm deep, `WADE` in `core/src/truck.rs`): our own estimate, set so that the fords take as long as with the 15 cm we used before, where all the drag started. The specification names no depth.
+**Splash** (`src/view/splash.ts`, and the size of the drops in `src/view/scene.ts`): our own estimates, for the picture only. The 3 m/s at which it starts is the same as in `core/src/truck.rs`; the 1.1 s in the air keep below the 1.2 s that were asked for.
 **Mud and snow on the truck** (how much sticks, dries, falls and washes off): our own estimates, for the picture only.
 
 ## Soft ground (numbers in `src/sim/soil.ts`, formulas in `core/src/soil.rs`)

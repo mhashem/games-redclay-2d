@@ -35,7 +35,7 @@ export function outline(p: Sheet, share = 1): [x: number, y: number][] {
   const t = p.age, whole = 1 - Math.min(1, t / DOWN), tips = p.tips.map((o): [number, number] => [o.vs * t, height(o, t)]), middle = (tips[0][0] + tips[tips.length - 1][0]) / 2;
   const inside = (x: number, y: number): [number, number] => [middle + (x - middle) * lerp(FOOT, 1, share), y * share], foot = (x: number, out: number): [number, number] => [middle + (x - middle) * FOOT + out, 0], edge: [number, number][] = [foot(tips[0][0], -0.08)];
   tips.forEach((tip, i) => {
-    if (i) { const from = tips[i - 1], low = Math.min(from[1], tip[1]) * lerp(0, 0.7, whole), x = (from[0] + tip[0]) / 2; for (let k = 1; k < PIECES; k++) { const q = k / PIECES, a = (1 - q) ** 2, b = 2 * q * (1 - q), c = q * q; edge.push(inside(a * from[0] + b * x + c * tip[0], a * from[1] + b * low + c * tip[1])); } }
+    if (i) { const from = tips[i - 1], low = Math.min(from[1], tip[1]) * 0.7 * whole, x = (from[0] + tip[0]) / 2; for (let k = 1; k < PIECES; k++) { const q = k / PIECES, a = (1 - q) ** 2, b = 2 * q * (1 - q), c = q * q; edge.push(inside(a * from[0] + b * x + c * tip[0], a * from[1] + b * low + c * tip[1])); } }
     edge.push(inside(...tip));
   });
   edge.push(foot(tips[tips.length - 1][0], 0.08)); return edge;
