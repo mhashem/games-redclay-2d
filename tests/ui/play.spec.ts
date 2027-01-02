@@ -4,11 +4,12 @@ import type { Game, Pedals } from '../../src/sim/game';
 import type { Dust } from '../../src/view/dust';
 import type { Lens } from '../../src/view/lens';
 import type { Mud } from '../../src/view/mud';
+import type { Splash } from '../../src/view/splash';
 import { player } from '../player';
 import { COVER, note, start, stop } from './lines';
 
 interface Clouds { children: { visible: boolean; alpha: number; x: number; width: number; height: number }[] }
-interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; sprite: { visible: boolean; width: number } }[]; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: Lens }
+interface Scene { draw: unknown; still?: unknown; thrown: number; bits: { on: boolean; kind: string; s: number; y: number; vy: number; life: number; max: number; sprite: { visible: boolean; width: number; alpha: number } }[]; splash: Splash; view: string; app: { render: () => void }; dust: Dust; behind: Clouds; air: Clouds; rig: { mud: Mud; body: { rotation: number }; wheels: { children: unknown[] }; box: number[] }; lens: Lens }
 declare global { interface Window { redclay: { game: Game; screen: string; scene: Scene; cost: { sim: number; draw: number; frames: number } } } }
 
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
@@ -316,6 +317,29 @@ test('a player who jumps the stream sees no drop fly until a tyre touches the wa
   const over = await fly('over'); await page.screenshot({ path: `${OUT}/${info.project.name}-stream-over.png` }); const into = await fly('wet'); await page.screenshot({ path: `${OUT}/${info.project.name}-stream-into.png` }); console.log(info.project.name, 'over the stream', over, 'into it', into);
   expect(over).toMatchObject({ air: 0, thrown: 0, wet: false }); expect(over.frames).toBeGreaterThan(10); expect(into).toMatchObject({ air: 0, wet: true, aground: false }); expect(into.thrown).toBeGreaterThan(20);
   await page.evaluate(() => { const s = window.redclay.scene, paint = s.still as (dt: number) => void, g = window.redclay.game; for (let i = 0; i < 12; i++) { for (let k = 0; k < 1; k++) (g as unknown as { real: Game['step'] }).real({ gas: 0, brake: 0, hand: false }); paint.call(s, 1 / 120); } }); await page.screenshot({ path: `${OUT}/${info.project.name}-stream-after.png` }); expect(errors).toEqual([]);
+});
+/** Drives through the first water of the course with the camera on, held at `v` m/s or with the gas on the floor, and watches what goes up. Everything in metres and seconds. */
+const wade = (page: Page, before: number, v: number, seconds: number, gas: number, over = 0) => page.evaluate(([before, v, seconds, gas, over]) => {
+  const g = window.redclay.game, t = g.truck, s = window.redclay.scene, f = g.ground.course.fords[0], paint = s.app.render, draw = s.still as (dt: number) => void, step = ((g as unknown as { real?: Game['step'] }).real ??= g.step.bind(g)), dt = 1 / 60; g.step = () => { }; s.app.render = () => { }; g.phase = 'drive'; t.place(f.s - before); t.setRange(v < 3 ? '4L' : '4H'); t.y += over; for (const w of t.wheels) { w.y += over; w.om = v / g.sp.R; } t.v = t.vs = v;
+  const from = s.thrown, out = { thrown: 0, drops: 0, sheets: 0, ripples: 0, fast: 0, wet: 0, vanished: 0, longest: 0, at: 0 }, was = new Map<object, { y: number; vy: number }>();
+  for (let k = 0; k < 60 * seconds; k++) {
+    for (let q = 0; q < 2; q++) step({ gas: gas || (t.v < v ? 0.4 : 0), brake: !gas && t.v > v + 0.1 ? 0.3 : 0, hand: false }); draw.call(s, dt); out.fast = Math.max(out.fast, t.v); out.wet += Number(t.wheels[1].water); let drops = 0;
+    for (const b of s.bits) { const old = was.get(b), floor = Math.max(g.ground.height(b.s), g.ground.water(b.s)); was.delete(b); if (b.on && b.kind !== 'mud') { drops++; was.set(b, { y: b.y, vy: b.vy }); out.longest = Math.max(out.longest, b.max - b.life); } else if (old && !b.on && old.y > floor + 0.12 + 1.5 * Math.abs(old.vy) * dt) out.vanished++; }
+    out.drops = Math.max(out.drops, drops); out.sheets = Math.max(out.sheets, s.splash.sheets.filter(p => p.on).length); out.ripples = Math.max(out.ripples, s.splash.rings.filter(r => r.on).length);
+  }
+  s.app.render = paint; draw.call(s, 0); out.thrown = s.thrown - from; out.at = t.s; return out;
+}, [before, v, seconds, gas, over] as const);
+test('a player who crosses the ford at the walking pace its board asks for sees ripples and no splash', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 0 }); await page.click('#go');
+  const walk = await wade(page, 16, 2.3, 7, 0); console.log(info.project.name, 'walking through the ford', walk); expect(walk.fast).toBeGreaterThan(2); expect(walk.fast).toBeLessThan(2.9); expect(walk.wet).toBeGreaterThan(100); expect(walk).toMatchObject({ thrown: 0, drops: 0, sheets: 0 }); expect(walk.ripples).toBeGreaterThan(1);
+  await page.screenshot({ path: `${OUT}/${info.project.name}-ford-walk.png` }); expect(errors).toEqual([]);
+});
+
+test('a player who races into the stream sees a white sheet and drops go up, and everything is down again within 1.2 s', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'race', truck: 0 }); await page.click('#go');
+  const flat = await wade(page, 8, 18, 3, 1), steep = await wade(page, 8, 18, 3, 1, 1.5), fast = await wade(page, 14, 40, 3, 1, 0.5); console.log(info.project.name, 'into the stream at 65 km/h', flat, 'from a jump', steep, 'and at 144', fast);
+  for (const o of [flat, steep, fast]) { expect(o.drops).toBeGreaterThan(50); expect(o.sheets).toBeGreaterThan(1); expect(o.longest).toBeLessThanOrEqual(1.2); expect(o.vanished, 'drops that are gone before they have fallen').toBe(0); }
+  expect(errors).toEqual([]);
 });
 test('a player hears the water in the ford also in a truck whose hull stays above it', async ({ page }, info) => {
   test.skip(!['phone', 'laptop'].includes(info.project.name)); await page.addInitScript(() => { const real = AudioContext.prototype.createBiquadFilter; AudioContext.prototype.createBiquadFilter = function () { const f = real.call(this); ((window as unknown as { filters: BiquadFilterNode[] }).filters ??= []).push(f); return f; }; });
