@@ -210,5 +210,5 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 
 ## The pedals say when they swap (2 January)
 - **In reverse the left pedal reads *Reverse* and the right one *Brake*,** because that is what the physics makes of them. Both plates turn yellow for 0.8 s, our own estimate, whenever the names change. A new game starts with the forward names and without the colour.
-- ***Reverse. Gas brakes now.* comes once a game,** when the truck rolls backwards faster than 0.6 m/s. Below that gas still drives off forwards, so the sentence would be wrong.
-- **The 0.4 s before reverse count from 0.5 m/s,** not from the standstill: with the brake held hard it comes about 0.35 s after the truck stands. Waiting for 0.6 m/s also keeps the message away from most players who let go in that gap.
+- ***Reverse. Gas brakes now.* comes once a game,** and the physics says when (`backing`): the brake is still held, for 0.4 s since reverse came in and the truck stood, and the truck rolls backwards at 0.6 m/s or more. Slower than that gas drives off forwards at once, so the sentence would be wrong.
+- **Nobody who lets go within 0.4 s of the standstill sees it,** in any vehicle. The speed alone did not hold that: the 0.4 s before reverse count from 0.5 m/s, so a gentle stop has used them up before the truck stands, and Big Rumble drove backwards at 0.6 m/s after 0.3 s. Whoever holds on after a stop reads it after 0.4 to 1.6 s, depending on the vehicle and on how hard the brake is held.

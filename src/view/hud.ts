@@ -68,7 +68,7 @@ export class Hud {
     this.put('verdict', verdict === 'Go' ? '' : verdict); $('verdict').style.color = verdict === 'Go' ? GREEN : verdict === 'Easy' ? SUN : '#ff7a52';
     for (const [id, k] of [['hf', 0], ['hr', 1]] as [string, number][]) { this.put(id, percent(t.health[k])); $(id).style.color = t.health[k] < 0.4 ? '#ff7a52' : t.health[k] < 0.75 ? SUN : CREAM; }
     const back = t.dir < 0; if (this.of !== G) { this.of = G; this.back = back; this.lit = 0; this.told = false; } else if (this.back !== back) { this.back = back; this.lit = LIT; }
-    if (back && t.v < -0.6 && !this.told) { this.told = true; this.toast('Reverse. Gas brakes now.'); } // slower than that, gas still drives off forwards: see `dir` in truck.rs
+    if (t.backing && !this.told) { this.told = true; this.toast('Reverse. Gas brakes now.'); }
     $('touch').classList.toggle('lit', this.lit > 0); this.put('left', back ? 'Reverse' : 'Brake'); this.put('right', back ? 'Brake' : 'Gas'); // backwards the physics swaps the two
     this.put('gear', back ? 'R' : P.belt ? t.low ? 'L' : 'H' : String(t.gear)); this.put('gmode', P.belt ? 'belt' : G.manual ? 'hand' : 'auto');
     this.put('unit', t.oil > 112 ? `${P.belt ? 'belt' : P.clutch ? 'clutch' : 'oil'} ${Math.round(t.oil)}°` : 'km/h'); $('unit').className = t.oil > 128 ? 'hot' : t.oil > 112 ? 'warm' : '';

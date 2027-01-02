@@ -209,11 +209,11 @@ test('a player who backs up for the first time is told once that gas brakes now,
   await page.keyboard.press('KeyP'); await page.click('#pagain'); await back(); expect(await heardReverse(page)).toBe(2); expect(errors).toEqual([]);
 });
 
-test('a player who brakes to a stop and lets go within 0.4 s is not told about reverse; one who holds on is', async ({ page }, info) => {
-  test.skip(!['phone', 'laptop'].includes(info.project.name), 'nothing in here depends on the screen'); await open(page, { course: 'canyon', truck: 0 }); await page.click('#go'); await heardReverse(page);
+for (const [name, truck, long] of [['Ridge 2.4T', 0, 120], ['Big Rumble, which backs up faster than any other,', 10, 180]] as const) test(`a player who brakes to a stop in the ${name} and lets go within 0.4 s is not told about reverse; one who holds on is`, async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name), 'nothing in here depends on the screen'); await open(page, { course: 'canyon', truck }); await page.click('#go'); await heardReverse(page); expect(name).toContain(await page.evaluate(() => window.redclay.game.sp.name));
   /** Gas up to 18 km/h, then this much brake until the truck stands and for so many steps of 1/120 s after that, then two seconds without a pedal. */
   const stop = async (brake: number, hold: number) => { await page.evaluate(([brake, hold]) => { const g = window.redclay.game, own = Object.getPrototypeOf(g).step as Game['step'], w = window as unknown as { over: boolean }; let fast = false, still = false, left = hold, after = 240; w.over = false; g.truck.place(1); g.step = () => { fast ||= g.truck.v > 5; still ||= fast && g.truck.v < 0.02; own.call(g, { gas: fast ? 0 : 0.6, brake: fast && (!still || left-- > 0) ? brake : 0, hand: false }); if (left < 0 && after-- < 0) w.over = true; }; }, [brake, hold] as const); await page.waitForFunction(() => (window as unknown as { over: boolean }).over); return heardReverse(page); };
-  for (const brake of [1, 0.3]) expect(await stop(brake, 46), `0.38 s at ${brake} brake`).toBe(0); expect(await stop(1, 120)).toBe(1);
+  for (const brake of [1, 0.3]) expect(await stop(brake, 46), `0.38 s at ${brake} brake`).toBe(0); expect(await stop(1, long)).toBe(1);
 });
 
 test('a player pulls the levers: the range lever to 4L, the gear lever up', async ({ page }, info) => {
