@@ -43,6 +43,11 @@ const PSI: f64 = 6895.0;
 /// A tyre or the hull this deep in the water is held back in full, m. Our own estimate: half of it is the 15 cm where the drag used to start, which was our choice too.
 const WADE: f64 = 0.3;
 
+/// Rolling back faster than this, m/s, gas brakes first. Slower than that it drives off forwards at once.
+const ROLLS_BACK: f64 = 0.6;
+/// A brake that stopped the truck is held this long before it turns into reverse, and again before that counts as meant, s.
+const MEANT: f64 = 0.4;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Input {
     /// Right pedal and left pedal, 0 to 1. The brake selects reverse at a standstill and is then the gas.
@@ -100,6 +105,8 @@ pub struct Truck {
     hold: f64,
     /// How long the roof has carried it since the wheels last did, s.
     roof: f64,
+    /// How long this press of the brake has been held in reverse since the truck stood, s.
+    reversing: f64,
     pub drive: [f64; 4],
     g5: Vec<f64>,
     pad_gas: f64,
@@ -121,7 +128,20 @@ fn half_turn(a: f64) -> f64 {
 impl Truck {
     pub fn new(sp: Spec, g: &mut impl Surface, s: f64, range: f64, psi: f64) -> Self {
         let g5 = vec![0.0; sp.touch[0].len()];
-        let mut t = Truck { st: State::default(), sp, shelf: [0.0; 2], dip: [0.0; 4], hold: 0.0, roof: 0.0, drive: [0.0; 4], g5, pad_gas: 0.0, pad_brake: 0.0, hand: false };
+        let mut t = Truck {
+            st: State::default(),
+            sp,
+            shelf: [0.0; 2],
+            dip: [0.0; 4],
+            hold: 0.0,
+            roof: 0.0,
+            reversing: 0.0,
+            drive: [0.0; 4],
+            g5,
+            pad_gas: 0.0,
+            pad_brake: 0.0,
+            hand: false,
+        };
         let f = &mut t.st.f;
         (f.range, f.next_range, f.psi, f.tc, f.down) = (range, -1.0, psi, 1.0, 4.0);
         t.st.health = [1.0; 2];
@@ -146,8 +166,8 @@ impl Truck {
         (f.vs, f.vy, f.pitch, f.roll, f.wp, f.wr, f.slide, f.v) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         (f.gas, f.stop, f.ped, f.eng, f.rpm, f.gear, f.dir) = (0.0, 0.0, 0.0, p.idle * PI / 30.0, p.idle, 1.0, 1.0);
         (f.shift, f.since_shift, f.boost, f.oil, f.changing, f.next_range) = (0.0, 9.0, 0.0, 85.0, 0.0, -1.0);
-        (f.cc, f.ca, f.cv, f.scrape, f.belly, f.air, f.hurt, f.slip) = (0.0, 0.0, f64::NAN, 0.0, 0.0, 0.0, 0.0, 0.0);
-        (f.wind, f.road, f.road_was, f.wading, self.hold, self.roof) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        (f.cc, f.ca, f.cv, f.scrape, f.belly, f.air, f.hurt, f.slip, f.backing) = (0.0, 0.0, f64::NAN, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        (f.wind, f.road, f.road_was, f.wading, self.hold, self.roof, self.reversing) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         f.belt = if p.belt > 0.0 { self.sp.gears[0] } else { 0.0 };
         let y = f.y;
         self.st.axles = [Axle::default(); 2];
@@ -208,15 +228,16 @@ impl Truck {
         if inp.brake <= 0.0 {
             f.stopping = 0.0;
         } else if speed >= 0.5 && f.dir > 0.0 {
-            f.stopping = 0.4;
+            f.stopping = MEANT;
         } else if f.pitch.abs() < 0.12 {
             f.stopping = (f.stopping - dt).max(0.0);
         }
         if inp.brake > 0.0 && inp.gas < 0.1 && speed < 0.5 && !yes(f.stopping) {
             f.dir = -1.0;
-        } else if gas > 0.0 && f.v > -0.6 || inp.brake < 0.1 && f.v > 0.5 {
+        } else if gas > 0.0 && f.v > -ROLLS_BACK || inp.brake < 0.1 && f.v > 0.5 {
             f.dir = 1.0;
         }
+        self.reversing = if inp.brake > 0.0 && f.dir < 0.0 && f.v <= 0.0 { self.reversing + dt } else { 0.0 };
 
         // The line across the road: at most 0.5 m/s, and never more than half the rolling speed
         let most = (0.5 * speed).min(0.5) * dt;
@@ -232,6 +253,7 @@ impl Truck {
 
         self.wade(g);
         let st = &mut self.st;
+        st.f.backing = flag(self.reversing >= MEANT && st.f.v <= -ROLLS_BACK);
         if st.f.down == 0.0 {
             st.f.air += dt;
         } else {

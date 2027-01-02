@@ -63,6 +63,8 @@ numbers!(
         /// Whether axles wear and break.
         wear,
         stopping,
+        /// The driver backs up and means it: the brake is still held well after the truck stood, and gas brakes now.
+        backing,
         cc,
         cv,
         ca,
