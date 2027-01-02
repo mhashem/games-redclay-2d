@@ -1,8 +1,8 @@
 // The rules: what counts, what it costs, who helps when you are stuck. No page and no drawing in here.
-import { clamp } from './course2d.js';
+import { clamp, type Obstacle } from './course2d.js';
 import { Ground, type CourseName } from './ground';
 import { Loose } from './loose';
-import { fit, type Range, type TruckSpec } from './trucks';
+import { fit, stop, type Range, type Stop, type TruckSpec } from './trucks';
 import { CRAWL, STEP, Truck, type TruckEvent } from './truck';
 
 export type { CourseName };
@@ -73,11 +73,13 @@ export class Game {
 
   /** The best range this vehicle has for a place that asks for `need`. */
   fit(need: Range): Range { return fit(this.sp.modes, need); }
+  /** What an obstacle asks of this vehicle, in the words of its own lever. The board beside the road and the sign at the top both say this. */
+  asks(o: Obstacle): Stop | 'Slow' { const need = o.need as Range, best = this.fit(need); return need === '4L' && best !== need ? 'Slow' : stop(this.sp.modes, best); }
   /** The obstacle ahead or under the truck, what the sign tells this vehicle, and whether the selected range is enough for it. */
-  get sign(): { kind: string; name: string; hint: string; need: Range | 'Slow' | 'Go'; enough: boolean; distance: number } | null {
+  get sign(): { kind: string; name: string; hint: string; need: Stop | 'Slow'; enough: boolean; distance: number } | null {
     const o = this.trail ? this.ground.course.obs[this.passed] : undefined; if (!o) return null;
     const t = this.truck, need = o.need as Range, best = this.fit(need), asked = t.nextRange ?? t.range, [name, hint] = NAMES[o.kind];
-    return { kind: o.kind, name, hint: best === need ? hint : WITHOUT[o.kind] ?? hint, need: best === need ? need : need === '4L' ? 'Slow' : 'Go', enough: RANK[asked] >= RANK[best], distance: Math.max(0, o.s - o.half - (t.s + this.sp.half[1])) };
+    return { kind: o.kind, name, hint: best === need ? hint : WITHOUT[o.kind] ?? hint, need: this.asks(o), enough: RANK[asked] >= RANK[best], distance: Math.max(0, o.s - o.half - (t.s + this.sp.half[1])) };
   }
 
   // ---------- Switches ----------

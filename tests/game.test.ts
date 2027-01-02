@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { better, CHECKPOINTS, Game, type GameEvent, type Pedals } from '../src/sim/game';
-import { spec, STEP } from './kit';
+import { better, CHECKPOINTS, Game, type CourseName, type GameEvent, type Pedals } from '../src/sim/game';
+import { spec, STEP, TRUCKS } from './kit';
 
 const rest: Pedals = { gas: 0, brake: 0, hand: false };
 const run = (g: Game, p: Partial<Pedals>, seconds: number): GameEvent[] => { for (let i = 0; i < seconds / STEP; i++) g.step({ ...rest, ...p }); return g.events.splice(0); };
@@ -21,6 +21,16 @@ describe('the trail', () => {
   test('the sign names the next obstacle and turns red when the range is not enough', () => {
     const g = new Game('trail', spec('ridge')); expect(g.sign).toMatchObject({ kind: 'climb', need: '4H', enough: true });
     g.setRange('2H'); run(g, {}, 0.3); expect(g.sign!.enough).toBe(false); g.setRange('4L'); expect(g.sign!.enough).toBe(true);
+  });
+  test('a player is told to use what the lever of his vehicle has, or to go slowly where it has no low range', () => {
+    const told = (id: string, course: CourseName, kind: string) => { const g = new Game(course, spec(id)); g.passed = g.ground.course.obs.findIndex(o => o.kind === kind); return g.sign!.need; };
+    expect(told('ridge', 'snow', 'ice')).toBe('4H'); expect(told('ridge', 'desert', 'twist')).toBe('4L'); expect(told('sandhopper', 'desert', 'twist')).toBe('Slow'); expect(told('gravelfox', 'canyon', 'slab')).toBe('Slow'); expect(told('dustchaser', 'snow', 'ice')).toBe('RWD'); expect(told('bigrumble', 'snow', 'drift')).toBe('4x4');
+  });
+  test('no player is sent to a range that his vehicle has not got, and none is told to hurry over ice, drifts or logs', () => {
+    for (const v of TRUCKS) for (const course of ['trail', 'desert', 'snow', 'canyon'] as const) { const g = new Game(course, v), lever: string[] = v.modes.length > 1 ? v.modes : v.modes[0] === '2H' ? ['RWD'] : ['4x4']; g.ground.course.obs.forEach((o, i) => {
+      g.passed = i; const { need, name, hint } = g.sign!, where = `${v.id}, ${course}, ${o.kind}: ${need} | ${name} | ${hint}`; expect(need === 'Slow' ? !v.modes.includes('4L') && o.need === '4L' : lever.includes(need), where).toBe(true);
+      if (['ice', 'drift', 'logs', 'corduroy'].includes(o.kind)) expect(where.split(': ')[1]).not.toMatch(/\b(go|fast|faster|full|speed|hurry|momentum|run-up|harder)\b/i);
+    }); }
   });
   test('a player stuck for 2.2 seconds is offered the winch; it repairs both axles, goes back 9 m before the obstacle and counts as a tow', () => {
     const g = new Game('trail', spec('ridge')), o = g.ground.course.obs[1]; g.passed = 1; g.truck.place(o.s); g.truck.health = [0.3, 0.6]; g.setRange('2H'); run(g, {}, 0.5);
