@@ -28,18 +28,18 @@ function pull(number) {
   // After every merge GitHub works out anew what still fits, and says "null" until it knows
   let p = api(`pulls/${number}`); for (let i = 0; i < 6 && p.mergeable === null; i++) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000); p = api(`pulls/${number}`); }
   const sha = p.head.sha, runs = list(`commits/${sha}/check-runs`, x => x.check_runs);
-  return { number, sha, issue: Number(p.head.ref.match(/^factory\/(\d+)$/)?.[1]), title: p.title, comments: comments(number), files: list(`pulls/${number}/files`).flatMap(f => [f.filename, f.previous_filename].filter(Boolean)),
+  return { number, sha, issue: Number(p.head.ref.match(/^issue\/(\d+)$/)?.[1]), title: p.title, comments: comments(number), files: list(`pulls/${number}/files`).flatMap(f => [f.filename, f.previous_filename].filter(Boolean)),
     ci: ci(runs, cfg.ci), running: runs.some(r => r.status !== 'completed'), behind: api(`compare/${cfg.branch}...${sha}`).behind_by > 0, unsure: p.mergeable === null, conflict: p.mergeable === false, at: Math.max(Date.parse(p.created_at), Date.parse(api(`commits/${sha}`).commit.committer.date)) };
 }
 // What the factory has merged, newest first
-const built = prs => prs.filter(p => p.merged_at && /^factory\/\d+$/.test(p.head.ref)).sort((x, y) => Date.parse(y.merged_at) - Date.parse(x.merged_at));
+const built = prs => prs.filter(p => p.merged_at && /^issue\/\d+$/.test(p.head.ref)).sort((x, y) => Date.parse(y.merged_at) - Date.parse(x.merged_at));
 function look() {
   const raw = list('issues?state=open').filter(i => !i.pull_request), ready = i => i.labels.some(l => l.name === 'ready');
-  const prs = list(`pulls?state=open&base=${cfg.branch}`).filter(p => /^factory\/\d+$/.test(p.head.ref) && p.head.repo?.full_name === repo).map(p => pull(p.number));
+  const prs = list(`pulls?state=open&base=${cfg.branch}`).filter(p => /^issue\/\d+$/.test(p.head.ref) && p.head.repo?.full_name === repo).map(p => pull(p.number));
   // A merge counts because GitHub shows it, also when the owner did it by hand or the run died before it wrote that down
-  const past = list(`pulls?state=all&base=${cfg.branch}`).filter(p => p.head.repo?.full_name === repo), done = new Set(built(past).map(p => Number(p.head.ref.slice(8))));
+  const past = list(`pulls?state=all&base=${cfg.branch}`).filter(p => p.head.repo?.full_name === repo), done = new Set(built(past).map(p => Number(p.head.ref.slice(6))));
   // Closing a pull request, merged or not, ends one chapter of the issue: earlier runs no longer count against it
-  const closed = n => Math.max(0, ...past.filter(p => p.closed_at && p.head.ref === `factory/${n}`).map(p => Date.parse(p.closed_at)));
+  const closed = n => Math.max(0, ...past.filter(p => p.closed_at && p.head.ref === `issue/${n}`).map(p => Date.parse(p.closed_at)));
   const issues = raw.map(i => ({ number: i.number, merged: done.has(i.number), since: closed(i.number), title: i.title, labels: i.labels.map(l => l.name), trusted: trusted(i.user), blocked: ready(i) && (i.issue_dependencies_summary ? i.issue_dependencies_summary.blocked_by > 0 : api(`issues/${i.number}/dependencies/blocked_by`).some(b => b.state === 'open')), comments: i.comments ? comments(i.number) : [] }));
   return { issues, prs, now: Date.now(), merges: unseen(built(past).slice(0, cfg.retroAfter).map(p => ({ comments: comments(p.number) }))), retroOpen: past.some(p => p.state === 'open' && p.head.ref.startsWith('factory-retro')) };
 }
@@ -70,9 +70,9 @@ else if (what === 'verdict') {
   say(n, `The judges say: **${c}**, for \`${b.slice(0, 7)}\`.\n<!-- factory ${c} ${b} -->`);
 } else if (what === 'stuck') {
   api(`issues/${n}/labels`, { labels: ['stuck'] }); say(n, 'The factory gives this to the owner.\n<!-- factory stuck -->');
-  for (const p of list(`pulls?state=open&base=${cfg.branch}&head=${owner}:factory/${n}`)) say(p.number, 'The factory gives this to the owner. Once the label `stuck` is gone, it gets its repairs anew.\n<!-- factory stuck -->');
+  for (const p of list(`pulls?state=open&base=${cfg.branch}&head=${owner}:issue/${n}`)) say(p.number, 'The factory gives this to the owner. Once the label `stuck` is gone, it gets its repairs anew.\n<!-- factory stuck -->');
 } else if (what === 'merge') {
-  const r = api(`pulls/${n}`); if (r.base.ref !== cfg.branch || !/^factory\/\d+$/.test(r.head.ref) || r.head.repo?.full_name !== repo) bad(`Only a factory/N branch of this repository, and only into ${cfg.branch}.`);
+  const r = api(`pulls/${n}`); if (r.base.ref !== cfg.branch || !/^issue\/\d+$/.test(r.head.ref) || r.head.repo?.full_name !== repo) bad(`Only an issue/N branch of this repository, and only into ${cfg.branch}.`);
   const p = pull(n);
   const { issues, now } = look(), i = issues.find(x => x.number === p.issue), s = need(p, cfg, now), stop = halt(issues, cfg);
   if (stop) bad(`Stopped: ${stop}.`); if (!i || !allowed(i)) bad(`The owner has taken #${p.issue} back.`); if (s.do !== 'merge') bad(`Not yet: ${s.why}.`);

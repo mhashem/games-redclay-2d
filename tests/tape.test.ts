@@ -103,6 +103,11 @@ describe('drives for the tests in Rust', () => {
     const mud = new sim.wide.Wide('trail'), soft: Surface = Object.assign(Object.create(mud) as Surface, { bed: (s: number) => s % 9 > 3 ? { soil: sim.soil.SOILS.mud, depth: 0.2, share: 0.9 } : null }), q = on('ridge', soft, 30); q.planar = true; run(q, { gas: 0.5 }, 6); for (let what = 0; what < 12; what++) raw_ask(groundOf(soft), what, 34);
     keep('mishaps');
   });
+  test('a slide on the roof, and then back on the wheels', () => {
+    const g = new sim.Ground('race'); fill(g.handle, Math.ceil((g.course.LEN + 60 + 40) / 0.04));
+    for (const id of ['ridge', 'ranchhand', 'bigrumble']) { const t = new sim.Truck(sim.spec(id), g, 620); t.planar = true; sim.kit.run(t, { gas: 1 }, 2); t.events.length = 0; t.pitch = Math.PI; t.y += 1; t.vs = 20; sim.kit.run(t, { gas: 1 }, 5); expect(t.events.filter(e => e.type === 'rolled')).toHaveLength(1); t.place(620); sim.kit.run(t, { gas: 1 }, 2); }
+    keep('roof');
+  });
   test('the soils', () => {
     const { SOILS, rigid, sink, drag, push } = sim.soil, T = { b: 0.265, R: 0.42, p: 200000 };
     for (const S of Object.values(SOILS)) for (const N of [0, 500, 5000, 20000]) for (const i of [0, 0.3, 1]) { const at = sink(S, T, N, i, 0.4); rigid(S, T.b, T.R * 2, N); drag(S, T.b, 0, at.rest); drag(S, T.b, at.rest, 0); push(S, T, N, at, i * at.length); }

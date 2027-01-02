@@ -63,6 +63,8 @@ numbers!(
         /// Whether axles wear and break.
         wear,
         stopping,
+        /// The driver backs up and means it: the brake is still held well after the truck stood, and gas brakes now.
+        backing,
         cc,
         cv,
         ca,
@@ -72,6 +74,7 @@ numbers!(
         belly,
         down,
         air,
+        /// How deep the lowest point of the hull is in the water, m. The tyres have their own `water`.
         wading,
         hurt,
         /// The game itself is flat: left and right wheels meet the same ground, so nothing leans or rolls over sideways. Nose and tail can
@@ -140,6 +143,7 @@ pub enum Event {
     Hit,
     Land,
     Break,
+    Rolled,
 }
 impl State {
     pub fn tell(&mut self, what: Event, a: f64, b: f64) {

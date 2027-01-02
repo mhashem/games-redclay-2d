@@ -1,11 +1,13 @@
 // The truck on screen, exactly from the side: two wheels, the bodywork, and what lies behind it (see painted.ts). All of it is drawn, with its
 // light already in it; the mud lies on top, where the simulation and the splashes put it.
 import { BufferImageSource, Container, Graphics, Mesh, MeshGeometry, Shader, Sprite, UniformGroup, Texture } from 'pixi.js';
+import type { Ground } from '../sim/ground';
 import type { Truck } from '../sim/truck';
-import { wheelsOf, type TruckSpec } from '../sim/trucks';
+import { G, wheelsOf, type TruckSpec } from '../sim/trucks';
 import { X, Y, type Lens } from './lens';
-import { COLS, Mud, ROWS, SECTORS } from './mud';
+import { bodyOf, COLS, Mud, ROWS, SECTORS } from './mud';
 import { boxOf, paintingOf, tailOf, Under } from './painted';
+import { clingsOn, under } from './surfaces';
 import type { Theme } from './themes';
 
 type Box = [number, number, number, number];
@@ -14,19 +16,22 @@ const RINGS = [0, 0.3, 0.5, 0.62, 0.72, 0.81, 0.89, 0.95, 1], SPOKES = 56;
 const VERT = `#version 300 es
 in vec2 aPosition; in vec2 aUV; out vec2 vUV; out vec2 vAt; uniform mat3 uProjectionMatrix; uniform mat3 uWorldTransformMatrix; uniform mat3 uTransformMatrix;
 void main() { vUV = aUV; vAt = aPosition; mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix; gl_Position = vec4((m * vec3(aPosition, 1.)).xy, 0., 1.); }`;
-// Mud in flat colours: patches with a ragged edge, a darker one where it is wet, and a thin film round them. The lines of the drawing stay to be seen
+// Mud in flat colours: patches with a ragged edge, a darker one where it is wet, and a thin film round them. The lines of the drawing stay to be seen.
+// Snow lies in the same patches, white with a pale blue edge; where both lie, each patch is the one or the other
 const FRAG = (wheel: boolean) => `#version 300 es
 precision highp float; in vec2 vUV; in vec2 vAt; out vec4 color; uniform sampler2D uSkin; uniform vec4 uClod;
-${wheel ? `uniform vec4 uRing[${SECTORS / 2}];` : 'uniform sampler2D uMud;'}
+${wheel ? `uniform vec4 uRing[${SECTORS}];` : 'uniform sampler2D uMud;'}
 float dice(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 4375.85); }
 float hills(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(dice(i), dice(i + vec2(1., 0.)), f.x), mix(dice(i + vec2(0., 1.)), dice(i + 1.), f.x), f.y); }
 void main() {
   vec4 a = texture(uSkin, vUV); if (a.a < .004) { color = vec4(0.); return; } vec3 c = a.rgb / a.a;
-${wheel ? `  vec2 r = vUV * 2. - 1.; float far = length(r), at = fract(atan(-r.y, r.x) / 6.28318) * ${SECTORS}. - .5; int i = int(mod(floor(at), ${SECTORS}.)), j = int(mod(floor(at) + 1., ${SECTORS}.)); vec4 vi = uRing[i / 2], vj = uRing[j / 2]; vec2 p = r * .55;
-  vec2 mw = mix(i % 2 == 0 ? vi.xy : vi.zw, j % 2 == 0 ? vj.xy : vj.zw, fract(at)); float much = mw.x * mix(.45, 1.15, smoothstep(.35, .85, far)), damp = mw.y;` : `  vec4 mw = texture(uMud, vUV); vec2 p = vAt; float much = mw.r, damp = mw.g;`}
+${wheel ? `  vec2 r = vUV * 2. - 1.; float far = length(r), at = fract(atan(-r.y, r.x) / 6.28318) * ${SECTORS}. - .5; int i = int(mod(floor(at), ${SECTORS}.)), j = int(mod(floor(at) + 1., ${SECTORS}.)); vec2 p = r * .55;
+  vec3 mw = mix(uRing[i].xyz, uRing[j].xyz, fract(at)); float much = mw.x * mix(.45, 1.15, smoothstep(.35, .85, far)), damp = mw.y;` : `  vec4 mw = texture(uMud, vUV); vec2 p = vAt; float much = mw.r, damp = mw.g;`}
   float grain = hills(p * 8.) * .55 + hills(p * 21. + 7.) * .30 + hills(p * 47.) * .15, soft = max(fwidth(grain), .02), k = smoothstep(-soft, soft, much * 1.05 - grain * .85 - .06), thick = smoothstep(-soft, soft, much * .80 - grain - .06);
+  float snowy = step(.15 + .7 * hills(p * 11. + 17.), mw.z / max(mw.x, .004));
   float under = dot(c, vec3(.30, .59, .11)); vec3 mud = uClod.rgb * mix(1.12, .88, thick) * mix(1.10, .74, step(.45, damp)); mud += .16 * step(.45, damp) * step(.70, hills(p * 13. + 3.)); mud *= .62 + .62 * min(under * 1.6, 1.);
-  c = mix(c, uClod.rgb * (.55 + .75 * under), .45 * min(much * 1.4, 1.)); c = mix(c, mud, k * ${wheel ? 'mix(.35, .95, smoothstep(.45, .70, far))' : '.95'}); color = vec4(min(c, 1.) * a.a, a.a);
+  vec3 white = mix(vec3(.80, .88, .94), vec3(.97, .99, 1.), thick) * (.78 + .22 * min(under * 3., 1.)); mud = mix(mud, white, snowy);
+  c = mix(c, mix(uClod.rgb, vec3(1.), snowy) * (.55 + .75 * under), .45 * min(much * 1.4, 1.)); c = mix(c, mud, k * ${wheel ? 'mix(.35, .95, smoothstep(.45, .70, far))' : '.95'}); color = vec4(min(c, 1.) * a.a, a.a);
 }`;
 
 class Tyre {
@@ -34,7 +39,7 @@ class Tyre {
   constructor(id: string, axle: number, art: Record<string, Texture>, look: Theme) {
     const n = RINGS.length * (SPOKES + 1), idx: number[] = []; this.pos = new Float32Array(n * 2); this.uv = new Float32Array(n * 2);
     for (let r = 0; r < RINGS.length - 1; r++) for (let a = 0; a < SPOKES; a++) { const k = r * (SPOKES + 1) + a; idx.push(k, k + 1, k + SPOKES + 1, k + 1, k + SPOKES + 2, k + SPOKES + 1); }
-    this.coat = clod(look, { uRing: { value: new Float32Array(SECTORS * 2), type: 'vec4<f32>', size: SECTORS / 2 } });
+    this.coat = clod(look, { uRing: { value: new Float32Array(SECTORS * 4), type: 'vec4<f32>', size: SECTORS } });
     this.mesh = new Mesh({ geometry: new MeshGeometry({ positions: this.pos, uvs: this.uv, indices: new Uint32Array(idx) }), shader: Shader.from({ gl: { vertex: VERT, fragment: FRAG(true) }, resources: { coat: this.coat, uSkin: (art[`${id}-wheel${axle}`] ?? art[`${id}-wheel0`]).source } }) });
   }
   /** Standing on ground that slopes by `slope`, pressed `pen` metres flat, turned by `spin`. */
@@ -56,11 +61,11 @@ const clod = (look: Theme, more = {}): UniformGroup => new UniformGroup({ uClod:
 export class Rig {
   /** Where the bodywork is, as its frame sees it: left, top, width, height. */ readonly box: Box;
   private readonly feet: ReturnType<typeof wheelsOf>; readonly body = new Container(); readonly wheels = new Container(); readonly mud: Mud;
-  private readonly tyres: Tyre[]; private readonly skin: Mesh<MeshGeometry, Shader>; private readonly map: BufferImageSource; private readonly glow = new Graphics(); private readonly liner: Sprite | null = null; private readonly under: Under;
+  private readonly tyres: Tyre[]; private readonly skin: Mesh<MeshGeometry, Shader>; private readonly map: BufferImageSource; private readonly glow = new Graphics(); private readonly liner: Sprite | null = null; private readonly under: Under; /** How fast the body rose in the last picture, m/s. */ private rose = 0;
 
   constructor(readonly sp: TruckSpec, paint: number, art: Record<string, Texture>, look: Theme) {
     this.feet = wheelsOf(sp); const id = sp.id, b = this.box = boxOf(sp), picture = art[`${id}-body${paint}`];
-    this.mud = new Mud(b, outline(picture)); this.map = new BufferImageSource({ resource: this.mud.data, width: COLS, height: ROWS, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha' }); this.map.style.scaleMode = 'linear';
+    this.mud = new Mud(b, outline(picture), bodyOf(sp)); this.map = new BufferImageSource({ resource: this.mud.data, width: COLS, height: ROWS, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha' }); this.map.style.scaleMode = 'linear';
     this.tyres = [0, 1].map(a => new Tyre(id, a, art, look)); this.wheels.addChild(...this.tyres.map(t => t.mesh));
     this.skin = new Mesh({ geometry: new MeshGeometry({ positions: new Float32Array([b[0], -b[1], b[0] + b[2], -b[1], b[0] + b[2], -b[1] + b[3], b[0], -b[1] + b[3]]), uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) }), shader: Shader.from({ gl: { vertex: VERT, fragment: FRAG(false) }, resources: { coat: clod(look), uSkin: picture.source, uMud: this.map } }) });
     this.under = new Under(sp, art); if (paintingOf(id).closed) { const s = this.liner = new Sprite(wells(picture, b, sp)); s.position.set(b[0], -b[1]); s.width = b[2]; s.height = b[3]; this.body.addChild(s); } this.body.addChild(this.under.view, this.skin, this.glow);
@@ -75,13 +80,13 @@ export class Rig {
   /** A place on the screen's world as the bodywork sees it: metres ahead of and above the balance point. */
   local(t: Truck, s: number, y: number): [number, number] { const c = Math.cos(t.pitch), q = Math.sin(t.pitch), a = s - t.s, b = y - t.y; return [a * c + b * q, -a * q + b * c]; }
 
-  pose(t: Truck, c: Lens, ds: number, dy: number, dt: number, water: number): void {
+  pose(t: Truck, c: Lens, ds: number, dy: number, dt: number, water: number, g: Ground): void {
     const z = c.zoom;
     // Mud comes from the ground and goes in the water; both only where they touch
-    if (dt > 0) { this.mud.settle(dt, Math.random); if (water > -1e6) { const q = Math.sin(t.pitch), k = Math.cos(t.pitch); this.mud.wash((x, y) => water - (t.y + x * q + y * k), t.v, dt); } }
+    if (dt > 0) { this.mud.settle(dt, Math.random, Math.abs(t.vy - this.rose) / dt / G); this.rose = t.vy; if (water > -1e6) { const q = Math.sin(t.pitch), k = Math.cos(t.pitch); this.mud.wash((x, y) => water - (t.y + x * q + y * k), t.v, dt); } }
     for (const i of [0, 1]) {
       const o = t.wheels[i * 2 + 1], T = this.tyres[i], { R, tyre } = this.feet[i], rim = tyre.rim / 2000; T.mesh.position.set(X(c, o.s + ds), Y(c, o.y + dy)); T.mesh.scale.set(z); T.pose(R, rim, o.on ? Math.min(o.pen, R - rim) : 0, o.slope, o.spin);
-      if (dt > 0) this.mud.roll(i, o.spin, R, o.on ? o.wet : 0, water > -1e6 ? water - (o.y - R) : -1, o.om * R, dt); const ring = T.coat.uniforms.uRing as Float32Array, m = this.mud.tread[i]; for (let k = 0; k < SECTORS; k++) { ring[k * 2] = m.mud[k]; ring[k * 2 + 1] = m.wet[k]; } T.coat.update();
+      if (dt > 0) this.mud.roll(i, o.spin, R, o.on ? o.wet : 0, water > -1e6 ? water - (o.y - R) : -1, o.om * R, dt, o.on && !o.water ? clingsOn(under(g, o)) : undefined); const ring = T.coat.uniforms.uRing as Float32Array, m = this.mud.tread[i]; for (let k = 0; k < SECTORS; k++) { ring[k * 4] = m.mud[k]; ring[k * 4 + 1] = m.wet[k]; ring[k * 4 + 2] = m.snow[k]; } T.coat.update();
     }
     if (this.mud.changed) { this.map.update(); this.mud.changed = false; }
     this.body.position.set(X(c, t.s + ds), Y(c, t.y + dy)); this.body.rotation = -t.pitch; this.body.scale.set(z); this.under.pose(t.axles[0].d, t.axles[1].d);

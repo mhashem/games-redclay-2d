@@ -18,7 +18,9 @@
 - **Side slope under one axle** is shared by its two tyres. The walls of a rut push left and right tyre against each other, so they cost no grip.
 - **Axle housings.** The specification does not mention them, but on a live axle the housing is the lowest part, and it is why Ridge in 2H hangs in the bog. Sizes come from the 3D game's `vehicles.js` (`src/data/housings.json`).
 - **Belly.** The starting numbers (400,000 N/m, 12,000 Ns/m, friction 0.3) held up. In wet mud friction drops to 0.2 and the body sinks up to 15 cm, as in the 3D game. The underside is felt along the middle, the skid plates, halfway out and the sills. A log is pushed square to the belly, not square to the log, or it hooks.
-- **Water** counts when the ground under the tyre is below the ford's level. Water drag starts at 15 cm.
+- **Water** acts only on what is in it. A tyre is in the water when its lowest point is below the ford's level; `wading` is how deep the lowest point of the hull lies. A vehicle that flies over a stream loses nothing and splashes nothing.
+- **Water drag** is the specification's `260*min(v, 9)*v` times the share that is under water: each tyre counts a quarter and the hull counts whole, the greater of the two holds, and a part 30 cm deep counts in full. The specification names no depth; the 30 cm are our own estimate. Half the drag is there at the 15 cm we used before, where all of it started, and wading through a ford takes as long as when the depth of the ground decided (within 2% for all 13 vehicles).
+- **The splash** comes when the first tyre or the hull goes in faster than 3 m/s, once, and carries how fast that part went down.
 - **Line control:** half the rolling speed, at most 0.5 m/s, within 1.2 m.
 
 ## Step 5: courses
@@ -137,10 +139,25 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 
 ## Dust (31 December)
 - **No physics engine for it.** The game already knows the load, speed and slip of each wheel, and that is what raises dust. Each cloud is one picture with a place, a speed and a size; a second of it costs the processor about half a millisecond.
-- **Raised** by rolling and by scrubbing, times the load, on dry ground only. Mud, water and ice give none, bare rock hardly any, fresh snow more than packed. A tyre out of the ford or the bog stays clean for five metres and is dry after thirteen. A landing after more than a tenth of a second in the air raises a burst.
+- **Raised** by rolling and by scrubbing, times the load, on dry ground only. Mud, water, ice and wood give none, bare rock hardly any, fresh snow more than packed. A tyre out of the ford or the bog stays clean for five metres and is dry after thirteen. A landing after more than a tenth of a second in the air raises a burst.
 - **Fades by spreading:** a cloud grows and the same dust covers more, so more light comes through. The truck drags air along, further back a light wind is left.
 - **Limits for a phone:** at most 80 clouds, and all together they may cover the screen less than three times (measured: 2.5 at most in 100 seconds of the desert with a careful player). A first version reached six. The fuller the screen, the fewer new clouds come, each holding more; clouds off the screen are not drawn.
 - **Decoration only.** How much a wheel raises is tuned by eye, not measured.
+- **Each surface has its own cloud** (1 January 2027). `surfaces.ts` says what lies under a wheel and what comes of it; the dust asks there. Powder snow is a low veil: none below 15 km/h, under the hubs of a pickup at 30, down again in about a second. A tyre that only rolls through a drift slips up to 2.5 m/s, one with the gas on the floor 3 to 4, so spinning counts from 2.5.
+
+## Snow in the air (1 January 2027)
+- **What a wheel throws depends on the ground**, not on how wet it is: `surfaces.ts` has the numbers, `lumps.ts` works out how many, how fast and how big. Mud and water keep their own way in `scene.ts`; sand, dirt and rock keep their few specks until they get an entry.
+- **Fresh snow:** lumps of 3 to 12 cm. A wheel that drives into a drift faster than 5 km/h pushes up a wave by the same rule as mud, pushed harder so that it shows in front of the bumper; it never flies over the roof. A wheel that spins throws lumps backwards at the speed of its tread. Big ones break into three where they land.
+- **Packed snow:** crumbs above 20 km/h or when the wheel spins. **Ice:** chips in a flat fan, only when the wheel spins or rolls on chains.
+- **Limits:** one wheel throws at most 160 a second of each kind. Measured at 30 km/h through the drifts of a new drive: 286 to 348 of the 520 bits at once in 90 drives; the most seen was 477, over drifts already dug up by earlier drives.
+- Tuned by eye, not measured.
+
+## Snow on the truck (1 January 2027)
+- **The map of the mud also knows snow:** its blue channel holds how much of what lies on a spot is snow. An amount, not a yes or no, so that the edge of a patch of snow does not turn into mud where the picture blends two spots. Mud alone counts and looks as before.
+- **Tyres:** fresh snow fills the tread within a few turns, packed snow leaves a film. Above 40 km/h it flies out again: a full tread is clear after about 4 seconds at 60 km/h.
+- **Bodywork:** lumps stick where they hit, and each one leaves some powder in the arch of its wheel. Thick round the wheels, thinner up the sides, hardly any on the cab, so the driver stays to be seen. Where the cab is follows from the highest points of the hull.
+- **It comes off** in pieces, sooner on a rough road, slowly on the warm bonnet, and at once where the ford reaches it. Splashes leave it alone: the issue asks for snow above the water to stay. Every engine is taken to be in front, also in the buggies.
+- **Mud on the frozen pass is slate blue** like the banks of its ford. It was white, and nobody could have told it from snow.
 
 ## Physics in Rust (31 December)
 - **Moved, not rewritten.** Truck, drivetrain, tyres, soil, ruts and loose stones do in Rust what they did in TypeScript. The game runs them as WebAssembly, 103 KB inside the script. Courses, rules, screens and drawing stay in TypeScript: they change often and cost little.
@@ -174,3 +191,24 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **Skid plates are drawn where the simulation has them,** up to 12 cm below what the drawings show, so nobody scrapes on something unseen. Every upper corner of the body that can hit lies within 6 cm of the drawn outline. **Not so at Clay's bumpers:** there the body of the specification reaches 20 cm further than the drawing.
 - **Mud lies in flat patches** with a ragged edge, darker while wet; the lines of the drawing show through.
 - **Lighter.** 13 vehicles and four lands take the 4.7 MB that six vehicles and four lands took. Before the first drive 560 KB of pictures are loaded instead of 1,390, and one picture takes about 0.5 ms of script and 12 drawing calls on the server instead of 0.8 and 15. Only the chosen vehicle, paint and land are loaded.
+
+## Pedals and lost fingers (1 January)
+- **The browser's list of fingers on the glass decides who is still on a pedal.** A phone may swallow the end of a touch when one of its own gestures cuts in. At the next touch anywhere a finger that is no longer in the list is forgotten, also when another one rests on the same pedal. No timer does this: holding the gas for a minute is normal.
+- **The newest finger on a pedal has it.** When it is gone, a thumb that is still there takes over, as hard as it last pressed. The same holds for a mouse or a pen, which the list of fingers need not name.
+- **A pause presses nothing but forgets no finger.** A thumb that stayed on the pedal counts again after *Keep driving*, without moving.
+
+## Boards and signs (2 January)
+- **A sign speaks the language of the vehicle.** The board beside the road and the sign at the top both ask `Game.asks`. It answers with a stop of the vehicle's own lever: *4H* or *4L*, and *RWD* or *4x4* where the lever has only one stop. Where the course asks for 4L and the vehicle has none, it says *Slow*. So Gravel Fox and Big Rumble read *4x4* instead of *4H*, as on their lever.
+- **A change of vehicle puts up new boards,** nothing else: trees, stones and trunks stay.
+
+## A rollover costs something (2 January)
+- **A rollover** is 0.3 s of contact between the roof and the ground, within 60 degrees of flat on its back, before the wheels carry the truck again. Standing on nose or tail, a wheelie and a full turn that lands on the wheels cost nothing.
+- **In the race** the run is stopped a second later. The truck stands where it last had all wheels down for a tenth of a second, and the clock gets 5 s more. With half a second, the first try, a truck at full gas went back by up to 1.4 km: it hops all the way.
+- **On a trail** it counts as a winch at once, also when the truck comes back onto its wheels by itself. The winch that then fetches it is the same one, not a second. An accident is over once the truck has been the right way up for a second.
+- **Nothing counts upside down:** no checkpoint, no finish, no obstacle. Whoever slides over the finish of a trail on the roof is winched back before it.
+- **The roof digs in** with a friction of 0.8, and that force acts on the balance point. At the edge of the roof it threw eight of 13 vehicles back onto their wheels, and they rolled on at up to 30 km/h.
+
+## The pedals say when they swap (2 January)
+- **In reverse the left pedal reads *Reverse* and the right one *Brake*,** because that is what the physics makes of them. Both plates turn yellow for 0.8 s, our own estimate, whenever the names change. A new game starts with the forward names and without the colour.
+- ***Reverse. Gas brakes now.* comes once a game,** and the physics says when (`backing`): the brake is still held, for 0.4 s since reverse came in and the truck stood, and the truck rolls backwards at 0.6 m/s or more. Slower than that gas drives off forwards at once, so the sentence would be wrong.
+- **Nobody who lets go within 0.4 s of the standstill sees it,** in any vehicle. The speed alone did not hold that: the 0.4 s before reverse count from 0.5 m/s, so a gentle stop has used them up before the truck stands, and Big Rumble drove backwards at 0.6 m/s after 0.3 s. Whoever holds on after a stop reads it after 0.4 to 1.6 s, depending on the vehicle and on how hard the brake is held.
