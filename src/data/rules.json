@@ -1,5 +1,5 @@
 {
-  "blow": { "weights": 5, "cost": 10, "apart": 0.5 },
+  "blow": { "weights": 5, "soft": 4, "cost": 10, "apart": 0.5 },
   "medals": {
     "ridge": [110, 121, 200],
     "atlas": [107, 118, 230],

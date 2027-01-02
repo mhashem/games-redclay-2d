@@ -28,8 +28,8 @@ export const BARREN = 12;
 export const STUCK_AFTER = 2.2, STUCK_BELOW = 0.12, PULL_BACK = 9;
 /** A rollover in the race: seconds until the run is stopped, and seconds it costs. */
 const ROLL_STOP = 1, ROLL_COST = 5;
-/** A hard blow in the race: the tyres carry this many times the weight of the truck. It costs this many seconds, and what follows within `apart` seconds belongs to it. */
-const { weights: BLOW, cost: BLOW_COST, apart: BLOW_APART } = rules.blow;
+/** A hard blow in the race: the tyres carry this many times the weight of the truck, or a little less once air is let out. It costs this many seconds, and what follows within `apart` seconds belongs to it. */
+const { weights: BLOW, soft: BLOW_SOFT, cost: BLOW_COST, apart: BLOW_APART } = rules.blow;
 /** Seconds on all four wheels after which a truck stood well there. On a bumpy race nobody stays down for longer at full speed: with half a
  *  second the truck was put back by up to 1.4 km. Our own estimate. */
 const STOOD = 0.1;
@@ -183,10 +183,13 @@ export class Game {
     for (const e of this.truck.events.splice(0)) { if (e.type === 'rolled' && !this.roll()) continue; this.events.push(e); if (e.type === 'break') this.snap = e.why; }
   }
   private fine(seconds: number): void { this.time += seconds; this.fined += seconds; }
+  /** From how many weights on the tyres a blow is a hard one. A soft tyre takes the peak off the same fall, as a soft spring does: by the root
+   *  of its stiffness, which follows its pressure. So the limit comes down with it, until the stops of the axles do the work and not the air. */
+  private get hardFrom(): number { return Math.max(BLOW_SOFT, 1 + (BLOW - 1) * Math.sqrt(this.truck.psi / this.sp.tyre.road)); }
   /** Whoever comes down too hard, or runs into a slope too fast, pays for it in the race. A trail has its axles for that. A full turn
    *  that ends on the wheels stays free: it is fun, and to land it is skill. */
   private feel(dt: number): void {
-    const hard = this.truck.wheels.reduce((sum, w) => sum + w.load, 0) > BLOW * this.sp.mass * G;
+    const hard = this.truck.wheels.reduce((sum, w) => sum + w.load, 0) > this.hardFrom * this.sp.mass * G;
     if (hard && this.sore <= 0 && !this.turned) { this.blows++; this.fine(BLOW_COST); this.events.push({ type: 'blow', cost: BLOW_COST }); }
     this.sore = hard ? BLOW_APART : this.sore - dt; if (Math.cos(this.truck.pitch) < 0) this.turned = true; else if (this.stood > STOOD) this.turned = false;
   }
