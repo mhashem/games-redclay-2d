@@ -216,3 +216,8 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **Gold is for the one who lifts.** The quick driver of the tests needs 83 to 132 s and takes 0 to 2 hard blows. Full gas from the start needs 140 to 194 s at road pressure and wins no gold in any range and at any tyre pressure, and silver only in Iron Goat, which is too heavy and too slow to jump far.
 - **Bronze follows the careful player,** not the quick one. At 62 km/h he needs 1.6 to 2.2 times as long as the quick driver, so the best time plus 35% would have left him without a medal in all 13.
 - Times that players have stay stored, also those from before this change.
+
+## The pedals say when they swap (2 January)
+- **In reverse the left pedal reads *Reverse* and the right one *Brake*,** because that is what the physics makes of them. Both plates turn yellow for 0.8 s, our own estimate, whenever the names change. A new game starts with the forward names and without the colour.
+- ***Reverse. Gas brakes now.* comes once a game,** and the physics says when (`backing`): the brake is still held, for 0.4 s since reverse came in and the truck stood, and the truck rolls backwards at 0.6 m/s or more. Slower than that gas drives off forwards at once, so the sentence would be wrong.
+- **Nobody who lets go within 0.4 s of the standstill sees it,** in any vehicle. The speed alone did not hold that: the 0.4 s before reverse count from 0.5 m/s, so a gentle stop has used them up before the truck stands, and Big Rumble drove backwards at 0.6 m/s after 0.3 s. Whoever holds on after a stop reads it after 0.4 to 1.6 s, depending on the vehicle and on how hard the brake is held.

@@ -186,6 +186,36 @@ test('a player who leaves the page with a thumb on a pedal, also while the truck
   });
 });
 
+test('a player who holds the brake at a standstill reads on the pedals what they do now: Reverse and Brake, and Brake and Gas again once the truck is in a forward gear', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'canyon', truck: 0 }); await page.tap('#go'); const left = page.locator('#pb span'), right = page.locator('#pg span'); await expect(left).toHaveText('Brake'); await expect(right).toHaveText('Gas');
+  const thumb = await f.at('#pb', 1, 0.95); await f.down(thumb); await until(page, g => g.truck.v < -2); await expect(left).toHaveText('Reverse'); await expect(right).toHaveText('Brake'); expect(await layout(page)).toEqual([]); await picture(page, `${info.project.name}-reverse`); await f.lift(thumb);
+  const other = await f.at('#pg', 1, 0.95); await f.down(other); await until(page, g => g.truck.v > 0.5); await f.lift(other); await expect(left).toHaveText('Brake'); await expect(right).toHaveText('Gas'); expect(errors).toEqual([]);
+});
+
+test('a player sees both pedals light up for a moment when their names change, there and back, and not when a new game starts', async ({ page, isMobile }, info) => {
+  test.skip(notPhone(isMobile, info.project.name)); const f = await fingers(page); await open(page, { course: 'canyon', truck: 0 }); await page.tap('#go');
+  const plates = () => page.evaluate(() => ['pb', 'pg'].map(id => getComputedStyle(document.getElementById(id)!).backgroundImage + getComputedStyle(document.getElementById(id)!).backgroundColor)), steel = await plates();
+  const turns = async (on: boolean) => { await page.waitForFunction(([steel, on]) => ['pb', 'pg'].every((id, i) => { const s = getComputedStyle(document.getElementById(id)!); return (s.backgroundImage + s.backgroundColor !== steel[i]) === on; }), [steel, on] as const, { polling: 'raf', timeout: 20_000 }); };
+  for (const [pedal, way] of [['#pb', -1], ['#pg', 1], ['#pb', -1]] as const) { const thumb = await f.at(pedal, 1, 0.95), lit = turns(true); await f.down(thumb); await lit; if (way < 0) await page.screenshot({ path: `${OUT}/${info.project.name}-reverse-lit.png` }); await turns(false); await page.waitForFunction(way => window.redclay.game.truck.v * way > 1, way); await f.lift(thumb); }
+  await page.tap('#pause'); await page.tap('#pagain'); await expect(page.locator('#pb')).toHaveText('Brake'); expect(await plates()).toEqual(steel);
+});
+
+/** How often the game has said that it drives backwards now. */
+const heardReverse = (page: Page) => page.evaluate(() => { const w = window as unknown as { heard?: number }; if (w.heard === undefined) { w.heard = 0; new MutationObserver(() => { if (document.getElementById('toast')!.textContent === 'Reverse. Gas brakes now.') w.heard!++; }).observe(document.getElementById('toast')!, { childList: true }); } return w.heard; });
+test('a player who backs up for the first time is told once that gas brakes now, not at the second time, and once more in the next game', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name), 'nothing in here depends on the screen'); await open(page, { course: 'canyon', truck: 0 }); await page.click('#go'); expect(await heardReverse(page)).toBe(0);
+  const back = async () => { await page.keyboard.down('ArrowDown'); await until(page, g => g.truck.v < -2); await page.waitForTimeout(300); await page.keyboard.up('ArrowDown'); }, forth = async () => { await page.keyboard.down('ArrowUp'); await until(page, g => g.truck.v > 1); await page.keyboard.up('ArrowUp'); };
+  await back(); await expect(page.locator('#toast')).toBeVisible(); expect(await layout(page)).toEqual([]); await page.screenshot({ path: `${OUT}/${info.project.name}-reverse-said.png` }); expect(await heardReverse(page)).toBe(1); await forth(); await back(); expect(await heardReverse(page)).toBe(1);
+  await page.keyboard.press('KeyP'); await page.click('#pagain'); await back(); expect(await heardReverse(page)).toBe(2); expect(errors).toEqual([]);
+});
+
+for (const [name, truck, long] of [['Ridge 2.4T', 0, 120], ['Big Rumble, which backs up faster than any other,', 10, 180]] as const) test(`a player who brakes to a stop in the ${name} and lets go within 0.4 s is not told about reverse; one who holds on is`, async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name), 'nothing in here depends on the screen'); await open(page, { course: 'canyon', truck }); await page.click('#go'); await heardReverse(page); expect(name).toContain(await page.evaluate(() => window.redclay.game.sp.name));
+  /** Gas up to 18 km/h, then this much brake until the truck stands and for so many steps of 1/120 s after that, then two seconds without a pedal. */
+  const stop = async (brake: number, hold: number) => { await page.evaluate(([brake, hold]) => { const g = window.redclay.game, own = Object.getPrototypeOf(g).step as Game['step'], w = window as unknown as { over: boolean }; let fast = false, still = false, left = hold, after = 240; w.over = false; g.truck.place(1); g.step = () => { fast ||= g.truck.v > 5; still ||= fast && g.truck.v < 0.02; own.call(g, { gas: fast ? 0 : 0.6, brake: fast && (!still || left-- > 0) ? brake : 0, hand: false }); if (left < 0 && after-- < 0) w.over = true; }; }, [brake, hold] as const); await page.waitForFunction(() => (window as unknown as { over: boolean }).over); return heardReverse(page); };
+  for (const brake of [1, 0.3]) expect(await stop(brake, 46), `0.38 s at ${brake} brake`).toBe(0); expect(await stop(1, long)).toBe(1);
+});
+
 test('a player pulls the levers: the range lever to 4L, the gear lever up', async ({ page }, info) => {
   test.skip(!['in-app-phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); const mid = async (s: string) => { const b = (await page.locator(s).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
   const [x, y] = await mid('#modes [data-m="4H"]'), [, low] = await mid('#modes [data-m="4L"]'); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, (y + low) / 2); await page.mouse.move(x, low); await page.mouse.up(); await until(page, g => g.truck.range === '4L');

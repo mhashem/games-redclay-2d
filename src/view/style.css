@@ -73,6 +73,7 @@ h1 { font: 400 clamp(44px, 7vw, 88px)/.88 "Saira Stencil One", Impact, sans-seri
 #hud .pedal { position: absolute; bottom: max(12px, var(--b)); width: var(--pw); height: var(--ph); border-radius: 12px; opacity: .84; touch-action: none; background: var(--steel); box-shadow: 0 5px 10px rgba(0, 0, 0, .55), inset 0 1px 1px rgba(255, 255, 255, .8), inset 0 -2px 3px rgba(0, 0, 0, .45); transform: perspective(300px) rotateX(calc(var(--p, 0) * 16deg)); transform-origin: 50% 100%; }
 .pedal::before { content: ""; position: absolute; inset: 8px 8px 26px; border-radius: 7px; background: repeating-linear-gradient(0deg, #101011 0 3px, #353536 4px, #232324 10px, #161617 12px, #101011 14px); box-shadow: 0 1px 0 rgba(255, 255, 255, .5), inset 0 2px 4px #000; }
 .pedal i { position: absolute; left: 8px; right: 8px; bottom: 26px; top: 8px; border-radius: 7px; transform-origin: 50% 100%; transform: scaleY(var(--p, 0)); background: linear-gradient(0deg, rgba(255, 168, 30, .62), rgba(255, 168, 30, .34)); } #hud .pedal span { position: absolute; left: 0; right: 0; bottom: 4px; font-size: 16px; font-weight: 700; color: #1c1b1a; text-shadow: 0 1px 0 rgba(255, 255, 255, .5); }
+#hud .lit .pedal { background: var(--sun); } /* their names have just changed */
 #pg { right: var(--m); } #pb { left: var(--m); }
 .touch #aids { left: calc(var(--m) + var(--pw) + 8px); } .touch #levers { right: calc(var(--m) + var(--pw) + 8px); }
 
