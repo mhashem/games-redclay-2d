@@ -48,7 +48,7 @@ const SCUFF = { from: 0.7, full: 3 };
 const RUNS = 0.35;
 /** What comes of each surface: how much it gives against the plain ground of its land, the cloud it gives, what flies off it, what clings to a tyre, and the mark that stays. */
 const TABLE: Record<Surface, { much: number; cloud: Cloud; throws?: Throw; clings?: Cling; track?: Track }> = {
-  dirt: { much: 1, cloud: DUST, track: { roll: 0.45, spin: 1 } },
+  dirt: { much: 1, cloud: DUST, track: { roll: 0.55, spin: 1 } },
   'packed snow': { much: 1, cloud: POWDER, throws: CRUMBS, clings: FILM, track: { roll: 0.7, spin: 1 } },
   'fresh snow': { much: 2.7, cloud: POWDER, throws: LUMPS, clings: DEEP },
   ice: { much: 0, cloud: POWDER, throws: CHIPS, track: { roll: 0, spin: 0.6 } },

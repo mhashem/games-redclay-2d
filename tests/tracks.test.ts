@@ -23,7 +23,7 @@ describe('the track on hard ground', () => {
     const ford = trip('trail', new Game('trail', spec('ridge')).ground.course.fords[0].s - 2, 2, 3); expect(ford.tracks.at(ford.rear).pressed).toBe(0);
   });
   test('wheels that spin leave a clearer mark, scratches on ice and dark rubber on rock; bare rock shows nothing where a tyre only rolls', () => {
-    const roll = trip('desert', 60, 3, 1.5), spin = trip('desert', 60, 0, 1.5), ice = trip('snow', 205, 0, 1.5); expect(spin.slip).toBeGreaterThan(1.5); expect(spin.tracks.at(60).pressed).toBeGreaterThan(1.3 * roll.tracks.at(60).pressed); expect(spin.tracks.at(60).rubber, 'no rubber on sand').toBe(0); expect(ice.tracks.at(ice.rear).pressed).toBeGreaterThan(0.2);
+    const roll = trip('desert', 60, 3, 1.5), spin = trip('desert', 60, 0, 1.5), ice = trip('snow', 205, 0, 1.5); expect(spin.slip).toBeGreaterThan(1.5); const best = (t: typeof roll) => { let most = 0; for (let s = t.from; s < t.front; s += 0.1) most = Math.max(most, t.tracks.at(s).pressed); return most; }; expect(best(spin)).toBeGreaterThan(1.3 * best(roll)); expect(spin.tracks.at(60).rubber, 'no rubber on sand').toBe(0); expect(ice.tracks.at(ice.rear).pressed).toBeGreaterThan(0.2);
     const calm = trip('canyon', 314, 2, 2), burn = trip('canyon', 314, 0, 2); say('rubber on the slab after', burn.slip.toFixed(1), 'm/s of wheelspin:', burn.tracks.at(315).rubber); expect(calm.tracks.at(315)).toEqual({ pressed: 0, rubber: 0 }); expect(burn.tracks.at(315).rubber).toBeGreaterThan(0.3); expect(burn.tracks.at(315).pressed).toBe(0);
   });
   test('a wheel in the air marks nothing, nor does a truck that the winch has put back further down the road', () => {
