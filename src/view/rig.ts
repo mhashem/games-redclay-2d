@@ -6,7 +6,7 @@ import type { Truck } from '../sim/truck';
 import { G, wheelsOf, type TruckSpec } from '../sim/trucks';
 import { X, Y, type Lens } from './lens';
 import { bodyOf, COLS, Mud, ROWS, SECTORS } from './mud';
-import { boxOf, paintingOf, tailOf, Under } from './painted';
+import { type Askew, boxOf, paintingOf, tailOf, Torn, Under } from './painted';
 import { clingsOn, under } from './surfaces';
 import type { Theme } from './themes';
 
@@ -42,8 +42,8 @@ class Tyre {
     this.coat = clod(look, { uRing: { value: new Float32Array(SECTORS * 4), type: 'vec4<f32>', size: SECTORS } });
     this.mesh = new Mesh({ geometry: new MeshGeometry({ positions: this.pos, uvs: this.uv, indices: new Uint32Array(idx) }), shader: Shader.from({ gl: { vertex: VERT, fragment: FRAG(true) }, resources: { coat: this.coat, uSkin: (art[`${id}-wheel${axle}`] ?? art[`${id}-wheel0`]).source } }) });
   }
-  /** Standing on ground that slopes by `slope`, pressed `pen` metres flat, turned by `spin`. */
-  pose(R: number, rim: number, pen: number, slope: number, spin: number): void {
+  /** Standing on ground that slopes by `slope`, pressed `pen` metres flat, turned by `spin`. `askew`: how a wheel on a broken shaft stands. */
+  pose(R: number, rim: number, pen: number, slope: number, spin: number, askew?: Askew): void {
     const len = Math.sqrt(1 + slope * slope), nx = -slope / len, ny = 1 / len, tx = ny, ty = -nx, floor = -(R - pen); let k = 0;
     for (const q of RINGS) for (let a = 0; a <= SPOKES; a++, k += 2) {
       const w = a / SPOKES * 2 * Math.PI, r = q * R; let x = Math.cos(w) * r, y = Math.sin(w) * r;
@@ -53,22 +53,31 @@ class Tyre {
       }
       this.pos[k] = x; this.pos[k + 1] = -y;
     }
+    if (askew) { // squeezed across its long side, then set down on the ground again
+      const c = Math.cos(askew.lean), s = Math.sin(askew.lean); let low = Infinity; for (let i = 0; i < this.pos.length; i += 2) { const a = (this.pos[i] * c - this.pos[i + 1] * s) * (1 - askew.narrow); this.pos[i] -= a * c; this.pos[i + 1] += a * s; low = Math.min(low, this.pos[i] * nx - this.pos[i + 1] * ny); }
+      for (let i = 0; i < this.pos.length; i += 2) { this.pos[i] += nx * (floor - low); this.pos[i + 1] -= ny * (floor - low); }
+    }
     this.mesh.geometry.getBuffer('aPosition').update(); this.mesh.geometry.getBuffer('aUV').update();
   }
 }
 const clod = (look: Theme, more = {}): UniformGroup => new UniformGroup({ uClod: { value: new Float32Array([look.clod >> 16 & 255, look.clod >> 8 & 255, look.clod & 255, 255].map(v => v / 255)), type: 'vec4<f32>' as const }, ...more });
 
+/** A wheel on a broken shaft: its top leans in by 8 to 12 degrees and it wobbles as it turns. Front, rear. */
+const askew = (axle: number, spin: number): Askew => ({ lean: (axle ? -1 : 1) * (10 + 2 * Math.sin(spin)) * Math.PI / 180, narrow: 0.72 + 0.05 * Math.cos(spin) });
+/** How far a broken wheel has moved out of its place, away from the middle of the truck, in radii. */
+const ASTRAY = 0.18;
+
 export class Rig {
   /** Where the bodywork is, as its frame sees it: left, top, width, height. */ readonly box: Box;
   private readonly feet: ReturnType<typeof wheelsOf>; readonly body = new Container(); readonly wheels = new Container(); readonly mud: Mud;
-  private readonly tyres: Tyre[]; private readonly skin: Mesh<MeshGeometry, Shader>; private readonly map: BufferImageSource; private readonly glow = new Graphics(); private readonly liner: Sprite | null = null; private readonly under: Under; /** How fast the body rose in the last picture, m/s. */ private rose = 0;
+  private readonly tyres: Tyre[]; private readonly skin: Mesh<MeshGeometry, Shader>; private readonly map: BufferImageSource; private readonly glow = new Graphics(); private readonly liner: Sprite | null = null; private readonly under: Under; private readonly torn: Torn[]; /** How fast the body rose in the last picture, m/s. */ private rose = 0;
 
   constructor(readonly sp: TruckSpec, paint: number, art: Record<string, Texture>, look: Theme) {
     this.feet = wheelsOf(sp); const id = sp.id, b = this.box = boxOf(sp), picture = art[`${id}-body${paint}`];
     this.mud = new Mud(b, outline(picture), bodyOf(sp)); this.map = new BufferImageSource({ resource: this.mud.data, width: COLS, height: ROWS, format: 'rgba8unorm', alphaMode: 'no-premultiply-alpha' }); this.map.style.scaleMode = 'linear';
     this.tyres = [0, 1].map(a => new Tyre(id, a, art, look)); this.wheels.addChild(...this.tyres.map(t => t.mesh));
     this.skin = new Mesh({ geometry: new MeshGeometry({ positions: new Float32Array([b[0], -b[1], b[0] + b[2], -b[1], b[0] + b[2], -b[1] + b[3], b[0], -b[1] + b[3]]), uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) }), shader: Shader.from({ gl: { vertex: VERT, fragment: FRAG(false) }, resources: { coat: clod(look), uSkin: picture.source, uMud: this.map } }) });
-    this.under = new Under(sp, art); if (paintingOf(id).closed) { const s = this.liner = new Sprite(wells(picture, b, sp)); s.position.set(b[0], -b[1]); s.width = b[2]; s.height = b[3]; this.body.addChild(s); } this.body.addChild(this.under.view, this.skin, this.glow);
+    this.under = new Under(sp, art); if (paintingOf(id).closed) { const s = this.liner = new Sprite(wells(picture, b, sp)); s.position.set(b[0], -b[1]); s.width = b[2]; s.height = b[3]; this.body.addChild(s); } this.torn = [0, 1].map(a => new Torn(sp, a, this.feet[a].R, art)); this.body.addChild(this.under.view, this.skin, this.glow, ...this.torn.map(q => q.view));
   }
   /** Gives back what a new rig does not reuse. */
   destroy(): void {
@@ -85,7 +94,8 @@ export class Rig {
     // Mud comes from the ground and goes in the water; both only where they touch
     if (dt > 0) { this.mud.settle(dt, Math.random, Math.abs(t.vy - this.rose) / dt / G); this.rose = t.vy; if (water > -1e6) { const q = Math.sin(t.pitch), k = Math.cos(t.pitch); this.mud.wash((x, y) => water - (t.y + x * q + y * k), t.v, dt); } }
     for (const i of [0, 1]) {
-      const o = t.wheels[i * 2 + 1], T = this.tyres[i], { R, tyre } = this.feet[i], rim = tyre.rim / 2000; T.mesh.position.set(X(c, o.s + ds), Y(c, o.y + dy)); T.mesh.scale.set(z); T.pose(R, rim, o.on ? Math.min(o.pen, R - rim) : 0, o.slope, o.spin);
+      const o = t.wheels[i * 2 + 1], T = this.tyres[i], { R, tyre } = this.feet[i], rim = tyre.rim / 2000, broken = t.broken[i], stray = broken ? (i ? -1 : 1) * ASTRAY * R / Math.hypot(1, o.slope) : 0, s = o.s + stray, y = o.y + stray * o.slope /* along the ground */; T.mesh.position.set(X(c, s + ds), Y(c, y + dy)); T.mesh.scale.set(z);
+      const how = broken ? askew(i, o.spin) : undefined; T.pose(R, rim, o.on ? Math.min(o.pen, R - rim) : 0, o.slope, o.spin, how); this.torn[i].pose(this.local(t, s, y), how, t.pitch);
       if (dt > 0) this.mud.roll(i, o.spin, R, o.on ? o.wet : 0, water > -1e6 ? water - (o.y - R) : -1, o.om * R, dt, o.on && !o.water ? clingsOn(under(g, o)) : undefined); const ring = T.coat.uniforms.uRing as Float32Array, m = this.mud.tread[i]; for (let k = 0; k < SECTORS; k++) { ring[k * 4] = m.mud[k]; ring[k * 4 + 1] = m.wet[k]; ring[k * 4 + 2] = m.snow[k]; } T.coat.update();
     }
     if (this.mud.changed) { this.map.update(); this.mud.changed = false; }

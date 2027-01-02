@@ -7,6 +7,8 @@ For every land it makes three pictures and writes where things lie in them to sr
   <land>-earth   what lies in the earth: layers and buried stones, without the colour of the earth; repeats both ways
   <land>-road    one row for each kind of ground along the road (ROWS), and below them the plants, stones and logs
 
+Besides it turns the two drawings in tools/art/broken into broken-axle and broken-shaft: what hangs at a wheel of any vehicle whose axle has snapped.
+
 The road rows for mud, soft ground, rock, ice and boards are not in the drawings. They are drawn here, with the same strokes and colours.
 """
 import json, math, random, subprocess, sys, xml.etree.ElementTree as ET
@@ -207,6 +209,7 @@ def main():
         root = ET.parse(f'{HERE}/lands/{name}.svg').getroot(); groups = {g.get('id'): g for g in root if g.tag == NS + 'g'}; stops = {g.get('id'): [s.get('stop-color') for s in g] for g in root.iter(NS + 'linearGradient')}; sun = next(e for e in groups['sky'] if e.tag == NS + 'circle')
         data[name] = dict(sky=stops['sky'], earth=stops['earth'], sun=[float(sun.get('cx')) / W, GROUND - float(sun.get('cy')), float(sun.get('r')), sun.get('fill')], colours=dict(ink=land['ink'], body=land['body'], mid=land['mid'], light=land['light'], mud=land['mud'], soft=land['soft'], rock=land['rock']), back=backdrop(name, land, groups), road=road(name, land, groups))
         earth(name, groups)
+    for name in ('axle', 'shaft'): save(bleed(Image.open(BytesIO(subprocess.run(['rsvg-convert', '-z', '1.5', f'{HERE}/broken/{name}.svg'], stdout=subprocess.PIPE, check=True).stdout)).convert('RGBA')), f'broken-{name}', 88)
     json.dump(data, open(DATA, 'w'), indent=1); open(DATA, 'a').write('\n')
 
 main()

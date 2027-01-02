@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="230" height="130" viewBox="0 0 230 130" stroke-linejoin="round" stroke-linecap="round">
+<!-- A live axle whose housing has bent. The wheel stands at the left: its centre is at 20 30, its radius is 100. -->
+<path d="M20 30L128 46L196 92" fill="none" stroke="#17161a" stroke-width="42"/>
+<path d="M20 30L128 46L196 92" fill="none" stroke="#6d6c74" stroke-width="30"/>
+<path d="M20 23L131 38L200 85" fill="none" stroke="#a3a2aa" stroke-width="9"/>
+<path d="M24 41L122 56L187 100" fill="none" stroke="#43424a" stroke-width="7"/>
+<!-- the kink: folded steel, torn open on the outside of the bend -->
+<path d="M116 20L128 34L137 22L143 40L158 42L144 58L138 70L128 58L118 64L122 46Z" fill="#17161a"/>
+<path d="M123 30L129 41L136 32L138 45L148 47L137 56L134 62L127 52L125 46Z" fill="#ffb03a"/>
+<path d="M129 42L134 41L138 47L133 53L128 49Z" fill="#fff0c0"/>
+<!-- the end: a flange with bolts, and a bright shaft that has been pulled out -->
+<path d="M196 92L214 104" stroke="#17161a" stroke-width="22"/><path d="M196 92L214 104" stroke="#dcdbe0" stroke-width="12"/>
+<path d="M207 90L221 99L216 105L223 113L208 116L198 109Z" fill="#dcdbe0" stroke="#17161a" stroke-width="5"/>
+<path d="M207 68L179 113" stroke="#17161a" stroke-width="20"/><path d="M207 68L179 113" stroke="#8c8b93" stroke-width="10"/>
+<circle cx="203" cy="74" r="3" fill="#17161a"/><circle cx="193" cy="90" r="3" fill="#17161a"/><circle cx="183" cy="106" r="3" fill="#17161a"/>
+</svg>

@@ -12,9 +12,11 @@ interface Painting { body: Box; wheel: number[]; axle: Box[]; spring: Box[]; hub
   /** Bodywork that closes over the wheels: the arches are dark inside. */ closed?: boolean; /** Middle of the rear lamp. */ tail?: Spot }
 const PAINTINGS = pictures as unknown as Record<string, Painting>;
 
+/** What hangs at a wheel whose axle has snapped, for a live axle and for an independent wheel: the same two pictures for every vehicle, see tools/art/broken. */
+const TORN = ['broken-axle', 'broken-shaft'];
 export const paintingOf = (id: string): Painting => PAINTINGS[id];
 /** The pictures to load for a vehicle in one of its paints. */
-export const partsOf = (id: string, paint: number): string[] => [`body${paint}`, ...PAINTINGS[id].wheel[0] === PAINTINGS[id].wheel[1] ? ['wheel0'] : ['wheel0', 'wheel1'], 'axle0', 'axle1', 'spring0', 'spring1'].map(n => `${id}-${n}`);
+export const partsOf = (id: string, paint: number): string[] => [`body${paint}`, ...PAINTINGS[id].wheel[0] === PAINTINGS[id].wheel[1] ? ['wheel0'] : ['wheel0', 'wheel1'], 'axle0', 'axle1', 'spring0', 'spring1'].map(n => `${id}-${n}`).concat(TORN);
 /** Where the zero of the drawing lies for the frame, whose own zero is its balance point. */
 const zero = (P: TruckSpec): Spot => [(P.LfS - P.LrS) / 2, P.axleY - P.cgS];
 export const boxOf = (P: TruckSpec): Box => { const [x, y] = zero(P), b = PAINTINGS[P.id].body; return [b[0] + x, b[1] + y, b[2], b[3]]; };
@@ -41,4 +43,18 @@ export class Under {
   }
   /** `up`: how far each axle has moved up from rest. */
   pose(...up: [front: number, rear: number]): void { for (const p of this.parts) p.box.setFromMatrix(stretch(p.pin, p.end, [p.rest[0], p.rest[1] - up[p.axle]], p.bend)); }
+}
+
+/** Radians that the top of a wheel leans back from upright, and its width against its height. */
+export interface Askew { lean: number; narrow: number }
+/** Seen at a wheel whose axle has snapped: the bent housing or the torn half shaft, and the tread, which shows because the wheel leans. */
+export class Torn {
+  readonly view = new Container(); private readonly tread = new Graphics(); private readonly part: Sprite;
+  constructor(P: TruckSpec, axle: number, R: number, art: Record<string, Texture>) {
+    this.part = new Sprite(art[TORN[(axle ? P.rear : P.front).ifs ? 1 : 0]]); this.part.anchor.set(20 / 230, 30 / 130); // the centre of the wheel in the drawing, where 100 units are its radius; drawn a little larger, or the tyre hides too much of it
+    const k = 1.15 * R / 100 * 230 / this.part.texture.width; this.part.scale.set(axle ? k : -k, k); /* drawn for the rear; it points to the middle of the truck */
+    for (const [out, color] of [[0.20, 0x17161a], [0.15, 0x3a393f], [0.07, 0x252429]] as const) this.tread.ellipse((axle ? 1 : -1) * out * R, 0, R, R).fill(color); this.view.addChild(this.part, this.tread); this.view.visible = false;
+  }
+  /** At the middle of the wheel, as the bodywork sees it. Without `how` the axle is sound. */
+  pose([x, y]: Spot, how: Askew | undefined, pitch: number): void { this.view.visible = !!how; if (!how) return; this.view.position.set(x, -y); this.tread.rotation = pitch - how.lean; this.tread.scale.x = how.narrow; }
 }

@@ -520,3 +520,47 @@ test('a player with snow on the truck loses it sooner on the log road than on a 
   const P = await page.evaluate(() => { const { LrS, axleY, cgS, R } = window.redclay.game.sp; return { LrS, hub: axleY - cgS, R }; }), cab = await pelted(page, -0.3, 0.8), arch = await pelted(page, -P.LrS, P.hub + P.R * 1.4); console.log(what, 'lumps at the cab', cab, 'and at the arch', arch);
   for (const o of [cab, arch]) expect(o.hits, 'all of them fly in front of bodywork').toBe(200); expect(cab.flying).toBeGreaterThan(150); expect(arch.flying, 'they stay, and do not break up as on the ground').toBe(0); expect(arch.lies).toBeGreaterThan(0.5); expect(cab.lies).toBeLessThan(0.15); expect(errors).toEqual([]);
 });
+
+/** How the tyre of an axle is drawn, read from its rim and its outline: how narrow (1: round), how far its long side leans (degrees), how far its lowest edge is off the lowest edge of a round one and its middle off its place (metres). */
+const outlineOf = (page: Page, axle: number) => page.evaluate(axle => {
+  const { scene: s, game: { truck: t, sp: P } } = window.redclay; (s.still as (dt: number) => void).call(s, 0); const c = s.lens, mesh = s.rig.wheels.children[axle] as { geometry: { positions: Float32Array }; position: { x: number; y: number } }, p = mesh.geometry.positions, ring = (i: number) => Array.from({ length: 57 }, (_, k): [number, number] => [p[(i * 57 + k) * 2], -p[(i * 57 + k) * 2 + 1]]), edge = ring(8), rim = ring(2); // the tyre's outline, and the rim, which its flat foot leaves alone
+  const o = t.wheels[axle * 2 + 1], R = axle ? P.rearTyre?.R ?? P.R : P.R, wide = (deg: number) => { const a = deg * Math.PI / 180, l = rim.map(([x, y]) => x * Math.cos(a) + y * Math.sin(a)); return Math.max(...l) - Math.min(...l); }; let long = 0, short = 9, lean = 0; for (let d = 0; d < 180; d += 0.5) { const w = wide(d); if (w > long) { long = w; lean = d - 90; } short = Math.min(short, w); }
+  return { narrow: short / long, lean: Math.abs(lean), sunk: Math.min(...edge.map(q => q[1])) - (mesh.position.y - (c.cy - (o.y - c.h) * c.zoom)) / c.zoom + R - o.pen, off: Math.abs((mesh.position.x - (c.cx + (o.s - c.s) * c.zoom)) / c.zoom) };
+}, axle);
+/** Share of the dots that differ between two pictures, in a box round each wheel. */
+const changed = (page: Page, a: Buffer, b: Buffer) => page.evaluate(async urls => {
+  const load = async (u: string) => { const i = new Image(); i.src = `data:image/png;base64,${u}`; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(i, 0, 0); return g; }, [p, q] = [await load(urls[0]), await load(urls[1])], { scene: s, game: { truck: t, sp: P } } = window.redclay, c = s.lens;
+  return [1, 3].map(k => { const o = t.wheels[k], h = Math.round(P.R * 1.3 * c.zoom), x = Math.round(c.cx + (o.s - c.s) * c.zoom) - h, y = Math.round(c.cy - (o.y - c.h) * c.zoom) - h, [d, e] = [p, q].map(g => g.getImageData(x, y, 2 * h, 2 * h).data); let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - e[i]) + Math.abs(d[i + 1] - e[i + 1]) + Math.abs(d[i + 2] - e[i + 2]) > 60) n++; return n / (d.length / 4); });
+}, [a, b].map(x => x.toString('base64')));
+test('a player who breaks an axle sees at the wheel which one it was, in every vehicle, and after the winch it is straight again', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); let was = '';
+  const look = (broken: [boolean, boolean], file?: string) => page.evaluate(b => { const { game: g, scene: s } = window.redclay; g.truck.broken = b; document.getElementById('hud')!.style.visibility = 'hidden'; (s.still as (dt: number) => void).call(s, 0); }, broken).then(() => page.screenshot(file ? { path: `${OUT}/${info.project.name}-${file}.png` } : {}));
+  for (let truck = 0; truck < 13; truck++) {
+    await page.evaluate(() => { const { game: g, scene: s } = window.redclay; g.phase = 'done'; s.view = 'close'; g.truck.place(30); for (let i = 0; i < 240; i++) g.truck.step({ gas: 0, brake: 0, hand: true }); (s.still as (dt: number) => void).call(s, 4); }); was = (await state(page)).id;
+    const sound = await look([false, false], `${was}-sound`), round = [await outlineOf(page, 0), await outlineOf(page, 1)]; for (const o of round) { expect(o.narrow, was).toBeGreaterThan(0.9); expect(o.off).toBeLessThan(0.001); }
+    for (const a of [0, 1]) {
+      const seen = await changed(page, sound, await look([a === 0, a === 1], `${was}-${a ? 'rear' : 'front'}-broken`)), o = await outlineOf(page, a), other = await outlineOf(page, 1 - a); if (truck === 0) console.log(info.project.name, was, a ? 'rear' : 'front', 'broken', seen, o);
+      expect(seen[a], `${was}: the broken wheel looks different`).toBeGreaterThan(0.15); expect(seen[1 - a], `${was}: the other one does not`).toBeLessThan(0.01); expect(other.narrow).toBeCloseTo(round[1 - a].narrow, 2); expect(other.off).toBeLessThan(0.001);
+      expect(o.narrow, was).toBeLessThan(0.9); expect(o.lean, was).toBeGreaterThanOrEqual(7.5); expect(o.lean, was).toBeLessThanOrEqual(12.5); expect(o.off, `${was}: off its place`).toBeGreaterThan(0.02); expect(Math.abs(o.sunk), `${was}: stands on the ground`).toBeLessThan(0.02);
+    }
+    // the winch
+    const mended = await page.evaluate(() => { const g = window.redclay.game; g.phase = 'drive'; g.help = true; g.rescue(); g.step({ gas: 0, brake: 0, hand: true }); return [...g.truck.broken]; }); expect(mended).toEqual([false, false]); expect((await outlineOf(page, 0)).off + (await outlineOf(page, 1)).off).toBeLessThan(0.001);
+    await page.evaluate(() => { document.getElementById('hud')!.style.visibility = ''; }); await page.click('#pause'); await page.click('#phome'); await page.click('#next'); await page.waitForFunction(was => window.redclay.game.sp.id !== was, was); await expect(page.locator('#go')).toHaveText('Drive'); await expect(page.locator('#go')).toBeEnabled(); await page.click('#go');
+  }
+  expect(errors).toEqual([]);
+});
+
+test('a player who breaks an axle sees, reads, hears and feels it in the same moment: sparks and parts fly, and the picture stands still for a tenth of a second', async ({ page }, info) => {
+  test.skip(!['phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'trail', truck: 0 }); await page.click('#go'); await page.waitForTimeout(300);
+  // Every picture is noted: what it shows, what stands beside it, and what was heard and felt by then
+  await page.evaluate(() => {
+    const { scene: s, game: g } = window.redclay, t = g.truck, log: Record<string, unknown>[] = [], real = s.still as (...a: number[]) => void, w = window as unknown as Record<string, unknown>; let heard = 0, felt = 0; w.log = log;
+    for (const C of [AudioBufferSourceNode, OscillatorNode]) { const start = C.prototype.start; C.prototype.start = function (this: AudioScheduledSourceNode, ...a: number[]) { if (t.broken[0]) heard++; start.apply(this, a as [number]); }; } navigator.vibrate = ((ms: number) => { if (ms >= 200) felt++; return true; }) as typeof navigator.vibrate;
+    s.draw = (...a: number[]) => { real.apply(s, a); const kinds = s.bits.filter(b => b.on).map(b => b.kind); log.push({ at: performance.now(), s: t.s, time: g.time, broken: t.broken[0], shown: (s.rig as unknown as { torn: { view: { visible: boolean } }[] }).torn[0].view.visible, word: document.getElementById('verdict')!.textContent, toast: document.getElementById('toast')!.textContent, heard, felt, sparks: kinds.filter(k => k === 'spark').length, parts: kinds.filter(k => k === 'part').length }); };
+    // a front axle at the end of its strength comes down from a metre and a half at 30 km/h
+    t.place(25); t.health = [0.001, 1]; t.y += 1.5; t.vs = t.v = 8.3; for (const o of t.wheels) o.om = 8.3 / g.sp.R;
+  });
+  await until(page, g => g.truck.broken[0]); await page.waitForTimeout(900); const log = await page.evaluate(() => (window as unknown as { log: { at: number; s: number; time: number; broken: boolean; shown: boolean; word: string; toast: string; heard: number; felt: number; sparks: number; parts: number }[] }).log), k = log.findIndex(o => o.broken), first = log[k], held = log.slice(k).filter(o => o.time === first.time); await drawing(page, false);
+  console.log(info.project.name, 'the picture of the break', first, 'held for', held.length, 'pictures,', (log[k + held.length].at - first.at).toFixed(0), 'ms'); expect(log[k - 1]).toMatchObject({ shown: false, heard: 0, sparks: 0, parts: 0 }); expect(first).toMatchObject({ shown: true, word: 'Snapped' }); expect(first.toast).toContain('The front axle snapped'); expect(first.heard, 'heard').toBeGreaterThan(0); if (info.project.name === 'phone') expect(first.felt, 'felt').toBe(1);
+  expect(first.sparks).toBeGreaterThan(5); expect(first.parts).toBeGreaterThan(2); const gap = log[k + held.length].at - first.at; expect(gap, 'the picture stands still').toBeGreaterThanOrEqual(95); expect(log.at(-1)!.s, 'and the drive goes on').toBeGreaterThan(first.s + 0.5); expect(errors).toEqual([]);
+});

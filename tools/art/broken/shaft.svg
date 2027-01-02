@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="230" height="130" viewBox="0 0 230 130" stroke-linejoin="round" stroke-linecap="round">
+<!-- The half shaft of an independent wheel, torn out of its joint and hanging to the ground. The wheel stands at the left: its centre is at 20 30, its radius is 100. -->
+<path d="M20 30L204 104" fill="none" stroke="#17161a" stroke-width="27"/>
+<path d="M20 30L204 104" fill="none" stroke="#a3a2aa" stroke-width="16"/>
+<path d="M22 27L204 100" fill="none" stroke="#dcdbe0" stroke-width="5"/>
+<!-- the rubber boot, torn open -->
+<path d="M104 42L118 38L124 48L138 46L142 57L156 57L158 69L170 74L156 102L143 98L133 102L124 90L111 92L106 79L94 78Z" fill="#3a393f" stroke="#17161a" stroke-width="6"/>
+<path d="M117 47L106 79M137 54L122 90M155 65L142 97" fill="none" stroke="#6d6c74" stroke-width="5"/>
+<path d="M140 62L154 68L150 77L156 84L143 92L146 80L138 76Z" fill="#ffb03a" stroke="#17161a" stroke-width="4"/>
+<!-- the broken end, bright where the steel has torn -->
+<path d="M182 76L206 84L201 94L220 97L210 106L219 118L198 117L186 124L172 102Z" fill="#dcdbe0" stroke="#17161a" stroke-width="6"/>
+<path d="M200 91L212 98L204 106L210 113L197 110L191 100Z" fill="#ffb03a"/>
+</svg>
