@@ -30,6 +30,13 @@ describe('a rollover in the race', () => {
     const heard = on(g, told => told.includes('righted')); expect(g.time - rolled).toBeCloseTo(1 + 5, 1); expect(heard.at(-1)).toEqual({ type: 'righted', cost: 5 }); expect(kinds(heard, 'rolled'), 'told once').toBe(0);
     expect(g.truck.s).toBeLessThanOrEqual(s); expect(g.truck.s).toBeGreaterThan(s - 30); expect(Math.cos(g.truck.pitch)).toBeGreaterThan(0.99); expect(g.truck.v).toBeLessThan(0.5); expect(g.rolls).toBe(1); expect(g.tows).toBe(0);
   });
+  test('a player sees the truck with its wheels on their axles at the very moment it is put back, in every vehicle', () => {
+    for (const P of TRUCKS) {
+      const g = new Game('race', P), t = g.truck; on(g, () => t.s > 320); flip(g); on(g, told => told.includes('righted'));
+      const at = t.wheels.map(w => [w.s - t.s, w.y - t.y]); g.step({ gas: 0, brake: 0, hand: true }); // the picture may come before this step, and may not differ from the one after it
+      t.wheels.forEach((w, i) => { expect(Math.abs(w.s - t.s - at[i][0]), `${P.id}, wheel ${i} along the truck`).toBeLessThan(0.02); expect(Math.abs(w.y - t.y - at[i][1]), `${P.id}, wheel ${i} below it`).toBeLessThan(0.02); });
+    }
+  });
   test('a race with one rollover takes at least 5 s longer than the same race without', () => {
     const race = (roll: boolean): number => { const g = new Game('race', spec('ridge')); on(g, () => g.truck.s > 620); if (roll) flip(g); on(g, () => g.phase === 'done'); expect(g.rolls).toBe(roll ? 1 : 0); return g.time; }, clean = race(false), rolled = race(true);
     say('the race takes', clean.toFixed(1), 's, with one rollover', rolled.toFixed(1), 's'); expect(rolled - clean).toBeGreaterThan(5);

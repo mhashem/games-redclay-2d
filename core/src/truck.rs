@@ -149,7 +149,11 @@ impl Truck {
         f.belt = if p.belt > 0.0 { self.sp.gears[0] } else { 0.0 };
         let y = f.y;
         self.st.axles = [Axle::default(); 2];
-        self.st.wheels = [Wheel { s, y, ..Wheel::default() }; 4];
+        // Each on its axle already: the picture may look before the first slice does
+        self.st.wheels = std::array::from_fn(|i| {
+            let (x, o) = if i < 2 { (p.lf_s, &self.sp.tyres[0]) } else { (-p.lr_s, &self.sp.tyres[1]) };
+            Wheel { s: s + x, y: y + o.axle_y - p.cg_s, ..Wheel::default() }
+        });
         (self.st.twist, self.st.blow, self.st.strain, self.st.peak) = ([0.0; 2], [0.0; 2], [0.0; 2], [0.0; 2]);
     }
 
