@@ -128,7 +128,20 @@ fn half_turn(a: f64) -> f64 {
 impl Truck {
     pub fn new(sp: Spec, g: &mut impl Surface, s: f64, range: f64, psi: f64) -> Self {
         let g5 = vec![0.0; sp.touch[0].len()];
-        let mut t = Truck { st: State::default(), sp, shelf: [0.0; 2], dip: [0.0; 4], hold: 0.0, roof: 0.0, reversing: 0.0, drive: [0.0; 4], g5, pad_gas: 0.0, pad_brake: 0.0, hand: false };
+        let mut t = Truck {
+            st: State::default(),
+            sp,
+            shelf: [0.0; 2],
+            dip: [0.0; 4],
+            hold: 0.0,
+            roof: 0.0,
+            reversing: 0.0,
+            drive: [0.0; 4],
+            g5,
+            pad_gas: 0.0,
+            pad_brake: 0.0,
+            hand: false,
+        };
         let f = &mut t.st.f;
         (f.range, f.next_range, f.psi, f.tc, f.down) = (range, -1.0, psi, 1.0, 4.0);
         t.st.health = [1.0; 2];
