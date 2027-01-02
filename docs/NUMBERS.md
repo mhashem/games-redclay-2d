@@ -13,6 +13,7 @@ Truck numbers live in `src/data/trucks.json` and `src/data/own-trucks.json`; `do
 **Flat ground of the game** (`ALONG` in `src/sim/ground.ts`, steepness limits, stone heights): our own estimates, tuned until `tests/player.ts` finished every course in all four trucks without the winch and rushing still cost axle health.
 **Water** (drag in full from 30 cm deep, `WADE` in `core/src/truck.rs`): our own estimate, set so that the fords take as long as with the 15 cm we used before, where all the drag started. The specification names no depth.
 **Mud and snow on the truck** (how much sticks, dries, falls and washes off): our own estimates, for the picture only.
+**Tracks** (near edge, floor and blocks of a rut in `src/view/terrain.ts`; the marks on hard ground, how clear they are and when they come in `src/view/surfaces.ts` and `tracks.ts`; their colours in `themes.ts`): our own estimates, for the picture only. How deep a rut is comes from the physics, and that one under 2 cm is not drawn from issue #45.
 
 ## Soft ground (numbers in `src/sim/soil.ts`, formulas in `core/src/soil.rs`)
 **Published formulas:** Bekker (pressure and depth, sinkage of a wheel, drag of the rut), Mohr-Coulomb and Janosi-Hanamoto (push after a way of shearing), Lyasko 2010 (a slipping tyre sinks deeper). A soft tyre counts as a larger round one (Schmid): both have the same length on the ground. Its own flattening follows from a patch of load divided by pressure, with 4 psi for the side walls (estimated).
