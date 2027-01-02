@@ -13,9 +13,14 @@ export const GRAIN = 200;
 /** Thickness of the soils on the road in metres, as they are drawn. */
 const ROWS = ['base', 'mud', 'soft', 'rock', 'ice', 'wood'], THICK = [74, 92, 104, 170, 104, 34].map(h => h / GRAIN);
 
+/** How much of the depth of a rut its near edge hides where no tyre stands in it. Less than all of it, or nobody could look in. A guess tuned by eye. */
+const EDGE = 0.25;
+
+// The near edge of a rut: where a tyre stands in it the edge is as high as the road was before, and hides what has sunk; away from it, it is low
 const VERT = `#version 300 es
-in vec4 aPlace; in vec4 aSoil; in vec4 aMade; uniform vec4 uLens; uniform vec4 uView; out vec4 vPlace; out vec4 vSoil; out vec4 vMade;
-void main() { vPlace = aPlace; vSoil = aSoil; vMade = aMade; float x = (aPlace.x - uLens.x) * uLens.z + uView.x, y = uView.y - (aPlace.y - uLens.y) * uLens.z; gl_Position = vec4(x / uView.z * 2. - 1., 1. - y / uView.w * 2., 0., 1.); }`;
+in vec4 aPlace; in vec4 aSoil; in vec4 aMade; uniform vec4 uLens; uniform vec4 uView; uniform vec4 uFeet; out vec4 vPlace; out vec4 vSoil; out vec4 vMade;
+float beside(vec2 foot) { return 1. - smoothstep(1., 1.7, abs(aPlace.x - foot.x) / max(foot.y, .001)); }
+void main() { vPlace = aPlace; vPlace.y += aMade.w * mix(${EDGE.toFixed(2)}, 1., max(beside(uFeet.xy), beside(uFeet.zw))); vSoil = aSoil; vMade = aMade; float x = (aPlace.x - uLens.x) * uLens.z + uView.x, y = uView.y - (vPlace.y - uLens.y) * uLens.z; gl_Position = vec4(x / uView.z * 2. - 1., 1. - y / uView.w * 2., 0., 1.); }`;
 
 // Nothing is lit here: every colour comes from the drawing, and every edge is a clear one.
 const FRAG = `#version 300 es
@@ -54,7 +59,7 @@ export class Terrain {
   constructor(readonly ground: Ground, art: Record<string, Texture>, look: Theme) {
     const { colours: K, earth, road } = look.drawn, light = rgb(K.light), vec = (v: number[]) => ({ value: new Float32Array(v), type: 'vec4<f32>' as const, size: v.length / 4 }), one = (v: number[]) => ({ value: new Float32Array(v), type: 'vec4<f32>' as const });
     // The light edge of the plain road travels in the fourth numbers of the other colours
-    this.lens = new UniformGroup({ uLens: one([0, 0, 0, 0]), uView: one([0, 0, 0, 0]), uCar: one([0, 0, 0, 0]), uInk: one(rgb(K.ink)), uTop: one(rgb(earth[0])), uDeep: one(rgb(earth[1])), uSoft: one(rgb(K.soft[2], light[0])), uMud: vec([...rgb(K.mud[0], light[1]), ...rgb(K.mud[3], light[2])]), uRock: vec(K.rock.flatMap(c => rgb(c))), uRow: vec(ROWS.flatMap((n, i) => [road.rows[n][0] / road.size[1], road.rows[n][1] / road.size[1], THICK[i], 0])) });
+    this.lens = new UniformGroup({ uLens: one([0, 0, 0, 0]), uView: one([0, 0, 0, 0]), uCar: one([0, 0, 0, 0]), uFeet: one([0, 0, 0, 0]), uInk: one(rgb(K.ink)), uTop: one(rgb(earth[0])), uDeep: one(rgb(earth[1])), uSoft: one(rgb(K.soft[2], light[0])), uMud: vec([...rgb(K.mud[0], light[1]), ...rgb(K.mud[3], light[2])]), uRock: vec(K.rock.flatMap(c => rgb(c))), uRow: vec(ROWS.flatMap((n, i) => [road.rows[n][0] / road.size[1], road.rows[n][1] / road.size[1], THICK[i], 0])) });
     this.shader = Shader.from({ gl: { vertex: VERT, fragment: FRAG }, resources: { lens: this.lens, uRoad: art[`${look.id}-road`].source, uEarth: art[`${look.id}-earth`].source } });
     // How long the line is from the start to every quarter metre, so that the drawing is not stretched on a steep face
     const n = Math.ceil((ground.course.LEN + 120) * 4); this.way = new Float64Array(n); for (let i = 1; i < n; i++) this.way[i] = this.way[i - 1] + Math.hypot(0.25, ground.fresh(i / 4 - 60) - ground.fresh((i - 1) / 4 - 60));
@@ -79,8 +84,8 @@ export class Terrain {
   }
 
   /** Lay out what the camera sees. `fine`: pixels of the screen on one of the page. `dirty`: where tyres pressed since last time. */
-  update(c: Lens, fine: number, car: { front: number; rear: number; half: number; low: number; dirty: [number, number] }): void {
-    const u = this.lens.uniforms as { uLens: Float32Array; uView: Float32Array; uCar: Float32Array }; u.uLens.set([c.s, c.h, c.zoom, fine]); u.uView.set([c.cx, c.cy, c.w, c.H]); u.uCar.set([car.front, car.rear, car.half, car.low]); this.lens.update();
+  update(c: Lens, fine: number, car: { front: number; rear: number; half: number; low: number; /** Half the length of road that each tyre hides, 0 when it does not stand in a rut. */ sunk: [number, number]; dirty: [number, number] }): void {
+    const u = this.lens.uniforms as { uLens: Float32Array; uView: Float32Array; uCar: Float32Array; uFeet: Float32Array }; u.uLens.set([c.s, c.h, c.zoom, fine]); u.uView.set([c.cx, c.cy, c.w, c.H]); u.uCar.set([car.front, car.rear, car.half, car.low]); u.uFeet.set([car.front, car.sunk[0], car.rear, car.sunk[1]]); this.lens.update();
     const ds = c.zoom > 70 ? 0.05 : c.zoom > 26 ? 0.1 : 0.2, span = ds * COLS, from = Math.floor((c.s - c.cx / c.zoom) / span), to = Math.floor((c.s + (c.w - c.cx) / c.zoom) / span), version = this.ground.version, seen = new Set<string>();
     for (let k = from; k <= to + 1; k++) {
       const id = `${ds}:${k}`; let o = this.slices.get(id); if (!o) { o = this.build(k * COLS, ds); this.slices.set(id, o); }
