@@ -166,7 +166,7 @@ impl Truck {
         (f.vs, f.vy, f.pitch, f.roll, f.wp, f.wr, f.slide, f.v) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         (f.gas, f.stop, f.ped, f.eng, f.rpm, f.gear, f.dir) = (0.0, 0.0, 0.0, p.idle * PI / 30.0, p.idle, 1.0, 1.0);
         (f.shift, f.since_shift, f.boost, f.oil, f.changing, f.next_range) = (0.0, 9.0, 0.0, 85.0, 0.0, -1.0);
-        (f.cc, f.ca, f.cv, f.scrape, f.belly, f.air, f.hurt, f.slip) = (0.0, 0.0, f64::NAN, 0.0, 0.0, 0.0, 0.0, 0.0);
+        (f.cc, f.ca, f.cv, f.scrape, f.belly, f.air, f.hurt, f.slip, f.backing) = (0.0, 0.0, f64::NAN, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         (f.wind, f.road, f.road_was, f.wading, self.hold, self.roof, self.reversing) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         f.belt = if p.belt > 0.0 { self.sp.gears[0] } else { 0.0 };
         let y = f.y;
