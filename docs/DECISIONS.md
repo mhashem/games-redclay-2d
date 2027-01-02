@@ -200,3 +200,10 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 ## Boards and signs (2 January)
 - **A sign speaks the language of the vehicle.** The board beside the road and the sign at the top both ask `Game.asks`. It answers with a stop of the vehicle's own lever: *4H* or *4L*, and *RWD* or *4x4* where the lever has only one stop. Where the course asks for 4L and the vehicle has none, it says *Slow*. So Gravel Fox and Big Rumble read *4x4* instead of *4H*, as on their lever.
 - **A change of vehicle puts up new boards,** nothing else: trees, stones and trunks stay.
+
+## A rollover costs something (2 January)
+- **A rollover** is 0.3 s of contact between the roof and the ground, within 60 degrees of flat on its back, before the wheels carry the truck again. Standing on nose or tail, a wheelie and a full turn that lands on the wheels cost nothing.
+- **In the race** the run is stopped a second later. The truck stands where it last had all wheels down for a tenth of a second, and the clock gets 5 s more. With half a second, the first try, a truck at full gas went back by up to 1.4 km: it hops all the way.
+- **On a trail** it counts as a winch at once, also when the truck comes back onto its wheels by itself. The winch that then fetches it is the same one, not a second. An accident is over once the truck has been the right way up for a second.
+- **Nothing counts upside down:** no checkpoint, no finish, no obstacle. Whoever slides over the finish of a trail on the roof is winched back before it.
+- **The roof digs in** with a friction of 0.8, and that force acts on the balance point. At the edge of the roof it threw eight of 13 vehicles back onto their wheels, and they rolled on at up to 30 km/h.

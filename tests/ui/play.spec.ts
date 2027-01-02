@@ -320,6 +320,17 @@ test('the game tells a player what happened: a snapped axle, a checkpoint with t
   await page.click('#pause'); await page.click('#phome'); await page.click('[data-c=race]'); await expect(page.locator('#go')).toHaveText('Drive'); await page.waitForFunction(() => window.redclay.game.course === 'race'); await page.click('#go'); await until(page, g => g.phase === 'drive'); await page.evaluate(() => { const g = window.redclay.game; g.time = 33; g.truck.place(502); }); await expect(page.locator('#toast')).toHaveText(/^\+3\.\d s$/); await page.evaluate(() => { const g = window.redclay.game; g.time = 65; g.truck.place(979); }); await expect(page.locator('#toast')).toHaveText(/^−[45]\.\d s$/); expect(errors).toEqual([]);
 });
 
+test('a player who ends up on the roof is told what it costs, at once and on the card at the end', async ({ page }, info) => {
+  test.skip(!['phone-upright', 'phone', 'small-phone', 'laptop'].includes(info.project.name)); await open(page, { course: 'race', truck: 0 });
+  /** Lands on the roof, and plays on without the page until the game has something to tell about it. */
+  const roll = () => page.evaluate(() => { const g = window.redclay.game, t = g.truck; t.place(g.trail ? 60 : 620); t.pitch = Math.PI; t.y += 1; t.vs = 15; g.events.length = 0; for (let i = 0; i < 600 && !g.events.some(e => e.type === 'rolled'); i++) { g.events.length = 0; g.step({ gas: 1, brake: 0, hand: false }); } });
+  const look = (name: string) => picture(page, `${info.project.name}-roof-${name}`), card = async (name: string) => { await autodrive(page); await expect(page.locator('#panel')).toBeVisible(); expect(await layout(page)).toEqual([]); await page.screenshot({ path: `${OUT}/${info.project.name}-roof-${name}-card.png` }); };
+  await page.click('#go'); await drawing(page, false); await until(page, g => g.phase === 'drive'); await roll(); await expect(page.locator('#toast')).toHaveText('On the roof: the run is stopped'); await expect(page.locator('#toast')).toHaveText('Back on the road. The rollover cost 5 s'); await expect(page.locator('#toast')).toHaveClass('bad'); await look('race');
+  await card('race'); await expect(page.locator('#psub')).toHaveText('First run on the board. 1 rollover: +5 s');
+  await page.click('#phome'); await page.click('[data-c=trail]'); await expect(page.locator('#go')).toHaveText('Drive'); await page.waitForFunction(() => window.redclay.game.course === 'trail'); await page.click('#go'); await drawing(page, false); await roll(); await expect(page.locator('#toast')).toHaveText('On the roof: that counts as a winch'); await look('trail');
+  await until(page, g => g.help); await page.click('#rescue'); await expect(page.locator('#toast')).toHaveText(/^Winched back\. \w/); await card('trail'); await expect(page.locator('#phead')).toHaveText('Good driving'); await expect(page.locator('#psub')).toContainText('1 tow (1 rollover), axles'); expect(await state(page)).toMatchObject({ stars: 2, tows: 1 }); expect(errors).toEqual([]);
+});
+
 test('a player finds the game by its own icon, in the browser tab and on the home screen of a phone', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone'); await open(page); for (const [rel, size] of [['icon', 64], ['apple-touch-icon', 180]] as const) expect(await page.evaluate(async rel => { const i = new Image(); i.src = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`)!.href; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, rel)).toEqual([size, size]);
 });

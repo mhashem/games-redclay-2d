@@ -27,6 +27,14 @@ const BODY_SPRING: f64 = 400000.0;
 const BODY_DAMP: f64 = 12000.0;
 const BODY_RUB: f64 = 0.3;
 const BODY_RUB_WET: f64 = 0.2;
+/// What is above the belt line, this far above the frame's balance point, does not slide like a belly: glass, pillars, mirrors and a rack dig in.
+/// Both are our own estimates: a roof that comes down at 70 km/h is to stop within some 25 m.
+const BELT: f64 = 0.25;
+const ROOF_RUB: f64 = 0.8;
+/// The truck has rolled over once its roof has carried it this long, s. A glance of the roof on the way round is none. Our own estimate.
+const ROLLED: f64 = 0.3;
+/// It lies on its roof within 60 degrees of flat on its back, as the ground lies: this is the cosine. Beyond that it stands on nose or tail. Our own estimate.
+const ON_ITS_BACK: f64 = -0.5;
 /// The walls of a hole in mud, sand or snow slide in until they stand at about 30 degrees.
 const SLUMP: f64 = 0.6;
 /// Pressure in the side walls of a tyre, psi, and one psi in Pa.
@@ -76,6 +84,8 @@ struct Push {
     up: f64,
     tp: f64,
     tr: f64,
+    /// Whether the truck lies on its roof, and does not only lean on it while it stands on nose or tail.
+    roof: bool,
 }
 
 #[derive(Clone)]
@@ -88,6 +98,8 @@ pub struct Truck {
     dip: [f64; 4],
     /// How much the water holds the truck back, 0 to 1.
     hold: f64,
+    /// How long the roof has carried it since the wheels last did, s.
+    roof: f64,
     pub drive: [f64; 4],
     g5: Vec<f64>,
     pad_gas: f64,
@@ -109,7 +121,7 @@ fn half_turn(a: f64) -> f64 {
 impl Truck {
     pub fn new(sp: Spec, g: &mut impl Surface, s: f64, range: f64, psi: f64) -> Self {
         let g5 = vec![0.0; sp.touch[0].len()];
-        let mut t = Truck { st: State::default(), sp, shelf: [0.0; 2], dip: [0.0; 4], hold: 0.0, drive: [0.0; 4], g5, pad_gas: 0.0, pad_brake: 0.0, hand: false };
+        let mut t = Truck { st: State::default(), sp, shelf: [0.0; 2], dip: [0.0; 4], hold: 0.0, roof: 0.0, drive: [0.0; 4], g5, pad_gas: 0.0, pad_brake: 0.0, hand: false };
         let f = &mut t.st.f;
         (f.range, f.next_range, f.psi, f.tc, f.down) = (range, -1.0, psi, 1.0, 4.0);
         t.st.health = [1.0; 2];
@@ -135,11 +147,15 @@ impl Truck {
         (f.gas, f.stop, f.ped, f.eng, f.rpm, f.gear, f.dir) = (0.0, 0.0, 0.0, p.idle * PI / 30.0, p.idle, 1.0, 1.0);
         (f.shift, f.since_shift, f.boost, f.oil, f.changing, f.next_range) = (0.0, 9.0, 0.0, 85.0, 0.0, -1.0);
         (f.cc, f.ca, f.cv, f.scrape, f.belly, f.air, f.hurt, f.slip) = (0.0, 0.0, f64::NAN, 0.0, 0.0, 0.0, 0.0, 0.0);
-        (f.wind, f.road, f.road_was, f.wading, self.hold) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        (f.wind, f.road, f.road_was, f.wading, self.hold, self.roof) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         f.belt = if p.belt > 0.0 { self.sp.gears[0] } else { 0.0 };
         let y = f.y;
         self.st.axles = [Axle::default(); 2];
-        self.st.wheels = [Wheel { s, y, ..Wheel::default() }; 4];
+        // Each on its axle already: the picture may look before the first slice does
+        self.st.wheels = std::array::from_fn(|i| {
+            let (x, o) = if i < 2 { (p.lf_s, &self.sp.tyres[0]) } else { (-p.lr_s, &self.sp.tyres[1]) };
+            Wheel { s: s + x, y: y + o.axle_y - p.cg_s, ..Wheel::default() }
+        });
         (self.st.twist, self.st.blow, self.st.strain, self.st.peak) = ([0.0; 2], [0.0; 2], [0.0; 2], [0.0; 2]);
     }
 
@@ -922,6 +938,14 @@ impl Truck {
         ff += b.f;
         tp += b.tp;
         tr += b.tr;
+        if cp > 0.0 && down > 0.0 {
+            self.roof = 0.0;
+        } else if b.roof && self.roof < ROLLED {
+            self.roof += dt;
+            if self.roof >= ROLLED {
+                self.st.tell(Event::Rolled, 0.0, 0.0);
+            }
+        }
         // Air and water
         let v = hypot(f0.vs, f0.vy);
         let air = 0.62 * p.cda * v + 260.0 * v.min(9.0) * self.hold;
@@ -1037,7 +1061,7 @@ impl Truck {
                     continue; // the middle has no two sides
                 }
                 let (mut sum, mut deep, mut x, mut z, mut s, mut l, mut w) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-                let (mut bx, mut bz, mut edge) = (0.0, 0.0, 0.0);
+                let (mut bx, mut bz, mut edge, mut top) = (0.0, 0.0, 0.0, 0.0);
                 for b in strip.iter_mut() {
                     if b.wait[k] > 0 {
                         b.wait[k] -= 1;
@@ -1058,6 +1082,9 @@ impl Truck {
                         l += d * bl;
                         w += d * (-sr * b.z + e * b.w * cr);
                         deep = if d > deep { d } else { deep };
+                        if b.z > BELT {
+                            top += d;
+                        }
                         if yes(b.nx) || yes(b.nz) {
                             bx -= d * b.nx;
                             bz -= d * b.nz;
@@ -1095,13 +1122,22 @@ impl Truck {
                 let vy = f.vy + f.wp * xs + cp * dz;
                 let (vn, vt) = (vs * nx + vy * ny, vs * ny - vy * nx);
                 let n = stout * clamp(BODY_SPRING * deep * ny - BODY_DAMP * vn, 0.0, 150000.0);
-                let rub = -lerp(BODY_RUB, BODY_RUB_WET, g.wet(s)) * n * clamp(vt * 5.0, -1.0, 1.0);
+                let (roof, slides) = (top / sum, clamp(vt * 5.0, -1.0, 1.0));
+                let rub = -lerp(BODY_RUB, BODY_RUB_WET, g.wet(s)) * n * slides * (1.0 - roof);
                 let (fs, fy) = (n * nx + rub * ny, n * ny - rub * nx);
                 let (along, up) = (fs * cp + fy * sp, -fs * sp + fy * cp);
                 out.f += along;
                 out.up += up;
                 out.tp += up * x - along * z;
                 out.tr += up * w;
+                if roof > 0.0 {
+                    // A roof ploughs along its whole length, so what holds it back acts on the balance point, as water does. At the edge of the
+                    // roof alone it would throw a truck with a short one back onto its wheels, and that one would drive on
+                    let dig = -ROOF_RUB * n * slides * roof;
+                    out.f += dig * (ny * cp - nx * sp);
+                    out.up -= dig * (ny * sp + nx * cp);
+                    out.roof |= cp * ny - sp * nx < ON_ITS_BACK;
+                }
                 fast = fast.max(-vn);
                 f.scrape = f.scrape.max(clamp(vt.abs() / 3.0, 0.0, 1.0));
             }
