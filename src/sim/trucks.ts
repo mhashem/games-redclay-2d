@@ -75,6 +75,10 @@ export const wheelsOf = (v: TruckData): [WheelSpec, WheelSpec] => [wheel(v, v.ty
 /** The best a vehicle has for a place that asks for `need`: 4H where there is no low range, 2H where only the rear wheels drive. */
 export const fit = (modes: Range[], need: Range): Range => modes.includes(need) ? need : modes.includes('4H') ? '4H' : modes[0];
 
+/** What the lever calls a range. Where it has only one stop there is nothing to choose, so it says which wheels drive. */
+export type Stop = Range | 'RWD' | '4x4';
+export const stop = (modes: Range[], r: Range): Stop => modes.length > 1 ? r : r === '2H' ? 'RWD' : '4x4';
+
 export function derive(v: TruckData): TruckSpec {
   const f = v.front, r = v.rear, L = v.Lf + v.Lr, back = (f.m * v.Lf - r.m * v.Lr) / v.sprung;
   return {

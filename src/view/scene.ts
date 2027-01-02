@@ -36,7 +36,7 @@ export class Scene {
   art: Record<string, Texture> = {};
   private rig!: Rig; private terrain!: Terrain; private game!: Game;
   private backdrop!: Backdrop;
-  private readonly world = new Container(); private readonly verge = new Container(); private readonly fore = new Container(); private readonly marks = new Container(); private readonly logs = new Container();
+  private readonly world = new Container(); private readonly verge = new Container(); private readonly fore = new Container(); private readonly marks = new Container(); private readonly boards = new Container(); private readonly logs = new Container();
   private readonly things = new Container(); private readonly thingSprites: Sprite[] = [];
   private readonly waterBack = new Graphics(); private readonly waterFront = new Graphics(); private readonly bits: Bit[] = []; private readonly air = new Container(); readonly dust = new Dust(); private readonly clouds: Sprite[] = []; private readonly behind = new Container();
   private puff!: Texture; private looks!: Record<Cloud['look'], Texture[]>; private clod!: Texture; /** In the colours of the land, lit from above. */ private lump?: Texture; private pieces: Record<string, Texture> = {}; private look!: Theme; private readonly flakes = new Container(); private lead = 0; private wasAt = 0; private zoom = 0; private shake = 0; private time = 0; private nextBit = 0;
@@ -85,17 +85,17 @@ export class Scene {
   private big = 1; private feet = [1, 1]; private chains = [false, false];
   /** Set the stage for a run. */
   setGame(game: Game, paint: number): void {
-    const sameGround = this.game?.ground.course.name === game.ground.course.name; this.game = game; { const P = game.sp; this.feet = wheelsOf(P).map(w => w.R); this.chains = wheelsOf(P).map(w => !!w.tyre.chains); this.big = Math.max(1, (P.half[1] + P.half[2]) / 5.5, (Math.max(...P.hull!.map(p => p[1])) - P.axleY + P.R) / 2.6); } this.app.stage.removeChildren(); for (const o of [this.verge, this.fore, this.marks, this.logs]) if (!sameGround) for (const q of o.removeChildren()) q.destroy();
+    const sameGround = this.game?.ground.course.name === game.ground.course.name, sameBoards = sameGround && this.game.sp === game.sp; this.game = game; { const P = game.sp; this.feet = wheelsOf(P).map(w => w.R); this.chains = wheelsOf(P).map(w => !!w.tyre.chains); this.big = Math.max(1, (P.half[1] + P.half[2]) / 5.5, (Math.max(...P.hull!.map(p => p[1])) - P.axleY + P.R) / 2.6); } this.app.stage.removeChildren(); for (const o of [this.verge, this.fore, this.marks, this.logs]) if (!sameGround) for (const q of o.removeChildren()) q.destroy();
     this.dress(themeOf(game.course)); if (this.terrain) this.terrain.reset(); if (!this.terrain || this.terrain.ground !== game.ground) this.terrain = new Terrain(game.ground, this.art, this.look);
-    const old = this.rig as Rig | undefined; this.world.removeChildren(); old?.destroy(); this.rig = new Rig(game.sp, paint, this.art, this.look); if (!sameGround || !this.verge.children.length) this.plant();
+    const old = this.rig as Rig | undefined; this.world.removeChildren(); old?.destroy(); this.rig = new Rig(game.sp, paint, this.art, this.look); if (!sameGround || !this.verge.children.length) this.plant(); if (!sameBoards) this.board();
     this.things.removeChildren(); this.thingSprites.length = 0;
     for (const o of game.loose.things) { const s = new Sprite(this.pieces[o.kind === 'rock' ? `rock${o.shape % 4}` : 'twig']); s.anchor.set(0.5); this.thingSprites.push(s); this.things.addChild(s); }
-    this.world.addChild(this.verge, this.marks, this.waterBack, this.behind, this.rig.body, this.rig.wheels, this.things, this.waterFront, this.terrain.view, this.logs, this.fore, this.air); this.dust.clear(); for (const f of this.clouds) { f.visible = false; f.tint = this.look.dust; } for (const o of this.last) { o.wet = false; o.due = 0; o.air = 0; o.fall = 0; }
+    this.world.addChild(this.verge, this.marks, this.boards, this.waterBack, this.behind, this.rig.body, this.rig.wheels, this.things, this.waterFront, this.terrain.view, this.logs, this.fore, this.air); this.dust.clear(); for (const f of this.clouds) { f.visible = false; f.tint = this.look.dust; } for (const o of this.last) { o.wet = false; o.due = 0; o.air = 0; o.fall = 0; }
     this.backdrop.over(game.ground); this.app.stage.addChild(this.backdrop.view, this.world, ...this.look.id === 'snow' ? [this.flakes] : []); for (const b of this.bits) { b.on = false; b.sprite.visible = false; } this.zoom = 0; this.lead = 0;
   }
-  /** Plants behind the road and low tufts on its edge, trunks, signs before each obstacle, flags in the race. Placed by a fixed rule, so they never jump. */
+  /** Plants behind the road and low tufts on its edge, trunks, flags in the race. Placed by a fixed rule, so they never jump. */
   private plant(): void {
-    const c = this.game.ground.course, R = rng(77), g = this.game.ground, { road, colours } = this.look.drawn; for (const o of [this.verge, this.fore, this.marks, this.logs]) for (const q of o.removeChildren()) q.destroy();
+    const c = this.game.ground.course, R = rng(77), g = this.game.ground, { road } = this.look.drawn; for (const o of [this.verge, this.fore, this.marks, this.logs]) for (const q of o.removeChildren()) q.destroy();
     const stand = (to: Container, name: string, s: number, k: number, sink: number) => { const p = new Sprite(this.pieces[name]) as Plant, [, , w, , ax, ay, f] = road.pieces[name], half = w / f / GRAIN * k * 0.35; p.anchor.set(ax, ay); p.at = [s, Math.min(g.fresh(s - half), g.fresh(s), g.fresh(s + half)) - sink]; p.big = k / f / GRAIN * (R() < 0.5 ? -1 : 1); to.addChild(p); };
     const back: [string, number, number][] = [], { tall, low, edge, many: [mt, ml, me], grown } = this.look, dry = (s: number) => g.water(s) < g.fresh(s) + 0.05, one = (from: string[]) => from[Math.floor(R() * from.length)];
     // They stand in clumps with open places between, as in the drawing
@@ -104,10 +104,17 @@ export class Scene {
     // In front of the wheels only little things, and none where the road is wet, bare or broken: a hole must stay to be seen
     for (let s = -40; s < c.LEN + 40; s += 1.1) if (g.wet(s) < 0.1 && dry(s) && g.stone(s) < 0.02 && g.hard(s) < 0.3 && Math.abs(g.fresh(s + 0.4) - g.fresh(s - 0.4)) < 0.35 && R() < me * clamp(0.5 + 0.9 * noise(s / 9, 8), 0, 1)) stand(this.fore, one(edge), s + R() * 0.7, 0.32 + R() * 0.22, 0.03);
     for (const [s, r] of g.logs()) { const n = `log${Math.floor(R() * 3)}`, p = new Sprite(this.pieces[n]) as Plant; p.anchor.set(0.5); p.at = [s, g.fresh(s) - r + 0.01]; p.big = r * 2.1 / this.pieces[n].width; p.rotation = R() * 6; this.logs.addChild(p); }
-    const ink = hex(colours.ink), wood = { width: 0.03, color: ink, join: 'round' as const };
-    const post = (s: number, h: number, draw: (g: Graphics) => void, text = '') => { const o = new Container() as Container & { at: [number, number]; big: number }, d = new Graphics(); draw(d); o.addChild(d); if (text) { const t = new Text({ text, style: { fontFamily: 'Saira Condensed', fontWeight: '700', fontSize: 64, fill: 0x2a1d12 } }); t.anchor.set(0.5); t.scale.set(0.40 / 64); t.position.set(0, -h + 0.02); o.addChild(t); } o.at = [s, g.fresh(s)]; o.big = 1; return o; };
-    if (this.game.trail) for (const o of c.obs) this.marks.addChild(post(o.s - o.half - 4, 1.75, d => { d.rect(-0.055, -2.0, 0.11, 2.1).fill(0xa8703f).stroke(wood); d.poly([-0.46, -2.04, 0.44, -2.07, 0.47, -1.45, -0.44, -1.48]).fill(0xe8b87c).stroke(wood); d.poly([-0.44, -1.60, 0.465, -1.57, 0.47, -1.45, -0.44, -1.48]).fill(0xc98f56); for (const x of [-0.37, 0.38]) d.circle(x, -1.96, 0.022).fill(ink); }, o.need));
-    else for (const s of [...CHECKPOINTS, c.FINISH]) this.marks.addChild(post(s, 0, d => { d.rect(-0.05, -3.4, 0.1, 3.5).fill(0xf4ecd8).stroke(wood); if (s === c.FINISH) { for (let i = 0; i < 12; i++) d.rect(0.05 + (i % 6) * 0.2, -3.4 + Math.floor(i / 6) * 0.2, 0.2, 0.2).fill((i + Math.floor(i / 6)) % 2 ? 0x1b1a20 : 0xfff6e0); d.rect(0.05, -3.4, 1.2, 0.4).stroke(wood); } else d.poly([0.05, -3.4, 1.15, -3.12, 0.05, -2.84]).fill(0xf39c2d).stroke(wood); }));
+    if (!this.game.trail) for (const s of [...CHECKPOINTS, c.FINISH]) this.marks.addChild(this.post(s, (d, wood) => { d.rect(-0.05, -3.4, 0.1, 3.5).fill(0xf4ecd8).stroke(wood); if (s === c.FINISH) { for (let i = 0; i < 12; i++) d.rect(0.05 + (i % 6) * 0.2, -3.4 + Math.floor(i / 6) * 0.2, 0.2, 0.2).fill((i + Math.floor(i / 6)) % 2 ? 0x1b1a20 : 0xfff6e0); d.rect(0.05, -3.4, 1.2, 0.4).stroke(wood); } else d.poly([0.05, -3.4, 1.15, -3.12, 0.05, -2.84]).fill(0xf39c2d).stroke(wood); }));
+  }
+  /** Something that stands upright beside the road, drawn in metres from its foot. */
+  private post(s: number, draw: (g: Graphics, wood: { width: number; color: number; join: 'round' }) => void): Container { const o = new Container() as Container & { at: [number, number]; big: number }, d = new Graphics(); draw(d, { width: 0.03, color: hex(this.look.drawn.colours.ink), join: 'round' }); o.addChild(d); o.at = [s, this.game.ground.fresh(s)]; o.big = 1; return o; }
+  /** A board before each obstacle. What it says depends on the vehicle, so a new one gets new boards while the plants stay. */
+  private board(): void {
+    for (const q of this.boards.removeChildren()) q.destroy({ children: true }); if (!this.game.trail) return;
+    for (const o of this.game.ground.course.obs) {
+      const p = this.post(o.s - o.half - 4, (d, wood) => { d.rect(-0.055, -2.0, 0.11, 2.1).fill(0xa8703f).stroke(wood); d.poly([-0.46, -2.04, 0.44, -2.07, 0.47, -1.45, -0.44, -1.48]).fill(0xe8b87c).stroke(wood); d.poly([-0.44, -1.60, 0.465, -1.57, 0.47, -1.45, -0.44, -1.48]).fill(0xc98f56); for (const x of [-0.37, 0.38]) d.circle(x, -1.96, 0.022).fill(wood.color); });
+      const t = new Text({ text: this.game.asks(o), style: { fontFamily: 'Saira Condensed', fontWeight: '700', fontSize: 64, fill: 0x2a1d12 } }); t.anchor.set(0.5); t.scale.set(0.40 / 64); t.position.set(0, -1.73); p.addChild(t); this.boards.addChild(p);
+    }
   }
 
   hit(strength: number): void { if (!this.calm) this.shake = Math.min(0.12, this.shake + strength); }
@@ -198,7 +205,7 @@ export class Scene {
     this.backdrop.draw(c, dt, !this.calm); const g = this.game.ground;
     const front = t.wheels[1], rear = t.wheels[3], reach = 1.2 + Math.abs(t.v) * 0.2; this.terrain.update(c, this.app.renderer.resolution, { front: front.s + ds, rear: rear.s + ds, half: (this.game.sp.half[1] + this.game.sp.half[2]) / 2, low: clamp(1.5 - (t.y - g.height(t.s, 0)) * 0.45, 0, 1), dirty: [Math.min(front.s, rear.s, t.s) - reach, Math.max(front.s, rear.s, t.s) + reach] });
     const level = g.water(t.s); this.rig.pose(t, c, ds, dy, dt, level, g); const left = c.s - c.cx / c.zoom - 4, right = c.s + (w - c.cx) / c.zoom + 4;
-    for (const box of [this.verge, this.fore, this.marks, this.logs]) for (const o of box.children as Plant[]) { const on = o.at[0] > left && o.at[0] < right; o.visible = on; if (!on) continue; o.position.set(X(c, o.at[0]), Y(c, o.at[1])); if (o instanceof Sprite) { o.scale.set(o.big * c.zoom, Math.abs(o.big) * c.zoom); if (box !== this.logs) o.skew.x = Math.sin(still * 1.1 + o.at[0]) * 0.015; } else (o as Container).scale.set(c.zoom); }
+    for (const box of [this.verge, this.fore, this.marks, this.boards, this.logs]) for (const o of box.children as Plant[]) { const on = o.at[0] > left && o.at[0] < right; o.visible = on; if (!on) continue; o.position.set(X(c, o.at[0]), Y(c, o.at[1])); if (o instanceof Sprite) { o.scale.set(o.big * c.zoom, Math.abs(o.big) * c.zoom); if (box !== this.logs) o.skew.x = Math.sin(still * 1.1 + o.at[0]) * 0.015; } else (o as Container).scale.set(c.zoom); }
     this.game.loose.things.forEach((o, i) => { const s = this.thingSprites[i]; s.visible = o.s > left && o.s < right; if (!s.visible) return; s.position.set(X(c, o.s), Y(c, o.y)); if (o.kind === 'rock') { s.width = s.height = o.r * 2.25 * c.zoom; s.rotation = o.turn; } else { s.width = Math.max(o.r * 2.4, o.len * 0.45) * c.zoom; s.height = o.r * 3.2 * c.zoom; } });
     this.water(); this.particles(dt); this.haze(dt);
     if (this.look.id === 'snow') this.flakes.children.forEach((f, i) => { const k = 0.4 + (i * 0.618 % 1) * 0.6, x = i * 137.5 + Math.sin(still * 0.8 + i) * 14 - c.s * c.zoom * k * 0.9 - still * 26 * k, y = i * 71.3 + still * 62 * k + c.h * c.zoom * k * 0.5; f.position.set(((x % (w + 20)) + w + 20) % (w + 20) - 10, ((y % (H + 20)) + H + 20) % (H + 20) - 10); f.width = f.height = 2 + 3.4 * k; });

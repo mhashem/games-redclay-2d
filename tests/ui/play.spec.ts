@@ -217,6 +217,25 @@ test('a player leafs through all thirteen vehicles: each card fits the screen, e
   } expect(new Set(seen).size).toBe(13); expect((await state(page)).id).toBe('ridge'); expect(errors).toEqual([]);
 });
 
+/** What the boards beside the road say, from the first to the last. */
+const boards = (p: Page) => p.evaluate(() => { interface Thing { text?: string; at?: [number, number]; children: Thing[] } const found: [number, string][] = [], look = (o: Thing, s: number) => { if (o.text) found.push([s, o.text]); for (const q of o.children) look(q, o.at?.[0] ?? s); }; look((window.redclay.scene as unknown as { app: { stage: Thing } }).app.stage, 0); return found.sort((a, b) => a[0] - b[0]).map(f => f[1]); });
+test('a player leafs through the vehicles in every land: each board beside the road says what the sign at the top will say to that vehicle', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop'); await open(page, { course: 'trail', truck: 0 });
+  for (const land of ['trail', 'desert', 'snow', 'canyon']) { await page.click(`[data-c=${land}]`); for (let i = 0; i < 13; i++) {
+    await page.waitForFunction(land => window.redclay.game.course === land, land); const { id, signs } = await page.evaluate(() => { const g = window.redclay.game, signs = g.ground.course.obs.map((_, i) => { g.passed = i; return g.sign!.need; }); g.passed = 0; return { id: g.sp.id, signs }; });
+    expect(await boards(page), `${id} in ${land}`).toEqual(signs); await page.click('#next'); await page.waitForFunction(id => window.redclay.game.sp.id !== id, id);
+  } } expect(errors).toEqual([]);
+});
+test('a player without a low range reads the same word on the board and on the sign: Slow at the deep holes, RWD at the ice', async ({ page }, info) => {
+  test.skip(!['laptop', 'phone'].includes(info.project.name)); await open(page, { course: 'desert', truck: 8 });
+  for (const [land, id, kind, word] of [['desert', 'sandhopper', 'twist', 'Slow'], ['snow', 'dustchaser', 'ice', 'RWD']]) {
+    if (land === 'snow') { await page.keyboard.press('Escape'); await page.click('#phome'); await page.click('[data-c=snow]'); } while ((await state(page)).id !== id) { const was = (await state(page)).id; await page.click('#next'); await page.waitForFunction(was => window.redclay.game.sp.id !== was, was); }
+    await page.waitForFunction(l => window.redclay.game.course === l, land); await expect(page.locator('#go')).toBeEnabled(); await page.click('#go');
+    const at = await page.evaluate(kind => { const g = window.redclay.game, i = g.ground.course.obs.findIndex(o => o.kind === kind), o = g.ground.course.obs[i]; g.passed = i; g.truck.place(o.s - o.half - 7); return i; }, kind); await expect(page.locator('#toast')).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator('#need')).toHaveText(word); expect((await boards(page))[at]).toBe(word); await picture(page, `${info.project.name}-sign-${id}`); expect(await layout(page)).toEqual([]);
+  } expect(errors).toEqual([]);
+});
+
 test('a damaged save does no harm: a colour or a truck that does not exist becomes the first one', async ({ page }, info) => {
   test.skip(info.project.name !== 'laptop'); await open(page, { course: 'trail', truck: 4, paints: [0, -1, 'red', null, 77] }); await expect(page.locator('#paints [aria-pressed=true]')).toHaveAttribute('aria-label', 'Paint 1'); await page.evaluate(() => localStorage.setItem('red-clay-run-2d', JSON.stringify({ course: 'trail', truck: 5, paints: 7 }))); await page.reload(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await expect(page.locator('#tname')).toHaveText('Clash Monster Caged'); await expect(page.locator('#paints [aria-pressed=true]')).toHaveAttribute('aria-label', 'Paint 1');
   for (const truck of ['x', -1, 99, 1.5, null]) { await page.evaluate(truck => localStorage.setItem('red-clay-run-2d', JSON.stringify({ course: 'trail', truck })), truck); await page.reload(); await expect(page.locator('#go')).toHaveText('Drive', { timeout: 60_000 }); await expect(page.locator('#tname')).toHaveText('Ridge 2.4T'); } expect(errors).toEqual([]);

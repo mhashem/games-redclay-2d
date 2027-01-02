@@ -196,3 +196,7 @@ Fifteen games with different trucks, lands, screens and ways of driving showed t
 - **The browser's list of fingers on the glass decides who is still on a pedal.** A phone may swallow the end of a touch when one of its own gestures cuts in. At the next touch anywhere a finger that is no longer in the list is forgotten, also when another one rests on the same pedal. No timer does this: holding the gas for a minute is normal.
 - **The newest finger on a pedal has it.** When it is gone, a thumb that is still there takes over, as hard as it last pressed. The same holds for a mouse or a pen, which the list of fingers need not name.
 - **A pause presses nothing but forgets no finger.** A thumb that stayed on the pedal counts again after *Keep driving*, without moving.
+
+## Boards and signs (2 January)
+- **A sign speaks the language of the vehicle.** The board beside the road and the sign at the top both ask `Game.asks`. It answers with a stop of the vehicle's own lever: *4H* or *4L*, and *RWD* or *4x4* where the lever has only one stop. Where the course asks for 4L and the vehicle has none, it says *Slow*. So Gravel Fox and Big Rumble read *4x4* instead of *4H*, as on their lever.
+- **A change of vehicle puts up new boards,** nothing else: trees, stones and trunks stay.
